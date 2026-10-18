@@ -1,6 +1,6 @@
 // B13a — request/approval workflow state machine.
 //
-// These tests pin the *pilot decision* recorded in
+// These tests pin the *reviewed* pilot decision recorded in
 // docs/06-API/14-Request_Workflow_State_Machine.md. Every denial path is tested,
 // not just the happy path, because the denial paths are the safety properties.
 
@@ -9,7 +9,9 @@ import assert from "node:assert/strict";
 
 import {
   apply,
+  authorizeWorkflowAction,
   createRequestWorkflow,
+  handleWorkflowCommand,
   isOverdue,
   isTerminal,
   OUTCOME_STATUSES,
@@ -21,11 +23,27 @@ const AT = "2026-10-18T09:00:00.000Z";
 const LATER = "2026-10-18T10:00:00.000Z";
 const MAKER = "user:maker-1";
 const CHECKER = "user:checker-1";
+const TENANT = "tenant_a";
+const BRANCH = "branch_1";
+
+function principal(overrides = {}) {
+  return {
+    subject: CHECKER,
+    tenantId: TENANT,
+    branchIds: [],
+    roles: [],
+    // `workflow.approve` decides, `case.assign` assigns.
+    permissions: ["workflow.approve", "case.assign"],
+    expiresAt: 9_999_999_999,
+    kind: "staff",
+    ...overrides
+  };
+}
 
 function pending(overrides = {}) {
   return createRequestWorkflow({
     requestId: "req_1",
-    tenantId: "tenant_a",
+    tenantId: TENANT,
     makerSubject: MAKER,
     at: AT,
     slaDurationMs: 24 * 60 * 60 * 1000,
@@ -48,11 +66,12 @@ test("a new request starts PENDING_APPROVAL at version 0 with no outcome attempt
   assert.equal(state.decisionNote, null);
   assert.equal(state.makerSubject, MAKER);
   assert.equal(state.assigneeSubject, null);
+  assert.equal(state.branchId, null);
 });
 
-test("the initial status is exactly the contract's PENDING_APPROVAL const", () => {
+test("the workflow status set is the reviewed decision", () => {
   assert.ok(REQUEST_WORKFLOW_STATUSES.includes(pending().status));
-  assert.deepEqual(REQUEST_WORKFLOW_STATUSES, ["PENDING_APPROVAL", "APPROVED", "REJECTED"]);
+  assert.deepEqual(REQUEST_WORKFLOW_STATUSES, ["PENDING_APPROVAL", "APPROVED", "REJECTED", "CANCELLED"]);
 });
 
 test("outcome statuses match the OpenAPI outcome_status enum exactly", () => {
@@ -116,8 +135,7 @@ test("a different person may reject, and rejection records the reason", () => {
 });
 
 test("the maker cannot approve their own request", () => {
-  const before = pending();
-  const result = apply(before, {
+  const result = apply(pending(), {
     type: "approve",
     actor: MAKER,
     expectedVersion: 0,
@@ -237,9 +255,10 @@ test("a decided request is terminal: a further decision is an invalid transition
   assert.equal(expectFailure(again).code, "invalid_transition");
 });
 
-test("both decided states are terminal", () => {
+test("every decided state is terminal", () => {
   assert.equal(isTerminal("APPROVED"), true);
   assert.equal(isTerminal("REJECTED"), true);
+  assert.equal(isTerminal("CANCELLED"), true);
   assert.equal(isTerminal("PENDING_APPROVAL"), false);
 });
 
@@ -310,8 +329,188 @@ test("overdue is reported only while a request is undecided", () => {
   assert.equal(isOverdue(decided.state, "2030-01-01T00:00:00.000Z"), false);
 });
 
-test("domain failures map onto documented BANKOS_* error codes", () => {
+// --- withdrawal (reviewed decision Q2) -------------------------------------
+
+test("the maker may withdraw an undecided request, which cancels it", () => {
+  const result = apply(pending(), {
+    type: "withdraw",
+    actor: MAKER,
+    expectedVersion: 0,
+    at: LATER,
+    reason: "Wrong customer selected."
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.state.status, "CANCELLED");
+  assert.equal(result.state.version, 1);
+  assert.equal(result.state.decidedBy, MAKER);
+  assert.equal(result.state.decidedAt, LATER);
+  assert.equal(result.state.decisionNote, "Wrong customer selected.");
+  assert.equal(result.state.outcomeStatus, "NOT_ATTEMPTED");
+});
+
+test("withdrawing needs no justification, and records none when it is omitted", () => {
+  for (const command of [
+    { type: "withdraw", actor: MAKER, expectedVersion: 0, at: LATER },
+    { type: "withdraw", actor: MAKER, expectedVersion: 0, at: LATER, reason: "   " }
+  ]) {
+    const result = apply(pending(), command);
+    assert.equal(result.ok, true);
+    assert.equal(result.state.status, "CANCELLED");
+    assert.equal(result.state.decisionNote, null);
+  }
+});
+
+test("someone who is not the maker cannot withdraw the request", () => {
+  const result = apply(pending(), {
+    type: "withdraw",
+    actor: CHECKER,
+    expectedVersion: 0,
+    at: LATER
+  });
+  assert.equal(expectFailure(result).code, "not_the_maker");
+});
+
+test("an approved request cannot then be withdrawn", () => {
+  const approved = apply(pending(), {
+    type: "approve",
+    actor: CHECKER,
+    expectedVersion: 0,
+    at: LATER,
+    decisionNote: "ok"
+  });
+  const result = apply(approved.state, {
+    type: "withdraw",
+    actor: MAKER,
+    expectedVersion: 1,
+    at: LATER
+  });
+  assert.equal(expectFailure(result).code, "invalid_transition");
+});
+
+// --- authorization (reviewed decisions Q4 and Q5) --------------------------
+
+test("handleWorkflowCommand enforces the approve permission", () => {
+  const result = handleWorkflowCommand(
+    principal({ permissions: ["case.view"] }),
+    pending(),
+    { type: "approve", actor: CHECKER, expectedVersion: 0, at: LATER, decisionNote: "ok" }
+  );
+  assert.equal(expectFailure(result).code, "missing_permission");
+});
+
+test("handleWorkflowCommand enforces tenant isolation", () => {
+  const result = handleWorkflowCommand(
+    principal({ tenantId: "tenant_b" }),
+    pending(),
+    { type: "approve", actor: CHECKER, expectedVersion: 0, at: LATER, decisionNote: "ok" }
+  );
+  assert.equal(expectFailure(result).code, "tenant_mismatch");
+});
+
+test("a platform principal may cross tenants only with the explicit capability", () => {
+  const wildcard = principal({ tenantId: null, permissions: ["workflow.approve", "platform.cross_tenant"] });
+  const allowed = handleWorkflowCommand(wildcard, pending(), {
+    type: "approve",
+    actor: CHECKER,
+    expectedVersion: 0,
+    at: LATER,
+    decisionNote: "ok"
+  });
+  assert.equal(allowed.ok, true);
+
+  const withoutCapability = principal({ tenantId: null, permissions: ["workflow.approve"] });
+  const denied = handleWorkflowCommand(withoutCapability, pending(), {
+    type: "approve",
+    actor: CHECKER,
+    expectedVersion: 0,
+    at: LATER,
+    decisionNote: "ok"
+  });
+  assert.equal(expectFailure(denied).code, "tenant_mismatch");
+});
+
+test("branch scope is enforced, and an empty scope means unrestricted", () => {
+  const scoped = pending({ branchId: BRANCH });
+
+  const outOfScope = handleWorkflowCommand(
+    principal({ branchIds: ["branch_other"] }),
+    scoped,
+    { type: "approve", actor: CHECKER, expectedVersion: 0, at: LATER, decisionNote: "ok" }
+  );
+  assert.equal(expectFailure(outOfScope).code, "out_of_scope_branch");
+
+  const inScope = handleWorkflowCommand(
+    principal({ branchIds: [BRANCH] }),
+    scoped,
+    { type: "approve", actor: CHECKER, expectedVersion: 0, at: LATER, decisionNote: "ok" }
+  );
+  assert.equal(inScope.ok, true);
+
+  const unrestricted = handleWorkflowCommand(
+    principal({ branchIds: [] }),
+    scoped,
+    { type: "approve", actor: CHECKER, expectedVersion: 0, at: LATER, decisionNote: "ok" }
+  );
+  assert.equal(unrestricted.ok, true);
+});
+
+test("assignment needs the assignment capability", () => {
+  const result = handleWorkflowCommand(
+    principal({ permissions: ["workflow.approve"] }),
+    pending(),
+    { type: "assign", actor: CHECKER, assigneeSubject: CHECKER, expectedVersion: 0, at: LATER }
+  );
+  assert.equal(expectFailure(result).code, "missing_permission");
+});
+
+test("withdrawal needs no capability beyond being the maker in scope", () => {
+  const maker = principal({ subject: MAKER, permissions: [] });
+  const result = handleWorkflowCommand(maker, pending(), {
+    type: "withdraw",
+    actor: MAKER,
+    expectedVersion: 0,
+    at: LATER
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.state.status, "CANCELLED");
+});
+
+test("authorization is decided before the state rules, so denials do not leak state", () => {
+  // Missing permission AND a stale version: the caller must learn nothing about
+  // the request's version.
+  const result = handleWorkflowCommand(
+    principal({ permissions: [] }),
+    pending(),
+    { type: "approve", actor: CHECKER, expectedVersion: 42, at: LATER, decisionNote: "ok" }
+  );
+  assert.equal(expectFailure(result).code, "missing_permission");
+});
+
+test("authorizeWorkflowAction reports the reason directly", () => {
+  const state = pending({ branchId: BRANCH });
+  assert.deepEqual(authorizeWorkflowAction(principal(), state, "approve"), { allowed: true });
+  assert.deepEqual(authorizeWorkflowAction(principal({ permissions: [] }), state, "approve"), {
+    allowed: false,
+    reason: "missing_permission"
+  });
+  assert.deepEqual(authorizeWorkflowAction(principal({ tenantId: "t2" }), state, "approve"), {
+    allowed: false,
+    reason: "tenant_mismatch"
+  });
+  assert.deepEqual(authorizeWorkflowAction(principal({ branchIds: ["b9"] }), state, "approve"), {
+    allowed: false,
+    reason: "out_of_scope_branch"
+  });
+});
+
+// --- error mapping ---------------------------------------------------------
+
+test("every domain failure maps onto a documented BANKOS_* error", () => {
   const cases = [
+    ["missing_permission", "BANKOS_AUTH_PERMISSION_DENIED", "authorization", 403],
+    ["tenant_mismatch", "BANKOS_AUTH_TENANT_MISMATCH", "authorization", 403],
+    ["out_of_scope_branch", "BANKOS_AUTH_PERMISSION_DENIED", "authorization", 403],
+    ["not_the_maker", "BANKOS_AUTH_PERMISSION_DENIED", "authorization", 403],
     ["version_conflict", "BANKOS_RESOURCE_VERSION_CONFLICT", "conflict", 409],
     ["invalid_transition", "BANKOS_INVALID_STATE", "business_rejection", 409],
     ["self_approval_forbidden", "BANKOS_WORKFLOW_SELF_APPROVAL_FORBIDDEN", "business_rejection", 409],
@@ -319,9 +518,9 @@ test("domain failures map onto documented BANKOS_* error codes", () => {
   ];
   for (const [code, apiCode, category, status] of cases) {
     const error = workflowErrorToApiError({ code, message: "m" });
-    assert.equal(error.code, apiCode);
-    assert.equal(error.category, category);
-    assert.equal(error.status, status);
+    assert.equal(error.code, apiCode, code);
+    assert.equal(error.category, category, code);
+    assert.equal(error.status, status, code);
   }
 });
 
@@ -329,4 +528,9 @@ test("a required decision note maps to a field-level validation detail", () => {
   const error = workflowErrorToApiError({ code: "decision_note_required", message: "A decision note is required." });
   assert.equal(error.details.length, 1);
   assert.equal(error.details[0].field, "decision_note");
+});
+
+test("branch and maker denials are distinguishable inside the shared 403 code", () => {
+  assert.equal(workflowErrorToApiError({ code: "out_of_scope_branch", message: "m" }).details[0].code, "out_of_scope_branch");
+  assert.equal(workflowErrorToApiError({ code: "not_the_maker", message: "m" }).details[0].code, "not_the_maker");
 });

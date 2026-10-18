@@ -122,6 +122,32 @@ export function versionConflictError(message: string): ApiError {
   return new ApiError("BANKOS_RESOURCE_VERSION_CONFLICT", "conflict", 409, message);
 }
 
+/**
+ * Branch scope denial (docs/06-API/02 §20). Reuses the documented
+ * BANKOS_AUTH_PERMISSION_DENIED code; the detail distinguishes it from a
+ * missing permission.
+ */
+export function branchScopeDeniedError(): ApiError {
+  return new ApiError(
+    "BANKOS_AUTH_PERMISSION_DENIED",
+    "authorization",
+    403,
+    "The requested resource is outside your branch scope.",
+    [{ code: "out_of_scope_branch", message: "The resource belongs to a branch outside your scope." }]
+  );
+}
+
+/** Withdrawing a request is limited to its maker. */
+export function notTheMakerError(): ApiError {
+  return new ApiError(
+    "BANKOS_AUTH_PERMISSION_DENIED",
+    "authorization",
+    403,
+    "Only the maker of a request may withdraw it.",
+    [{ code: "not_the_maker", message: "You are not the maker of this request." }]
+  );
+}
+
 /** A required dependency (e.g. the JWKS endpoint) is unreachable. */
 export function dependencyFailureError(): ApiError {
   return new ApiError(

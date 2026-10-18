@@ -7,14 +7,28 @@
 import type { WorkflowError } from "../domain/request-workflow.js";
 import {
   ApiError,
+  branchScopeDeniedError,
   invalidStateError,
+  notTheMakerError,
+  permissionDeniedError,
   selfApprovalForbiddenError,
+  tenantMismatchError,
   validationError,
   versionConflictError
 } from "./errors.js";
 
 export function workflowErrorToApiError(error: WorkflowError): ApiError {
   switch (error.code) {
+    // Authorization failures (raised before the state rules).
+    case "missing_permission":
+      return permissionDeniedError();
+    case "tenant_mismatch":
+      return tenantMismatchError();
+    case "out_of_scope_branch":
+      return branchScopeDeniedError();
+    case "not_the_maker":
+      return notTheMakerError();
+    // State-rule failures.
     case "version_conflict":
       return versionConflictError(error.message);
     case "invalid_transition":

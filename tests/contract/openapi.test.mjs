@@ -1,0 +1,134 @@
+// Contract test for the governed OpenAPI artifact
+// (docs/06-API/09-OpenAPI_Governance.md).
+//
+// The point of this file is to stop the contract and the code drifting apart.
+// Issue #19 exists precisely because the B06 schema and the OpenAPI disagreed
+// about a status vocabulary without anything catching it. Structural checks here
+// are cheap and would have caught it.
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+import { OUTCOME_STATUSES, REQUEST_WORKFLOW_STATUSES } from "../../apps/api/src/domain/request-workflow.ts";
+
+const SPEC_PATH = fileURLToPath(
+  new URL("../../schemas/openapi/mvp-read-and-status.openapi.json", import.meta.url)
+);
+const spec = JSON.parse(readFileSync(SPEC_PATH, "utf8"));
+
+const HTTP_METHODS = ["get", "post", "put", "patch", "delete"];
+
+function operations() {
+  const list = [];
+  for (const [path, item] of Object.entries(spec.paths)) {
+    for (const method of Object.keys(item)) {
+      if (HTTP_METHODS.includes(method)) list.push({ path, method, op: item[method] });
+    }
+  }
+  return list;
+}
+
+/** Collect every `$ref` string anywhere in the document. */
+function collectRefs(node, found = []) {
+  if (Array.isArray(node)) {
+    for (const item of node) collectRefs(item, found);
+  } else if (node && typeof node === "object") {
+    for (const [key, value] of Object.entries(node)) {
+      if (key === "$ref" && typeof value === "string") found.push(value);
+      else collectRefs(value, found);
+    }
+  }
+  return found;
+}
+
+function resolveRef(ref) {
+  assert.ok(ref.startsWith("#/"), `only local refs are expected, got ${ref}`);
+  let node = spec;
+  for (const segment of ref.slice(2).split("/")) {
+    node = node?.[segment];
+    if (node === undefined) return undefined;
+  }
+  return node;
+}
+
+test("the specification is a valid document with the metadata governance §11 requires", () => {
+  assert.match(spec.openapi, /^3\.1\./);
+  assert.ok(spec.info.title);
+  assert.ok(spec.info.version);
+  assert.ok(spec.info.description);
+  assert.ok(spec.tags?.length > 0);
+});
+
+test("every operation has a unique, stable operationId (governance §12)", () => {
+  const ids = operations().map(({ op }) => op.operationId);
+  assert.ok(ids.length > 0);
+  for (const id of ids) assert.ok(typeof id === "string" && id.length > 0, "operationId missing");
+  assert.equal(new Set(ids).size, ids.length, "operationIds must be unique");
+});
+
+test("every $ref resolves (governance §32)", () => {
+  const refs = collectRefs(spec);
+  assert.ok(refs.length > 0, "expected the document to use refs");
+  for (const ref of refs) assert.ok(resolveRef(ref) !== undefined, `unresolved ref: ${ref}`);
+});
+
+test("every protected operation declares a security requirement (governance §24)", () => {
+  for (const { path, method, op } of operations()) {
+    assert.ok(op.responses && Object.keys(op.responses).length > 0, `${method} ${path} has no responses`);
+    if (path.startsWith("/api/v1/")) {
+      const effective = op.security ?? spec.security;
+      assert.ok(Array.isArray(effective) && effective.length > 0, `${method} ${path} has no security`);
+    }
+  }
+});
+
+test("the request workflow status enum in the contract matches the code exactly", () => {
+  // This is the drift guard. If the state machine gains or renames a status and
+  // the contract is not updated, this fails.
+  const contractEnum = spec.components.schemas.OperationalRequest.properties.status.enum;
+  assert.deepEqual(contractEnum, [...REQUEST_WORKFLOW_STATUSES]);
+});
+
+test("the outcome status enum in the contract matches the code exactly", () => {
+  const contractEnum = spec.components.schemas.OperationalRequest.properties.outcome_status.enum;
+  assert.deepEqual(contractEnum, [...OUTCOME_STATUSES]);
+});
+
+test("the workflow status and the outcome status are separate fields", () => {
+  // Approval must not be readable as execution. They must never share an enum.
+  const request = spec.components.schemas.OperationalRequest.properties;
+  assert.notDeepEqual(request.status.enum, request.outcome_status.enum);
+  assert.ok(!request.status.enum.includes("SUCCEEDED"));
+  assert.ok(!request.outcome_status.enum.includes("APPROVED"));
+});
+
+test("the initial status documented on the receipt is the state machine's initial state", () => {
+  assert.equal(spec.components.schemas.PhoneChangeRequestReceipt.properties.status.const, "PENDING_APPROVAL");
+  assert.equal(REQUEST_WORKFLOW_STATUSES[0], "PENDING_APPROVAL");
+});
+
+test("the withdrawal endpoint returns the CANCELLED status (reviewed decision Q2)", () => {
+  const withdraw = spec.paths["/api/v1/phone-change-requests/{requestId}/withdraw"]?.post;
+  assert.ok(withdraw, "withdraw operation is missing");
+  assert.equal(withdraw.operationId, "withdrawPhoneChangeRequest");
+
+  const receipt = resolveRef(withdraw.responses["200"].content["application/json"].schema.$ref);
+  assert.equal(receipt.properties.status.const, "CANCELLED");
+  assert.ok(REQUEST_WORKFLOW_STATUSES.includes(receipt.properties.status.const));
+});
+
+test("operations that create or change state require an Idempotency-Key (governance §27)", () => {
+  for (const { path, method, op } of operations()) {
+    if (method === "get") continue;
+    const names = (op.parameters ?? []).map((p) => p.name);
+    assert.ok(names.includes("Idempotency-Key"), `${method} ${path} does not require an Idempotency-Key`);
+  }
+});
+
+test("no example carries a real-looking phone number or credential (governance §22)", () => {
+  const text = JSON.stringify(spec);
+  assert.ok(!/Bearer\s+eyJ/.test(text), "a real-looking bearer token appears in the contract");
+  assert.ok(!/"\+?[0-9]{10,15}"/.test(text), "a raw phone-number-shaped literal appears in the contract");
+});

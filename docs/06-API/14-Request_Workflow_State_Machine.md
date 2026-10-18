@@ -1,8 +1,8 @@
 ---
 id: BOS-API-WF-001
 title: TOVARYN Request Approval Workflow State Machine
-version: 0.1.0
-status: Proposed
+version: 1.0.0
+status: Accepted
 owner: API Platform & Architecture
 category: API
 parent: TOVARYN MVP Contract Baseline
@@ -11,12 +11,14 @@ last_updated: 2026-10-18
 
 # Request Approval Workflow State Machine
 
-> **Status: Proposed.** This document records a **pilot design decision**, not a
-> settled contract. The MVP OpenAPI describes `OperationalRequest.status` as
-> *"Workflow status; exact state machine remains a pilot design decision."*
-> Ticket **B13a** has to make that decision; this document makes it explicit so
-> that a human can review it rather than discover it in code. Nothing here is
-> approved for production.
+> **Status: Accepted — reviewed pilot decision (2026-10-18).**
+> The MVP OpenAPI describes `OperationalRequest.status` as *"Workflow status;
+> exact state machine remains a pilot design decision."* Ticket **B13** has to
+> make that decision. The questions raised in the first draft of this document
+> were reviewed and answered on 2026-10-18; §7 records each answer. This remains
+> a **pilot** decision: it is implemented and contractual, but it is not a
+> statement of production banking policy, and the approver role matrix it depends
+> on is still provisional.
 
 ## 1. Contractual anchors
 
@@ -26,7 +28,6 @@ This design adds no vocabulary of its own where the contract already has some.
 |---|---|
 | The initial workflow status is `PENDING_APPROVAL` | `PhoneChangeRequestReceipt.status` is `const "PENDING_APPROVAL"` |
 | A decision requires a justification | `PhoneChangeApproval.decision_note`, `minLength: 1` |
-| The workflow status is free-form pending this decision | `OperationalRequest.status` description |
 | Approval authorizes execution; it does **not** assert the CBA write succeeded | `13-Phone_Change_Contract.md`, "Safety rules" |
 | The execution outcome is a separate field | `OperationalRequest.outcome_status` = `NOT_ATTEMPTED / PENDING / SUCCEEDED / FAILED / UNKNOWN` |
 | The rejection *endpoint* is not public | `13-Phone_Change_Contract.md`: *"a rejection path ... remain[s] to be specified"* |
@@ -39,9 +40,10 @@ category split used by the platform: a workflow rule violation is
 ## 2. States
 
 ```text id="wfstates1"
-PENDING_APPROVAL  ──approve──▶  APPROVED   (terminal)
-                  ──reject───▶  REJECTED   (terminal)
-                  ──assign───▶  PENDING_APPROVAL (unchanged status)
+PENDING_APPROVAL ──approve───▶ APPROVED   (terminal)
+                 ──reject────▶ REJECTED   (terminal)
+                 ──withdraw──▶ CANCELLED  (terminal, maker only)
+                 ──assign────▶ PENDING_APPROVAL (status unchanged)
 ```
 
 | State | Terminal | Meaning |
@@ -49,50 +51,113 @@ PENDING_APPROVAL  ──approve──▶  APPROVED   (terminal)
 | `PENDING_APPROVAL` | no | Created by a maker; awaiting a decision by a different eligible person |
 | `APPROVED` | yes | Authorised for execution by the adapter. Does not imply the write succeeded |
 | `REJECTED` | yes | Declined by a checker, with a recorded justification |
+| `CANCELLED` | yes | Withdrawn by the maker before any decision. Not a rejection; no operation is created |
 
-Only three states exist. Execution progress is **not** modelled here: it belongs
+Only four states exist. Execution progress is **not** modelled here: it belongs
 to `outcome_status` and to the operation record (B15, which is CBA-gated).
+
+`OPERATIONALREQUEST.STATUS` is now a closed enum in the OpenAPI. Narrowing a
+previously free-form string is a breaking change under
+`09-OpenAPI_Governance.md` §35, which is acceptable here only because the
+contract is `-draft` and no endpoint is implemented; the spec version was
+therefore bumped.
 
 ## 3. Commands and rules
 
-Commands: `assign`, `approve`, `reject`. Each carries `expectedVersion` and an
-`at` timestamp (the module never reads a clock). Every successful command
-increments `version` by exactly one — this is the optimistic lock.
+Commands: `assign`, `approve`, `reject`, `withdraw`. Each carries
+`expectedVersion` and an `at` timestamp (the module never reads a clock). Every
+successful command increments `version` by exactly one — this is the optimistic
+lock.
 
-Rules are applied in this fixed order, so a stale command always fails the same
-way regardless of any other defect:
+Two layers, one entry point (`handleWorkflowCommand`):
+
+1. **Authorization** — `authorizeWorkflowAction`, evaluated first.
+2. **State rules** — `apply`, only reached once authorization passes.
+
+State rules are then applied in this fixed order, so a stale command always fails
+the same way regardless of any other defect:
 
 1. **Optimistic lock** — `expectedVersion !== version` ⇒ `version_conflict`.
 2. **Terminal state** — a decided request rejects every command ⇒ `invalid_transition`.
-3. **Maker ≠ checker** — `actor === makerSubject` ⇒ `self_approval_forbidden`.
-4. **Justification** — a blank/whitespace `decisionNote` ⇒ `decision_note_required`.
-5. **Apply** — set the new status, `version + 1`, `updatedAt`, and (for a
-   decision) `decidedAt`, `decidedBy`, `decisionNote`. `outcomeStatus` is
+3. **Maker/checker rules**:
+   - `withdraw` requires `actor === makerSubject`, else `not_the_maker`;
+   - `approve`/`reject` require `actor !== makerSubject`, else `self_approval_forbidden`,
+     and a non-blank `decisionNote`, else `decision_note_required`.
+4. **Apply** — set the new status, `version + 1`, `updatedAt`, and (for a decision
+   or withdrawal) `decidedAt`, `decidedBy`, `decisionNote`. `outcomeStatus` is
    deliberately left untouched.
 
 `assign` is allowed only while `PENDING_APPROVAL`; assigning never changes the
 workflow status.
 
-## 4. Error mapping
+Authorization ordering is deliberate: an unauthorized caller is told only that
+they are unauthorized, and learns nothing about the request's version or state.
+
+## 4. Authorization
+
+| Action | Capability | Additional requirement |
+|---|---|---|
+| `approve`, `reject` | `workflow.approve` | tenant + branch scope; actor ≠ maker |
+| `assign` | `case.assign` | tenant + branch scope |
+| `withdraw` | *(none)* | tenant + branch scope; actor = maker |
+
+Scope rules are the B08a rules, reused rather than re-implemented:
+`tenantAllowed` (§22) and `branchAllowed` (§20, empty scope = unrestricted;
+a tenant-less platform principal needs `platform.cross_tenant`).
+
+`assign` borrows `case.assign` because the permission catalog has no
+`request.assign`. That is a naming misfit deliberately left visible rather than
+patched with an invented capability; see §7 Q4.
+
+## 5. Error mapping
 
 | Domain code | API code | Category | HTTP |
 |---|---|---|---|
+| `missing_permission` | `BANKOS_AUTH_PERMISSION_DENIED` | `authorization` | 403 |
+| `tenant_mismatch` | `BANKOS_AUTH_TENANT_MISMATCH` | `authorization` | 403 |
+| `out_of_scope_branch` | `BANKOS_AUTH_PERMISSION_DENIED` (detail `out_of_scope_branch`) | `authorization` | 403 |
+| `not_the_maker` | `BANKOS_AUTH_PERMISSION_DENIED` (detail `not_the_maker`) | `authorization` | 403 |
 | `version_conflict` | `BANKOS_RESOURCE_VERSION_CONFLICT` | `conflict` | 409 |
 | `invalid_transition` | `BANKOS_INVALID_STATE` | `business_rejection` | 409 |
 | `self_approval_forbidden` | `BANKOS_WORKFLOW_SELF_APPROVAL_FORBIDDEN` | `business_rejection` | 409 |
 | `decision_note_required` | `BANKOS_VALIDATION_ERROR` (`field: decision_note`) | `validation` | 400 |
 
-All four codes are pre-existing in `03-Error_Model.md`; B13a invents none.
+Every API code is pre-existing in `03-Error_Model.md`; no new `BANKOS_*` code is
+introduced. The two scope-related denials share the documented
+`BANKOS_AUTH_PERMISSION_DENIED` code and are distinguished by an error detail.
 
-## 5. SLA
+## 6. SLA
 
 A request carries `slaDueAt`, computed as `createdAt + slaDurationMs`. The
 duration is **supplied by the caller**: it is an institution policy, so this
-decision does not default it. `isOverdue` is informational only in B13a; nothing
-is auto-rejected or auto-escalated, because that would be an automatic outcome
-decision that needs its own approved control design.
+design does not default it. `isOverdue` is **informational only** — nothing is
+auto-rejected, auto-escalated or auto-assigned. An automatic adverse outcome
+about a customer would need its own approved control design, which does not exist
+yet.
 
-## 6. Deliberately out of scope
+## 7. Reviewed decisions (2026-10-18)
+
+The first draft asked five questions. Each was reviewed and answered:
+
+| # | Question | Decision |
+|---|---|---|
+| Q1 | Are `APPROVED`/`REJECTED` the right status names? | **Keep the names, and make the enum contractual.** `PENDING_APPROVAL`, `APPROVED`, `REJECTED`, `CANCELLED` are now a closed enum on `OperationalRequest.status`, and `outcome_status` is returned alongside so approval cannot be misread as execution. |
+| Q2 | Should a maker be able to withdraw? | **Yes, while `PENDING_APPROVAL` and only as the maker.** Withdrawal ⇒ `CANCELLED`, a terminal state that creates no operation. Added to the contract as `withdrawPhoneChangeRequest`. The public *rejection* endpoint stays unexposed. |
+| Q3 | What happens on SLA breach? | **Informational only.** Flag and report; no automatic action. Escalation, if wanted, becomes its own ticket with a control design. |
+| Q4 | What makes a checker "eligible"? | **Capability + tenant and branch scope + not the maker.** Enforced in one pure function reused by the worker. A per-request-type named checker *group* is real policy but is not modelled yet, so it is not invented here. |
+| Q5 | Is maker ≠ checker a subject comparison? | **Yes, for now.** Comparing the authenticated subject blocks the normal case. One human holding two identities would still defeat it; that needs identity linkage we do not have, so it is recorded as a known control gap, not implied to be covered. |
+
+### Still open after this review
+
+1. Should `assign` use a dedicated `request.assign` capability rather than
+   borrowing `case.assign`? (Tied to the role-matrix review.)
+2. Should the public rejection endpoint exist, or is internal rejection plus
+   maker withdrawal enough?
+3. Which identity-linkage capability closes the Q5 gap, and is it a B08b/Keycloak
+   concern?
+4. SLA escalation policy and its control design, if it is wanted at all.
+
+## 8. Deliberately out of scope
 
 - The public rejection endpoint (the contract leaves it unspecified; the state
   exists so the governed workflow service can demonstrate rejection internally).
@@ -100,13 +165,3 @@ decision that needs its own approved control design.
   B15, and blocked on CBA contract probes.
 - Persistence, optimistic-lock storage, idempotency and the outbox — B13b/B14.
 - Audit emission — B12.
-
-## 7. Open questions for review
-
-1. Are `APPROVED`/`REJECTED` the right workflow status names for
-   `OperationalRequest.status`, or should the contract be extended instead?
-2. Should a withdrawal/cancellation path exist, and who may withdraw?
-3. Is SLA breach a hard blocker, an escalation trigger, or purely informational
-   once real policy arrives?
-4. Must the approver be a member of a specific checker group, or is any
-   permitted non-maker sufficient?

@@ -403,6 +403,49 @@ has barely started *building*. Judge progress by verified evidence in
 > Append newest entries at the **top** of this section. Format:
 > `### YYYY-MM-DD — <short title>` then bullet facts (state, changes, blockers, next).
 
+### 2026-10-18 — B13a reviewed and extended: withdrawal, scope enforcement, contractual enum
+- **PR #21 merged** (`6f73d14`) and verified on `main` **by file**, not by PR state.
+  Issue #20 closed. All superseded branches deleted (remote now holds only
+  `main`). One of them, `feat/B06-postgres-baseline`, was *not* an ancestor of
+  `main` — checked before deleting, and its content was **byte-identical** to
+  `main` (`scripts/db.sh` blob `8eed6d6`), so nothing was lost. Worth remembering:
+  "not merged" can mean "re-landed under a different commit hash".
+- **The five open questions were reviewed by the owner and all five recommended
+  answers were accepted.** Recorded in `docs/06-API/14-Request_Workflow_State_Machine.md`
+  §7, and now **Accepted** rather than Proposed:
+  - **Q1** Keep `APPROVED`/`REJECTED` and make the enum **contractual**.
+  - **Q2** The maker may withdraw while `PENDING_APPROVAL` → `CANCELLED` (terminal).
+  - **Q3** SLA breach is **informational only** — no automatic action.
+  - **Q4** Approver = capability + tenant/branch scope + not the maker.
+  - **Q5** maker ≠ checker compares the **subject**; the dual-identity gap is
+    recorded as a known control gap, not implied to be covered.
+- **Implemented:** state machine gains `CANCELLED` and a `withdraw` command (maker
+  only, no capability required beyond scope); state gains `branchId`; a second
+  layer `authorizeWorkflowAction` reuses the B08a `authorize`/`tenantAllowed`/
+  `branchAllowed` rules rather than duplicating them; `handleWorkflowCommand`
+  composes authorization-then-state as the single entry point, so the worker can
+  reuse the same path (AGENTS.md). Authorization is evaluated **first**, so a
+  denial never leaks the request's version or state.
+- **Contract updated (OpenAPI now `0.3.0-draft`):** `OperationalRequest.status`
+  became a closed enum, and `POST /api/v1/phone-change-requests/{requestId}/withdraw`
+  plus `PhoneChangeWithdrawal`/`PhoneChangeWithdrawalReceipt` were added. Narrowing
+  a free-form string is a breaking change under `09-OpenAPI_Governance.md` §35;
+  accepted only because the spec is `-draft` and unimplemented, and noted in
+  `docs/06-API/CHANGELOG.md`.
+- **New contract test `tests/contract/openapi.test.mjs`** — a drift guard, because
+  #19 happened precisely because nothing compared the contract to the code. It
+  asserts the contract's `status`/`outcome_status` enums **equal** the code's, that
+  every `$ref` resolves, that each operation has a unique `operationId` and a
+  security requirement, that non-GET operations require an `Idempotency-Key`, and
+  that no example leaks a phone number or token. Any of these would have caught
+  #19.
+- Still no new `BANKOS_*` code: the new scope denials reuse the documented
+  `BANKOS_AUTH_PERMISSION_DENIED` and are distinguished by an error detail.
+- **Evidence:** `npm test` — see the run recorded in the PR. Local only; not CI.
+- Follow-ups kept visible, not silently closed: `assign` borrows `case.assign`
+  (no `request.assign` exists), the public rejection endpoint, the Q5 identity
+  linkage, and SLA escalation policy.
+
 ### 2026-10-18 — B08a landed on main; B13a request workflow state machine; contract drift found
 - **PR #18 merged** (`5755ffc`). Verified properly this time — by checking the
   **files** on `origin/main`, not the PR state: all six B08a files present,
