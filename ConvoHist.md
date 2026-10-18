@@ -269,7 +269,15 @@ From `BUILD_STATUS.md` (2026-09-29) — the agent must not overstate this:
 - **B02 Fineract env:** **not started** (Docker unavailable in that workspace).
 - **B03 contract probes:** read-only harness + local unit tests exist; **no live
   Fineract call and no write proof**.
-- **B04–B38:** **not implemented.**
+- **B04–B38:** the CBA-independent spine is now partly built, per the
+  re-sequenced order below. Verified as implemented: **B06** (schema + migration
+  runner, checked against PostgreSQL), **B07** (API skeleton: error envelope,
+  correlation ids, logging, health/readiness), **B08a** (authorization model +
+  JWT verification + middleware; landed on `main` as `5755ffc`), **B13a**
+  (request/approval workflow state machine — pure domain, no persistence yet).
+  **Not** implemented: B08b (Keycloak), B12 (audit), B13b (durable
+  compare-and-swap), B14 (idempotency/outbox), B25, B27, and everything
+  CBA-derived. Do not read this list as more progress than it is.
 - No customer data, payments, or production banking operations are enabled.
 
 Resolved on 2026-10-18 (see session log): this is now a Git repository with
@@ -297,6 +305,11 @@ Still-open discrepancies to flag (confirm before relying):
   - **#6** `type:feature` — enforce the CBA-agnostic boundary ("works with any
     CBA"): add a neutral `CbaAdapter` seam (`packages/contracts` has none today),
     remove the vendor name from the neutral OpenAPI, and make the probe neutral.
+  - **#19** `type:bug` — contract drift: the B06 schema disagrees with the MVP
+    OpenAPI status vocabularies (`EXECUTING` vs `RUNNING`/`CANCELLED`, approval
+    status conflated with execution outcome, missing `outcome_status` and the
+    contract's request columns). Fix is a forward-only migration `0002`.
+  - **#20** `type:feature` — B13a, the request/approval workflow state machine.
 - **Re-sequenced build order (2026-10-18):** see
   `docs/09-Implementation/22-CBA_Independent_Build_Sequence.md`. B04/B05 are
   **split** into CBA-independent (a) and CBA-derived (b) halves, so the
@@ -311,8 +324,7 @@ Still-open discrepancies to flag (confirm before relying):
   Actions is deferred.
 - `docs/00-Governance/RELEASE_MANIFEST.json` checksums are **stale** (pre-rename)
   and the manifest lists files not present in the tree; regenerate at next packaging.
-- `package.json` engines say `>=20`, README says Node 22 and `.nvmrc` says 22 —
-  minor inconsistency to align later.
+- `package.json` engines, README and `.nvmrc` are aligned on Node 22 (>=22.0.0).
 
 ---
 
@@ -390,6 +402,50 @@ has barely started *building*. Judge progress by verified evidence in
 
 > Append newest entries at the **top** of this section. Format:
 > `### YYYY-MM-DD — <short title>` then bullet facts (state, changes, blockers, next).
+
+### 2026-10-18 — B08a landed on main; B13a request workflow state machine; contract drift found
+- **PR #18 merged** (`5755ffc`). Verified properly this time — by checking the
+  **files** on `origin/main`, not the PR state: all six B08a files present,
+  issues #13/#15/#17 closed. Stale branches `feat/B07-api-skeleton` and
+  `feat/B08a-authorization` deleted (local + remote).
+- **B13 split into B13a / B13b.** B13a = the pure state machine and rules; B13b =
+  the durable PostgreSQL binding with a real compare-and-swap. Rationale: the
+  rules are pure logic, durability is a storage concern, and B13b additionally
+  needs a migration that B13a does not.
+- **Read the real contract before modelling.** `schemas/openapi/mvp-read-and-status.openapi.json`
+  (via `docs/06-API/13-Phone_Change_Contract.md`) says `OperationalRequest.status`
+  is *"Workflow status; **exact state machine remains a pilot design decision**"*.
+  So B13 is entitled to make that decision — and it is recorded explicitly as
+  **Proposed**, not silently settled, in the new
+  `docs/06-API/14-Request_Workflow_State_Machine.md`.
+- Contractual anchors honoured (nothing invented): initial status `PENDING_APPROVAL`
+  is a `const` in `PhoneChangeRequestReceipt`; `decision_note` is required;
+  approval "does not assert that the Fineract write has already succeeded", so
+  workflow status and `outcome_status` are **separate** fields and never move
+  together. Implemented states: `PENDING_APPROVAL/APPROVED/REJECTED`.
+- **DEFECT FOUND (issue #19): B06's schema drifted from the MVP OpenAPI.** B06's
+  `operation.status` says `EXECUTING` and is missing `RUNNING`/`CANCELLED`; it
+  conflates the request's approval status with the execution outcome and has no
+  `outcome_status` column at all. `@tovaryn/contracts` is a third, also
+  disagreeing, source. Fix is a forward-only migration `0002` — `0001` is applied
+  and therefore immutable. Not fixed in this PR; filed separately.
+- Also in this PR: `invalidStateError` / `versionConflictError` factories and
+  `http/domain-error-mapping.ts`. Every code maps to one already documented in
+  `03-Error_Model.md` (`BANKOS_INVALID_STATE`, `BANKOS_RESOURCE_VERSION_CONFLICT`,
+  `BANKOS_WORKFLOW_SELF_APPROVAL_FORBIDDEN`, `BANKOS_VALIDATION_ERROR`) — B13a
+  invents **no** new `BANKOS_*` code.
+- **A test caught a real design point, and it was fixed honestly.** The first cut
+  asserted that "two concurrent checkers" is rejected by the pure function. It
+  isn't: `apply()` on an immutable snapshot legitimately succeeds twice. The
+  rejection belongs to the persistence-layer compare-and-swap (B13b). The test now
+  asserts *both* the real concurrency rule (the second checker fails once the row
+  has advanced) *and* the purity/no-mutation property, so the seam is documented
+  rather than papered over.
+- **Evidence:** `npm run verify` PASS (lint, typecheck, test, build). `npm test`
+  69/69 (was 45) — 24 new tests, including every denial path. Local run only; NOT
+  a CI pass (Actions still deferred).
+- Issue for B13a: #20. Drift issue: #19.
+- Next: B13b (durable compare-and-swap + migration `0002`), then B14.
 
 ### 2026-10-18 — Process defect: stacked PR #16 merged into its base branch, not main
 - PR #16 (B08a) was stacked on `feat/B07-api-skeleton`. The user merged #14, then
