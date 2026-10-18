@@ -277,15 +277,23 @@ remote `donaina/TOVARYN`; `.gitignore`, `.env.example`, `.nvmrc`, `LICENSE`
 (placeholder) and `CODEOWNERS` were added.
 
 Still-open discrepancies to flag (confirm before relying):
-- `.github/` files (CI workflow + PR/issue templates) now exist on branch
-  `chore/github-delivery-workflow` (PR #2, draft) but **CI cannot start** — see
-  the GitHub Actions accounting issue below. `docs/11-Build-Packs/` (referenced by
-  the contract-pack spec) also does not exist yet.
-- **CI blocked (account-level):** GitHub Actions will not start for this repo
-  (`startup_failure`, empty run name, zero jobs) — same for the account's other
-  private repos since ~mid-August 2026, while public repos still run. Cause is
-  exhausted private-repo Actions minutes / spending limit; needs the owner to fix
-  billing (Settings → Billing and plans → Actions). Not a code defect.
+- **CI is deferred (account-level; not a code defect).** PR #2 is merged
+  (merge commit `67fcf23`) and the `check` workflow is registered on `main`, but
+  GitHub Actions cannot start any run for this repo: every run is
+  `startup_failure` with zero jobs — including a `workflow_dispatch` run that
+  GitHub correctly resolved as `wf=check`, and a minimal action-free `echo hi`
+  workflow. The account's private-repo Actions minutes / spending limit are
+  exhausted (private repos dead since ~mid-August 2026; public repos still run),
+  and the owner's payment methods did not work, so **Actions is deferred as a
+  decision, not a pending fix.** The `check` workflow has been **disabled** to
+  avoid failing-check noise. Interim gate: `npm run verify`
+  (`scripts/verify.sh`) runs the same five commands locally. Record local runs as
+  local, never as a CI pass. Re-enable with `gh workflow enable check` once
+  billing is resolved.
+- `docs/11-Build-Packs/` (referenced by the contract-pack spec) does not exist yet.
+- Branch protection / a `main` ruleset was **not** enabled: a required status
+  check must have run successfully at least once, which cannot happen while
+  Actions is deferred.
 - `docs/00-Governance/RELEASE_MANIFEST.json` checksums are **stale** (pre-rename)
   and the manifest lists files not present in the tree; regenerate at next packaging.
 - `package.json` engines say `>=20`, README says Node 22 and `.nvmrc` says 22 —
@@ -367,6 +375,28 @@ has barely started *building*. Judge progress by verified evidence in
 
 > Append newest entries at the **top** of this section. Format:
 > `### YYYY-MM-DD — <short title>` then bullet facts (state, changes, blockers, next).
+
+### 2026-10-18 — PR #2 merged; GitHub Actions deferred; local gate `npm run verify` added
+- PR #2 **merged** by `donaina` at 2026-10-18T15:59:08Z (merge commit `67fcf23`);
+  issue #1 auto-closed. `main` now carries `.github/workflows/check.yml`,
+  `pull_request_template.md`, and the two issue templates. `gh workflow list`
+  shows `check  active`.
+- **Actions confirmed unusable.** Post-merge push, `pull_request`, and a
+  `workflow_dispatch` run all returned `startup_failure`. The dispatch run was
+  correctly resolved as `wf=check`, and an earlier action-free `echo hi` workflow
+  also failed — so the workflow file is valid and the fault is account-level
+  (exhausted private-repo Actions minutes / spending limit; owner payment methods
+  did not work).
+- **Decision:** defer GitHub Actions rather than keep block on it. The `check`
+  workflow is **disabled** (`gh workflow disable check`) to stop failing-check
+  noise; re-enable with `gh workflow enable check` when billing is resolved.
+- **Interim control:** added `scripts/verify.sh` + `npm run verify` — runs the
+  same five commands as CI (lint, typecheck, test, build; `npm ci` only when
+  `node_modules` is absent). Documented in README. Local runs must not be
+  reported as CI passes.
+- Unchanged: no branch protection (a required check must pass once first);
+  `docs/11-Build-Packs/` absent; `RELEASE_MANIFEST.json` checksums stale;
+  engines `>=20` vs Node 22.
 
 ### 2026-10-18 — Added GitHub delivery workflow + templates (PR #2); CI blocked by account billing
 - Added `.github/workflows/check.yml` (npm ci → lint → typecheck → test → build;
