@@ -391,6 +391,25 @@ has barely started *building*. Judge progress by verified evidence in
 > Append newest entries at the **top** of this section. Format:
 > `### YYYY-MM-DD — <short title>` then bullet facts (state, changes, blockers, next).
 
+### 2026-10-18 — B06 merged; B07 API skeleton implemented
+- **B06 landed** (PR #10, merge `290d9a5`) plus follow-up PR #12 (merge `caf019d`)
+  which brought the runner's `DATABASE_URL` direct mode and the destructive-reset
+  guard into `main` (PR #10 had merged only its first commit — caught and fixed).
+- B06 acceptance **verified for real** against a throwaway local PostgreSQL 18.6
+  via `DATABASE_URL`: `npm run db:verify` rebuilt from empty; re-run was idempotent;
+  a tampered applied migration was rejected; a second decision on one task was
+  rejected by `workflow_approval_one_decision_key`. **Caveat:** the pinned
+  `postgres:16-alpine` container path is still unverified — the Docker Desktop
+  engine socket is unavailable on this machine (user cannot run it while IDEs are open).
+- **B07 (API skeleton)** implemented: request + correlation ids, boundary
+  validation, the standard error envelope (`docs/06-API/03-Error_Model.md`),
+  structured redacted JSON logging, health/readiness, JSON body limit, and a
+  404 catch-all. `createApp()` is injectable for tests. No DB/identity/CBA needed.
+  Deferred to B04a: the generated-contract check.
+- Local gate: `npm ci` clean install OK; `npm run verify` PASS; `npm test` 21/21.
+- Also aligned `package.json` engines to `>=22` (was `>=20`), matching `.nvmrc`
+  and the README.
+
 ### 2026-10-18 — Re-sequenced the build order to start the CBA-independent spine
 - User decision: build the parts that do not need a CBA first. Confirmed the tool
   is CBA-agnostic ("works with any CBA"; Fineract is only the first adapter) and
