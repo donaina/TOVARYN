@@ -277,9 +277,15 @@ remote `donaina/TOVARYN`; `.gitignore`, `.env.example`, `.nvmrc`, `LICENSE`
 (placeholder) and `CODEOWNERS` were added.
 
 Still-open discrepancies to flag (confirm before relying):
-- `.github/` (workflows + PR/issue templates) is **still missing**, so the
-  mandated PR/CI workflow is documented but not enforced. `docs/11-Build-Packs/`
-  (referenced by the contract-pack spec) also does not exist yet.
+- `.github/` files (CI workflow + PR/issue templates) now exist on branch
+  `chore/github-delivery-workflow` (PR #2, draft) but **CI cannot start** — see
+  the GitHub Actions accounting issue below. `docs/11-Build-Packs/` (referenced by
+  the contract-pack spec) also does not exist yet.
+- **CI blocked (account-level):** GitHub Actions will not start for this repo
+  (`startup_failure`, empty run name, zero jobs) — same for the account's other
+  private repos since ~mid-August 2026, while public repos still run. Cause is
+  exhausted private-repo Actions minutes / spending limit; needs the owner to fix
+  billing (Settings → Billing and plans → Actions). Not a code defect.
 - `docs/00-Governance/RELEASE_MANIFEST.json` checksums are **stale** (pre-rename)
   and the manifest lists files not present in the tree; regenerate at next packaging.
 - `package.json` engines say `>=20`, README says Node 22 and `.nvmrc` says 22 —
@@ -361,6 +367,24 @@ has barely started *building*. Judge progress by verified evidence in
 
 > Append newest entries at the **top** of this section. Format:
 > `### YYYY-MM-DD — <short title>` then bullet facts (state, changes, blockers, next).
+
+### 2026-10-18 — Added GitHub delivery workflow + templates (PR #2); CI blocked by account billing
+- Added `.github/workflows/check.yml` (npm ci → lint → typecheck → test → build;
+  workflow `check` + job `code` = required status `check / code`), `.github/pull_request_template.md`,
+  `.github/ISSUE_TEMPLATE/build_task.md`, `.github/ISSUE_TEMPLATE/bug_report.md`.
+- Created repo labels `type:*`, `area:*`, `blocked`, `needs-policy`, `risk:high`.
+- Process evidence: issue **#1**, branch `chore/github-delivery-workflow`,
+  **draft PR #2** (not merged — no self-approval).
+- **CI cannot start.** Every run is `startup_failure` with an empty workflow name
+  and zero jobs. Proven not to be a file problem: an action-free `echo hi` workflow
+  failed identically (temp file removed). Across the account, private repos
+  (`TOVARYN`, `bamie-kiddies`, `Vellum`) all fail since ~mid-August 2026, while
+  public repos (`Driftwood`, `donaina`) run fine → **exhausted Actions minutes /
+  spending limit for private repos**. Fix is owner billing, not code. Documented
+  on PR #2.
+- Local gates pass: `npm ci`, lint, typecheck, 3/3 tests, build.
+- Blocker for the owner: enable Actions billing/minutes, then re-run PR #2 checks.
+- Follow-ups: branch protection/ruleset once CI can run; regenerate RELEASE_MANIFEST.json.
 
 ### 2026-10-18 — Renamed BankOS → TOVARYN; initialised Git repo and pushed baseline
 - **Rename (scope: product name + code, IDs kept):** `BankOS` → `TOVARYN` and

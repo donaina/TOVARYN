@@ -1,0 +1,54 @@
+name: check
+
+# The required status check named `check / code` is referenced by
+# docs/09-Implementation/21-GitHub_Delivery_Workflow.md. Keep the workflow name
+# (`check`) and the job id/name (`code`) stable, or branch rules must be updated.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  code:
+    name: code
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      # NOTE: doc 21 also requires dependency and secret scanning on the PR gate.
+      # This is intentionally NOT a blocking step yet: `npm audit` reports known
+      # advisories in the next@14 dependency tree that need a tracked security
+      # ticket (the fix is a breaking Next 16 upgrade). Enable a blocking scan
+      # once that ticket lands. GitHub secret scanning / push protection is a
+      # repository setting, not a workflow step.
