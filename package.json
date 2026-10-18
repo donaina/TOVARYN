@@ -14,7 +14,12 @@
     "dev:api": "npm run dev --workspace @tovaryn/api",
     "dev:web": "npm run dev --workspace @tovaryn/web",
     "probe:fineract": "node scripts/fineract-probe.mjs",
-    "inventory:vps": "bash scripts/vps-inventory.sh"
+    "inventory:vps": "bash scripts/vps-inventory.sh",
+    "db:up": "bash scripts/db.sh up",
+    "db:down": "bash scripts/db.sh down",
+    "db:migrate": "bash scripts/db.sh migrate",
+    "db:reset": "bash scripts/db.sh reset",
+    "db:verify": "bash scripts/db.sh verify"
   },
   "devDependencies": {"@types/node": "^22.0.0", "eslint": "^9.0.0", "typescript": "^5.0.0"}
 }

@@ -1,0 +1,35 @@
+# Test-only PostgreSQL for the TOVARYN CBA-independent schema (tickets B05a/B06).
+#
+# Safety properties:
+#   * Binds to loopback only (127.0.0.1) — never a public interface.
+#   * Data lives on tmpfs, so the database is disposable by construction.
+#   * Credentials here are synthetic test values. NEVER reuse them anywhere real.
+#
+# Usage: see db/migrations/README.md  (npm run db:up / db:reset / db:down)
+
+name: tovaryn-test-db
+
+services:
+  db:
+    image: postgres:16-alpine
+    command:
+      - postgres
+      - -c
+      - fsync=off
+      - -c
+      - synchronous_commit=off
+      - -c
+      - full_page_writes=off
+    environment:
+      POSTGRES_USER: tovaryn_test
+      POSTGRES_PASSWORD: tovaryn_test_only
+      POSTGRES_DB: tovaryn_test
+    ports:
+      - "127.0.0.1:54329:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tovaryn_test -d tovaryn_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
