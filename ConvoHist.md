@@ -391,6 +391,18 @@ has barely started *building*. Judge progress by verified evidence in
 > Append newest entries at the **top** of this section. Format:
 > `### YYYY-MM-DD — <short title>` then bullet facts (state, changes, blockers, next).
 
+### 2026-10-18 — Process defect: stacked PR #16 merged into its base branch, not main
+- PR #16 (B08a) was stacked on `feat/B07-api-skeleton`. The user merged #14, then
+  #16 — and #16 landed **into the base branch**, because GitHub retargets a stacked
+  PR only when the base branch is **deleted**, and it wasn't. B08a was therefore
+  merged but absent from `main`, and issue #15 stayed open (`Closes` only fires on
+  merges to the default branch).
+- Remedied by landing the B08a commit (`fb8fbd4`) on `main` directly (issue #17).
+- **Rule from now on:** do not stack PRs. Branch from `main`. If a base branch is
+  ever stacked, delete it immediately after merge, and verify `origin/main`
+  actually contains the change (check the files, not the PR state — the PR said
+  MERGED both times this happened).
+
 ### 2026-10-18 — B08a authorization implementation
 - **B08a** built (stacked on the open B07 PR #14): permission catalog + provisional
   role groups, pure `authorize()` decisions, real JWT verification with `jose`
