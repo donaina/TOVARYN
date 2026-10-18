@@ -1,0 +1,72 @@
+# 22 — CBA-Independent Build Sequence
+
+## Purpose
+
+Record a re-sequencing of the practical backlog (`15-Practical_Engineering_Backlog.md`)
+so that the parts of TOVARYN that do **not** depend on a Core Banking Application can
+be built before a test core exists. This changes the *build order* only; every
+ticket keeps its original acceptance evidence.
+
+## Why this is safe
+
+`docs/07-Database/02-Data_Ownership_Model.md` and
+`docs/04-Architecture/01-System_Context.md` §7.1/§7.2 place the following under
+**TOVARYN**: workflow instances and tasks, approvals, cases, operational requests,
+audit, notification jobs/outbox, integration metadata and TOVARYN configuration.
+
+None of those require a core banking system to design or implement. Only the
+records the CBA owns — ledger balances, core account state, loans, deposits,
+interest, posted transactions and general ledger — require the core, and TOVARYN
+never owns them (`01-System_Context.md` §7.1).
+
+The AGENTS.md constraints are preserved unchanged: no CBA write, no funds
+movement, and no invented CBA semantics. Everything genuinely CBA-derived stays
+behind B03. This also advances the "works with any CBA" requirement recorded in
+issue #6 by building the vendor-neutral plane first.
+
+## Splits
+
+Two tickets currently gate the spine on B03 but are only *partly* CBA-derived.
+They are split, not redefined:
+
+| Ticket | CBA-independent half (runs now) | CBA-derived half (stays behind B03) |
+|---|---|---|
+| **B04** | **B04a** — cases, approvals/rejection, list queues, permissions, idempotency, error/`UNKNOWN` states, operation IDs | **B04b** — onboarding and savings-application field specifics |
+| **B05** | **B05a** — data model, state diagrams and migration plan for `requests`, `approvals`, `operations`, `cases`, `audit`, `outbox`, `idempotency`, `profile_config` | **B05b** — `external_links` and CBA-owned field mapping |
+
+## Re-sequenced order (reference MVP)
+
+**CBA-independent spine — buildable with no core:**
+
+```
+B05a → B06 → B07 → B08 → B12 → B13 → B14 → B25 → B27 → (B28 subset)
+```
+
+**Still gated on a deployed core (B00 → B02 → B03):**
+
+```
+B02, B03, B04b, B05b, B09, B10, B11, B15, B18–B24, B29, B32, B34–B38
+```
+
+B17 (unknown-outcome operator path) and B16 depend on a CBA write (B15), so they
+stay gated even though their UI/workflow halves are neutral; their screens may be
+prototyped against the CBA-independent state machine but not released.
+
+## First slice
+
+**B06 — PostgreSQL baseline, roles, migrations and migration smoke/rollback
+notes.** Implemented against the CBA-independent tables only (B05a), run with a
+test-only containerised PostgreSQL, with completion evidence = "rebuild from an
+empty database works".
+
+## Consequences and boundaries
+
+- B04a/B05a must mark CBA-owned fields as **external references**, never as
+  authoritative copies (`02-Data_Ownership_Model.md` §3).
+- If a B03 probe later contradicts a B04a/B05a assumption, the correction is
+  additive (an external link or field mapping) rather than a rewrite — this is
+  why the split is safe.
+- Gate status reporting must state which tickets are CBA-independent; a green
+  CBA-independent gate is **not** evidence that any CBA interaction works.
+- No new ticket IDs are invented; this document only splits and reorders existing
+  ones.
