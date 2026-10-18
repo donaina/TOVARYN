@@ -1,0 +1,91 @@
+// TOVARYN API skeleton (ticket B07).
+//
+// Assembled here so it can be constructed and exercised in tests without
+// binding a port. Responsibilities: request/correlation ids, body limits,
+// structured redacted access logs, health/readiness, and the standard error
+// envelope for every failure path.
+//
+// No database, identity provider or CBA is required, and none is contacted.
+// The generated-contract check is deferred to B04a.
+
+import express from "express";
+import type { Express, NextFunction, Request, RequestHandler, Response } from "express";
+import { correlationIdOf, requestContext, requestIdOf } from "./http/correlation.js";
+import { normalizeError, notFoundError, toEnvelope } from "./http/errors.js";
+import { createLogger } from "./http/logging.js";
+import type { Logger } from "./http/logging.js";
+
+const BODY_LIMIT = "64kb";
+const COMPONENT = "tovaryn-api";
+
+export interface ReadinessState {
+  ready: boolean;
+  reason?: string;
+}
+
+export interface AppOptions {
+  logger?: Logger;
+  readiness?: () => ReadinessState;
+}
+
+function errorHandler(logger: Logger): (err: unknown, req: Request, res: Response, next: NextFunction) => void {
+  return (err, _req, res, _next) => {
+    const apiError = normalizeError(err);
+    if (apiError.category === "internal_error") {
+      logger.error("request_failed", {
+        code: apiError.code,
+        correlation_id: correlationIdOf(res),
+        request_id: requestIdOf(res)
+      });
+    }
+    res.status(apiError.status).json(toEnvelope(apiError, correlationIdOf(res)));
+  };
+}
+
+export function createApp(options: AppOptions = {}): Express {
+  const logger = options.logger ?? createLogger();
+  const readiness =
+    options.readiness ?? ((): ReadinessState => ({ ready: false, reason: "database and identity are not configured" }));
+
+  const app = express();
+  app.disable("x-powered-by");
+  app.use(requestContext);
+  app.use(express.json({ limit: BODY_LIMIT }));
+
+  const accessLog: RequestHandler = (req, res, next) => {
+    const startedAt = Date.now();
+    res.on("finish", () => {
+      logger.info("http_request", {
+        method: req.method,
+        path: req.path,
+        status: res.statusCode,
+        duration_ms: Date.now() - startedAt,
+        correlation_id: correlationIdOf(res),
+        request_id: requestIdOf(res)
+      });
+    });
+    next();
+  };
+  app.use(accessLog);
+
+  app.get("/health/live", (_req, res) => {
+    res.json({ status: "up", component: COMPONENT });
+  });
+
+  app.get("/health/ready", (_req, res) => {
+    const state = readiness();
+    if (state.ready) {
+      res.json({ status: "ready", component: COMPONENT });
+      return;
+    }
+    res.status(503).json({ status: "not-ready", reason: state.reason ?? "dependencies are not ready" });
+  });
+
+  app.use((_req, _res, next) => {
+    next(notFoundError());
+  });
+
+  app.use(errorHandler(logger));
+
+  return app;
+}
