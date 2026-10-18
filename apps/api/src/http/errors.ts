@@ -76,6 +76,52 @@ export function unauthorizedError(): ApiError {
   return new ApiError("BANKOS_AUTH_INVALID_TOKEN", "authentication", 401, "Authentication is required.");
 }
 
+/**
+ * Authorization failure. The specific permission is safe to echo (it is a
+ * static capability name, not user data) and makes support far easier.
+ */
+export function permissionDeniedError(permission?: string): ApiError {
+  const details =
+    permission === undefined ? [] : [{ code: "missing_permission", message: `Permission required: ${permission}.` }];
+  return new ApiError(
+    "BANKOS_AUTH_PERMISSION_DENIED",
+    "authorization",
+    403,
+    "You do not have permission to perform this action.",
+    details
+  );
+}
+
+/** Tenant isolation (docs/06-API/02 §22). New code: none existed for this. */
+export function tenantMismatchError(): ApiError {
+  return new ApiError(
+    "BANKOS_AUTH_TENANT_MISMATCH",
+    "authorization",
+    403,
+    "The requested resource belongs to another tenant."
+  );
+}
+
+/** Maker and checker must be different people. */
+export function selfApprovalForbiddenError(): ApiError {
+  return new ApiError(
+    "BANKOS_WORKFLOW_SELF_APPROVAL_FORBIDDEN",
+    "business_rejection",
+    409,
+    "The same person cannot approve their own request."
+  );
+}
+
+/** A required dependency (e.g. the JWKS endpoint) is unreachable. */
+export function dependencyFailureError(): ApiError {
+  return new ApiError(
+    "BANKOS_PROVIDER_UNAVAILABLE",
+    "dependency_failure",
+    503,
+    "A required service is temporarily unavailable."
+  );
+}
+
 export function notFoundError(): ApiError {
   return new ApiError("BANKOS_ROUTE_NOT_FOUND", "not_found", 404, "Route not found.");
 }

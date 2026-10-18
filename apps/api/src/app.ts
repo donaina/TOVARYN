@@ -28,7 +28,8 @@ export interface AppOptions {
   readiness?: () => ReadinessState;
 }
 
-function errorHandler(logger: Logger): (err: unknown, req: Request, res: Response, next: NextFunction) => void {
+/** Exported so route modules and tests can build apps with the same envelope. */
+export function errorHandler(logger: Logger): (err: unknown, req: Request, res: Response, next: NextFunction) => void {
   return (err, _req, res, _next) => {
     const apiError = normalizeError(err);
     if (apiError.category === "internal_error") {
