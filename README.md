@@ -16,7 +16,7 @@ The content was extracted from the user's prior drafts. The assembly changes fil
 
 ## Code foundation
 
-Use Node 22. Run `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build`. `npm run dev:api` starts a loopback-only foundation API on port 4311; `/health/live` reports the process and `/health/ready` intentionally returns 503 until identity and database integration exist. `npm run dev:web` starts a placeholder staff interface. `npm run probe:fineract` runs read-only synthetic client/account/product calls when privately configured. See [build status](BUILD_STATUS.md) for verified work and blockers.
+Use Node 22. Run `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build`. `npm run verify` runs the same quality gate locally (lint, typecheck, test, build) in one step — use it before opening or updating a PR, because GitHub Actions is currently deferred for this repository (see [ConvoHist.md](ConvoHist.md)); it is a local run and must not be reported as a CI pass. `npm run dev:api` starts a loopback-only foundation API on port 4311; `/health/live` reports the process and `/health/ready` intentionally returns 503 until identity and database integration exist. `npm run dev:web` starts a placeholder staff interface. `npm run probe:fineract` runs read-only synthetic client/account/product calls when privately configured. See [build status](BUILD_STATUS.md) for verified work and blockers.
 
 ## Build with an IDE agent
 
