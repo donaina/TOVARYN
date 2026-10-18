@@ -1,13 +1,18 @@
 // Map domain failures onto the standard API error envelope
 // (docs/06-API/03-Error_Model.md). The dependency direction is http → domain.
 //
-// Every code used here already exists in the documented error model; B13a
-// introduces no new BANKOS_* code.
+// Every code used here already exists in the documented error model. The
+// idempotency codes below are the four named in docs/06-API/05-Idempotency.md §42.
 
+import type { IdempotencyKeyError, IdempotencyOutcome } from "../domain/idempotency.js";
 import type { WorkflowServiceError } from "../domain/request-workflow.js";
 import {
   ApiError,
   branchScopeDeniedError,
+  idempotencyKeyInvalidError,
+  idempotencyKeyRequiredError,
+  idempotencyKeyReusedError,
+  idempotencyRecordExpiredError,
   invalidStateError,
   notTheMakerError,
   permissionDeniedError,
@@ -46,5 +51,40 @@ export function workflowErrorToApiError(error: WorkflowServiceError): ApiError {
       return validationError([
         { field: "decision_note", code: "required", message: error.message }
       ]);
+  }
+}
+
+/** §6/§22/§23: the key is missing, or present and out of the contract's bounds. */
+export function idempotencyKeyErrorToApiError(error: IdempotencyKeyError): ApiError {
+  return error.code === "idempotency_key_required"
+    ? idempotencyKeyRequiredError()
+    : idempotencyKeyInvalidError(error.message);
+}
+
+/**
+ * The idempotency outcomes that are protocol errors (§42). `null` means "not an
+ * error — the endpoint contract decides the response", which covers:
+ *
+ *   created         → the new resource (201 by convention)
+ *   replayed        → §8/§13 the original result, plus an `Idempotency-Replayed`
+ *                     header if the convention is adopted (§25)
+ *   in_progress     → §12 `202 Accepted` with the original reference
+ *   unknown_outcome → §16 the ambiguity is preserved for the client
+ *
+ * `unknown_outcome` returning null is deliberate, not an oversight. §22 and §23
+ * require the API specification to fix the exact code and status *per endpoint*,
+ * and no endpoint here defines an unknown-outcome response yet — the error model
+ * offers `BANKOS_TRANSFER_OUTCOME_UNKNOWN` only as a naming example. Inventing a
+ * status would be inventing a contract, so it is recorded as an open item
+ * instead (docs/06-API/05-Idempotency.md, open items).
+ */
+export function idempotencyOutcomeToApiError(outcome: IdempotencyOutcome): ApiError | null {
+  switch (outcome.outcome) {
+    case "conflict":
+      return idempotencyKeyReusedError();
+    case "expired":
+      return idempotencyRecordExpiredError();
+    default:
+      return null;
   }
 }

@@ -84,6 +84,9 @@ Migrations after the baseline:
 - `0003_request_workflow_locking.sql` — the durable request/approval workflow
   state: the `version` optimistic lock plus the fields the state machine needs
   (ticket B13b).
+- `0004_idempotency_scope.sql` — completes the idempotency key scope to the
+  documented four-part tuple `(tenant, scope, operation, key)`, and adds the
+  record lifecycle `status` and retention `expires_at` (ticket B14a).
 
 `external_links` and CBA-owned field mapping are deliberately **absent** — they are
 CBA-derived (B05b) and wait for the B03 contract probes. See

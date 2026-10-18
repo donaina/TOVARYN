@@ -1,5 +1,34 @@
 # TOVARYN Database Changelog
 
+## v1.2.0-draft — 2026-10-19
+
+Completed the idempotency key scope and record lifecycle (ticket B14a;
+`docs/06-API/05-Idempotency.md` §7, §10, §12, §13, §16, §20, §21).
+
+Changed:
+
+- The `idempotency_record` uniqueness boundary is now the documented four-part
+  tuple `(tenant_id, scope, operation, idempotency_key)` rather than
+  `(tenant_id, scope, idempotency_key)`. The `operation` component was missing, so
+  the same key used for two different operations against one client collided.
+  `scope` carries the client/application component, as in 0001.
+
+Added:
+
+- `idempotency_record.operation` (required; a sentinel `unspecified` fills
+  pre-existing rows and the default is then dropped, so every new write must name
+  a real operation).
+- `idempotency_record.status` (`IN_PROGRESS` / `COMPLETED` / `UNKNOWN`).
+  Pre-existing rows with a `request_id` are inferred `COMPLETED`; those without
+  stay `IN_PROGRESS` rather than being guessed at.
+- `idempotency_record.expires_at` (§20 retention). Nullable because a pre-existing
+  row has no known window; the store requires one for every row it writes.
+
+No failure statuses were added. Because the claim and the business state are
+written in one transaction (§32), a failed attempt rolls back and leaves no record
+at all, so there is nothing to replay and a retry is a fresh claim (§15 permits
+controlled retry). Only the genuinely ambiguous §16 case must survive a rollback.
+
 ## v1.1.0-draft — 2026-10-19
 
 Corrected the operational status vocabularies and added durable workflow state

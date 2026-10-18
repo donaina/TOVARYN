@@ -28,7 +28,7 @@ const LEGACY_ROWS = [
   ["aaaaaaaa-0000-0000-0000-000000000007", "UNKNOWN", "APPROVED", "UNKNOWN"]
 ];
 
-describe("0002_request_status_alignment against a database that already has data", { skip: !hasDatabase }, () => {
+describe("migrations applied to a database that already has data", { skip: !hasDatabase }, () => {
   let pool;
 
   before(async () => {
@@ -59,10 +59,22 @@ describe("0002_request_status_alignment against a database that already has data
        VALUES ('33333333-3333-3333-3333-333333333333', $1, $2, 'PHONE_CHANGE', 'EXECUTING')`,
       [TENANT, LEGACY_ROWS[3][0]]
     );
+    // Legacy idempotency rows: one that plainly completed, one that is unknowable.
+    // 0004 has to add `operation` (required), `status` and `expires_at` to them.
+    await pool.query(
+      `INSERT INTO idempotency_record (id, tenant_id, scope, idempotency_key, request_fingerprint, request_id) VALUES
+         ('bbbbbbbb-0000-0000-0000-000000000001', $1, 'web', 'key-completed-1', 'fp1', $2),
+         ('bbbbbbbb-0000-0000-0000-000000000002', $1, 'web', 'key-unclear-1',   'fp2', NULL)`,
+      [TENANT, LEGACY_ROWS[0][0]]
+    );
 
     // Now upgrade the populated database with everything after 0001.
     const upgrade = await applyMigrations(pool, (file) => !file.startsWith("0001"));
-    assert.deepEqual(upgrade, ["0002_request_status_alignment.sql", "0003_request_workflow_locking.sql"]);
+    assert.deepEqual(upgrade, [
+      "0002_request_status_alignment.sql",
+      "0003_request_workflow_locking.sql",
+      "0004_idempotency_scope.sql"
+    ]);
   });
 
   after(async () => {
@@ -136,6 +148,67 @@ describe("0002_request_status_alignment against a database that already has data
         "aaaaaaaa-0000-0000-0000-000000000001"
       ]),
       /operational_request_outcome_status_check/
+    );
+  });
+
+  // ── 0004: idempotency scope and lifecycle ──────────────────────────────────
+
+  it("0004 gives pre-existing idempotency rows an operation without inventing one", async () => {
+    const { rows } = await pool.query(
+      `SELECT idempotency_key, operation FROM idempotency_record ORDER BY idempotency_key`
+    );
+    assert.deepEqual(rows, [
+      { idempotency_key: "key-completed-1", operation: "unspecified" },
+      { idempotency_key: "key-unclear-1", operation: "unspecified" }
+    ]);
+  });
+
+  it("0004 infers COMPLETED only where a request reference already exists", async () => {
+    const { rows } = await pool.query(
+      `SELECT idempotency_key, status FROM idempotency_record ORDER BY idempotency_key`
+    );
+    assert.deepEqual(rows, [
+      // It plainly completed, so guessing nothing is required.
+      { idempotency_key: "key-completed-1", status: "COMPLETED" },
+      // Unknowable, so it is left as in-progress rather than guessed at either way.
+      { idempotency_key: "key-unclear-1", status: "IN_PROGRESS" }
+    ]);
+  });
+
+  it("0004 widens the uniqueness boundary to tenant+scope+operation+key", async () => {
+    const { rows } = await pool.query(
+      `SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conname = 'idempotency_record_scope_key'`
+    );
+    assert.match(rows[0].def, /UNIQUE \(tenant_id, scope, operation, idempotency_key\)/);
+
+    // The same key may now be reused for a different operation, which the old
+    // three-part constraint would have rejected.
+    await pool.query(
+      `INSERT INTO idempotency_record (id, tenant_id, scope, operation, idempotency_key, request_fingerprint)
+       VALUES ('bbbbbbbb-0000-0000-0000-000000000003', $1, 'web', 'withdraw_phone_change_request', 'key-completed-1', 'fp1')`,
+      [TENANT]
+    );
+  });
+
+  it("0004 refuses an idempotency status the code does not know", async () => {
+    await assert.rejects(
+      pool.query(
+        `INSERT INTO idempotency_record (id, tenant_id, scope, operation, idempotency_key, request_fingerprint, status)
+         VALUES ('bbbbbbbb-0000-0000-0000-000000000004', $1, 'web', 'op', 'key-bad-status', 'fp', 'DONE')`,
+        [TENANT]
+      ),
+      /idempotency_record_status_check/
+    );
+  });
+
+  it("0004 requires an operation on every new row", async () => {
+    await assert.rejects(
+      pool.query(
+        `INSERT INTO idempotency_record (id, tenant_id, scope, idempotency_key, request_fingerprint)
+         VALUES ('bbbbbbbb-0000-0000-0000-000000000005', $1, 'web', 'key-no-operation', 'fp')`,
+        [TENANT]
+      ),
+      /operation/
     );
   });
 });

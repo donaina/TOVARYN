@@ -1,12 +1,12 @@
 ---
 id: BOS-API-IDEM-001
 title: API Idempotency
-version: 1.0.0
+version: 1.1.0-draft
 status: Draft
 owner: API Platform & Architecture
 category: API
 parent: TOVARYN API Documentation
-last_updated: 2026-09-24
+last_updated: 2026-10-19
 ---
 
 # TOVARYN API Idempotency
@@ -528,3 +528,123 @@ API idempotency is acceptable when:
 8. External provider behavior is accounted for.
 9. APIs document idempotency semantics.
 10. Automated tests cover duplicate and ambiguous scenarios.
+
+---
+
+# 46. Implementation Notes (B14a, 2026-10-19)
+
+This document is authoritative for idempotency. The decisions the implementation
+had to make are recorded here rather than being left implicit in code. Section
+numbers above are referenced so each decision is traceable to its requirement.
+
+## 46.1 Status of this section
+
+Recorded 2026-10-19 for ticket B14a. These notes do not change §§1–45; they fix
+the choices those sections left open, and list what is deliberately still open.
+Where a note and a numbered section could be read as conflicting, the numbered
+section governs and the note is a defect to be corrected.
+
+## 46.2 Record lifecycle
+
+Only three statuses are stored, because only three are distinguishable in the
+record itself:
+
+| Status | Written when | Repeat behaviour |
+|---|---|---|
+| `IN_PROGRESS` | on claiming the key | §12 — do not start another execution |
+| `COMPLETED` | before the claim's transaction commits | §13 — return the original reference |
+| `UNKNOWN` | the outcome is genuinely unconfirmed | §16 — preserve the ambiguity |
+
+§14's three-way distinction between a definitive failure, a retryable technical
+failure and an unknown outcome is honoured in the **operation and error model**,
+not in the idempotency record. Because the claim and the business state are
+written in a single transaction (§32), a failed attempt rolls back and leaves no
+record at all: there is nothing to replay, and a retry is simply a fresh claim,
+which §15 permits and which cannot duplicate an effect because nothing was
+committed. Only the genuinely ambiguous case has to survive a rollback, which is
+why `UNKNOWN` is a stored status and the two failure kinds are not.
+
+## 46.3 Expired keys are never silently re-claimed (§21)
+
+> Once a key has expired, reuse behavior shall be documented.
+
+Reusing a key whose record exists but is past `expires_at` returns
+`BANKOS_IDEMPOTENCY_RECORD_EXPIRED`. It is **not** treated as a new request. The
+record may describe an effect that already happened, and starting fresh under the
+same key is precisely the duplicate the header exists to prevent—the original
+could be a settled funds movement.
+
+## 46.4 Payload mismatch is reported ahead of expiry (§9 before §21)
+
+Both are client errors that require a new key, so the ordering only affects which
+message is returned. A fingerprint mismatch is timing-independent and therefore
+the more useful signal, so it is reported consistently even for an aged record.
+
+## 46.5 The fingerprint covers the payload only (§10)
+
+§10 lists `operation` and `request_hash` as separate record fields, and §7 places
+the operation in the key **scope**. So the hash is `sha256(canonicalize(payload))`
+with the operation excluded; the scope keeps the records apart, not the hash.
+
+Canonicalization sorts object keys recursively so that §11's "irrelevant
+serialization differences" cannot cause a false *mismatch*. It never drops or
+coerces a value, because the opposite error is worse: if two materially different
+payloads hashed the same, a genuinely new request would be mistaken for a replay
+and silently swallowed as §9's "same key, same request". Values with no
+unambiguous JSON form (`undefined`, non-finite numbers, `bigint`) and non-plain
+objects (`Date`, `Map`, class instances) are rejected rather than serialized:
+`JSON.stringify` would reduce `{ "note": undefined }` to `{}` and every `Date` to
+`{}`, either of which is exactly that dangerous collision.
+
+## 46.6 The key scope requires a client/application identity (§7, §39)
+
+The stored uniqueness boundary is the documented four-part tuple
+`(tenant, scope, operation, key)`. `scope` carries the client/application
+component.
+
+**Open item.** The `Principal` type in `apps/api/src/auth/model.ts` carries
+`subject`, `tenantId`, `branchIds`, `roles`, `permissions` and `kind` — but no
+client/application identity. Nothing derives `scope` from an authenticated caller
+yet, so the endpoint work must decide where it comes from (an OAuth client ID
+claim, or an application identifier agreed with the partner programme). Until
+then a partner application and an internal portal sharing a tenant could collide
+on a key. This does not affect the store, which takes the scope as an input.
+
+## 46.7 Key validation is bounds-only (§22, §23)
+
+`Idempotency-Key` is required, 8–255 characters (the governed contract's
+`minLength`/`maxLength`). Nothing else is enforced. §22's "safe character set" is
+a recommendation to clients and the contract declares no `pattern`, so rejecting
+characters here would refuse input the contract accepts. Keys are compared
+byte-for-byte and are never trimmed or normalized.
+
+## 46.8 `unknown_outcome` has no fixed code or status yet
+
+§16 requires the ambiguity to be preserved and the same key not to start a fresh
+financial operation; the store does that. But §22 and §23 require the API
+specification to fix the exact code and status **per endpoint**, and the error
+model offers `BANKOS_TRANSFER_OUTCOME_UNKNOWN` only as a naming example. No
+endpoint here defines an unknown-outcome response, so none is invented. The
+mapping deliberately returns no error for it, leaving the decision to the
+endpoint contract.
+
+## 46.9 Not yet implemented
+
+- `BANKOS_IDEMPOTENCY_OPERATION_IN_PROGRESS` has no factory. §12's response to a
+  duplicate while the original runs is `202 Accepted` **with the original
+  reference**, which is not an error envelope; the code is for a contract that
+  chooses to reject instead, and no endpoint makes that choice yet.
+- The retention sweep itself (§20). No process deletes expired records yet, so
+  an expired record stays. When one is added it must not delete a record that a
+  concurrent request is claiming; `IdempotencyClaimContentionError` exists so that
+  interaction has to be confronted deliberately.
+- §41's "replay attempt" retention. The natural home is the audit record (B12),
+  not the idempotency row, so no replay counter was added here.
+- §25's `Idempotency-Replayed: true` header. Optional in the document ("if the
+  convention is adopted"); the store returns the `replayed` outcome so the
+  endpoint can emit it.
+- §34 (inbound webhook deduplication) and §35/§36 (bulk idempotency): separate
+  contracts, not covered by B14a.
+- §17/§18 (external provider idempotency): CBA-derived, and gated behind the
+  contract probes. Internal and provider idempotency are not assumed identical.
+
