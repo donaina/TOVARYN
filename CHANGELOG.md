@@ -7,7 +7,17 @@
 - Deliberately kept stable identifiers unchanged to preserve traceability: document IDs `BOS-*`, requirement IDs `BANKOS-*`, and error codes `BANKOS_*`.
 - Added repository hygiene files the baseline referenced but did not contain: `.gitignore`, `.env.example`, `.nvmrc`, `LICENSE` (an explicit "not yet determined" placeholder — no license invented) and `CODEOWNERS`.
 - Initialised Git and pushed the baseline to the private repository `donaina/TOVARYN`.
-- Known follow-ups: `docs/00-Governance/RELEASE_MANIFEST.json` checksums are pre-rename and stale; `.github/` templates and `docs/11-Build-Packs/` are still absent.
+- Added the GitHub delivery workflow (`.github/` CI check + PR/issue templates) and a
+  local `npm run verify` gate. GitHub Actions is deferred because the account's
+  private-repository minutes/spending limit are exhausted, so the `check` workflow
+  is disabled until billing is resolved.
+- Recorded a CBA-independent build sequence
+  (`docs/09-Implementation/22-CBA_Independent_Build_Sequence.md`) so the
+  TOVARYN-owned plane can be built before a core banking system exists.
+- Known follow-ups: tracked as issues **#5** (`type:security` — `next@14.2.35`
+  advisories, needs a breaking major upgrade) and **#6** (`type:feature` — enforce
+  the CBA-agnostic boundary). Still absent/stale: `docs/11-Build-Packs/` and the
+  pre-rename `docs/00-Governance/RELEASE_MANIFEST.json` checksums.
 
 ## 0.13.0-draft (2026-09-29)
 

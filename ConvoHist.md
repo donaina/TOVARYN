@@ -290,6 +290,21 @@ Still-open discrepancies to flag (confirm before relying):
   (`scripts/verify.sh`) runs the same five commands locally. Record local runs as
   local, never as a CI pass. Re-enable with `gh workflow enable check` once
   billing is resolved.
+- **Tracked work items (GitHub issues):**
+  - **#5** `type:security` — `next@14.2.35` advisories (1 critical, 2 high; **23**
+    advisories aggregated under `next`, 2 critical). No fix on the 14.x line;
+    needs a breaking major upgrade. Only `source-map-js` is a non-breaking fix.
+  - **#6** `type:feature` — enforce the CBA-agnostic boundary ("works with any
+    CBA"): add a neutral `CbaAdapter` seam (`packages/contracts` has none today),
+    remove the vendor name from the neutral OpenAPI, and make the probe neutral.
+- **Re-sequenced build order (2026-10-18):** see
+  `docs/09-Implementation/22-CBA_Independent_Build_Sequence.md`. B04/B05 are
+  **split** into CBA-independent (a) and CBA-derived (b) halves, so the
+  CBA-independent spine can be built without a core:
+  `B05a → B06 → B07 → B08 → B12 → B13 → B14 → B25 → B27`. Everything
+  CBA-derived (B04b, B05b, B09, B10, B11, B15, B18–B24, B29) **stays behind
+  B00 → B02 → B03**. Reference MVP §7.1/§7.2: TOVARYN owns workflow/approvals/
+  cases/audit/outbox — no core needed to design or build those.
 - `docs/11-Build-Packs/` (referenced by the contract-pack spec) does not exist yet.
 - Branch protection / a `main` ruleset was **not** enabled: a required status
   check must have run successfully at least once, which cannot happen while
@@ -375,6 +390,22 @@ has barely started *building*. Judge progress by verified evidence in
 
 > Append newest entries at the **top** of this section. Format:
 > `### YYYY-MM-DD — <short title>` then bullet facts (state, changes, blockers, next).
+
+### 2026-10-18 — Re-sequenced the build order to start the CBA-independent spine
+- User decision: build the parts that do not need a CBA first. Confirmed the tool
+  is CBA-agnostic ("works with any CBA"; Fineract is only the first adapter) and
+  that a core is **not** required on the VPS or elsewhere to design/build the
+  TOVARYN-owned plane.
+- Recorded the re-sequencing in
+  `docs/09-Implementation/22-CBA_Independent_Build_Sequence.md`: split B04 → B04a/B04b
+  and B05 → B05a/B05b; new order `B05a → B06 → B07 → B08 → B12 → B13 → B14 → B25 → B27`;
+  all CBA-derived work stays behind B00 → B02 → B03.
+- Filed issues **#5** (Next.js advisories, `type:security`) and **#6** (enforce
+  CBA-agnostic boundary, `type:feature`), folding both into this record.
+- First slice: **B06** (PostgreSQL baseline + migrations for the CBA-independent
+  tables, test-only containerised Postgres; evidence = rebuild from empty DB).
+- Unchanged guardrails: no CBA write, no funds movement, no invented CBA semantics
+  until B03 probes pass.
 
 ### 2026-10-18 — PR #2 merged; GitHub Actions deferred; local gate `npm run verify` added
 - PR #2 **merged** by `donaina` at 2026-10-18T15:59:08Z (merge commit `67fcf23`);
