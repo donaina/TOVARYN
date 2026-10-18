@@ -112,6 +112,16 @@ export function selfApprovalForbiddenError(): ApiError {
   );
 }
 
+/** A state-machine rule was violated (an illegal or no-longer-legal transition). */
+export function invalidStateError(message: string): ApiError {
+  return new ApiError("BANKOS_INVALID_STATE", "business_rejection", 409, message);
+}
+
+/** Optimistic-lock failure: the caller acted on a stale version. */
+export function versionConflictError(message: string): ApiError {
+  return new ApiError("BANKOS_RESOURCE_VERSION_CONFLICT", "conflict", 409, message);
+}
+
 /** A required dependency (e.g. the JWKS endpoint) is unreachable. */
 export function dependencyFailureError(): ApiError {
   return new ApiError(
