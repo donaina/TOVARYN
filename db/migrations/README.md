@@ -32,6 +32,21 @@ npm run db:down     # stop and delete the container
 `npm run db:verify` is the B06 acceptance check: it proves the schema rebuilds
 from an empty database.
 
+### Using an existing PostgreSQL instead
+
+Set `DATABASE_URL` to run the same migrations through a local `psql` — no
+container required. This is also the path to use when the container engine is
+unavailable:
+
+```bash
+DATABASE_URL="postgresql://user@127.0.0.1:5432/tovaryn_test" npm run db:verify
+```
+
+In this mode `db:up`/`db:down` do nothing, and `db:reset`/`db:verify` refuse to
+drop the schema unless the target database name ends in `_test`. Override that
+guard deliberately, and only against a disposable database, with
+`TOVARYN_ALLOW_DESTRUCTIVE_DB=1`.
+
 ## Scope of this baseline
 
 This baseline covers the **CBA-independent** tables only (ticket B05a/B06):
