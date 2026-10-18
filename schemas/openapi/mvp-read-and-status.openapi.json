@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "TOVARYN MVP Read and Status API",
-    "version": "0.2.0-draft",
+    "version": "0.3.0-draft",
     "description": "Proposed contracts for authorized customer/account enquiry, operation status, and the reference pilot customer phone-change request with maker-checker approval. These endpoints are not implemented and require institution policy and adapter verification."
   },
   "tags": [
@@ -745,6 +745,132 @@
           }
         }
       }
+    },
+    "/api/v1/phone-change-requests/{requestId}/withdraw": {
+      "post": {
+        "tags": [
+          "Phone changes"
+        ],
+        "operationId": "withdrawPhoneChangeRequest",
+        "summary": "Withdraw a pending phone-change request as its maker",
+        "description": "Restricted to the maker of the request, and only while the workflow status is PENDING_APPROVAL. Withdrawal is not a rejection: it cancels the request and creates no downstream operation. Requires an Idempotency-Key. Reviewed pilot decision of 2026-10-18 (docs/06-API/14-Request_Workflow_State_Machine.md).",
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 255
+            },
+            "description": "Client-generated key scoped to tenant, actor, operation and payload fingerprint. Same-key replay must return the original request or operation; a changed payload conflicts."
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneChangeWithdrawal"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Withdrawal recorded; the request is CANCELLED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneChangeWithdrawalReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -927,7 +1053,13 @@
           },
           "status": {
             "type": "string",
-            "description": "Workflow status; exact state machine remains a pilot design decision."
+            "enum": [
+              "PENDING_APPROVAL",
+              "APPROVED",
+              "REJECTED",
+              "CANCELLED"
+            ],
+            "description": "Workflow (approval) status. This narrows the previous free-form string, per the reviewed pilot decision of 2026-10-18 recorded in docs/06-API/14-Request_Workflow_State_Machine.md. It reports the APPROVAL lifecycle only and never execution progress, which is outcome_status. APPROVED means authorized for execution; it does not assert that the CBA write succeeded. CANCELLED means the maker withdrew the request before a decision."
           },
           "outcome_status": {
             "type": "string",
@@ -1139,6 +1271,35 @@
           },
           "status": {
             "const": "PENDING"
+          },
+          "correlation_id": {
+            "type": "string"
+          }
+        }
+      },
+      "PhoneChangeWithdrawal": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Optional maker justification, recorded in the audit trail. No sensitive evidence text."
+          }
+        }
+      },
+      "PhoneChangeWithdrawalReceipt": {
+        "type": "object",
+        "required": [
+          "request_id",
+          "status"
+        ],
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "status": {
+            "const": "CANCELLED"
           },
           "correlation_id": {
             "type": "string"

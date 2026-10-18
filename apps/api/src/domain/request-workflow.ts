@@ -2,8 +2,8 @@
 //
 // The MVP OpenAPI describes `OperationalRequest.status` as:
 //   "Workflow status; exact state machine remains a pilot design decision."
-// So this module MAKES that pilot decision. It is recorded as *Proposed*, not
-// settled, in docs/06-API/14-Request_Workflow_State_Machine.md.
+// So this module MAKES that pilot decision. It was reviewed and accepted on
+// 2026-10-18 and is recorded in docs/06-API/14-Request_Workflow_State_Machine.md.
 //
 // Contractual anchors (schemas/openapi/mvp-read-and-status.openapi.json):
 //   * `PhoneChangeRequestReceipt.status` is `const "PENDING_APPROVAL"`, so the
@@ -18,8 +18,21 @@
 //
 // Pure and deterministic: no I/O and no clock. Callers supply timestamps, so the
 // same inputs always produce the same result.
+//
+// Two layers, one entry point:
+//   authorizeWorkflowAction() — may this principal act on this request at all?
+//   apply()                   — is the state transition legal?
+//   handleWorkflowCommand()   — composes both, in that order. Callers should use
+//                               this, so authorization cannot be skipped. It is
+//                               deliberately usable from the worker as well as
+//                               the API boundary (AGENTS.md: re-check
+//                               authorization in the worker, not only at the edge).
 
-export const REQUEST_WORKFLOW_STATUSES = ["PENDING_APPROVAL", "APPROVED", "REJECTED"] as const;
+import { authorize, branchAllowed, tenantAllowed } from "../auth/authorize.js";
+import type { AuthorizationDecision } from "../auth/authorize.js";
+import type { Permission, Principal } from "../auth/model.js";
+
+export const REQUEST_WORKFLOW_STATUSES = ["PENDING_APPROVAL", "APPROVED", "REJECTED", "CANCELLED"] as const;
 export type RequestWorkflowStatus = (typeof REQUEST_WORKFLOW_STATUSES)[number];
 
 /** Exactly the OpenAPI `OperationalRequest.outcome_status` enum. */
@@ -27,11 +40,13 @@ export const OUTCOME_STATUSES = ["NOT_ATTEMPTED", "PENDING", "SUCCEEDED", "FAILE
 export type OutcomeStatus = (typeof OUTCOME_STATUSES)[number];
 
 /** Terminal workflow statuses. No command may move a request out of these. */
-const TERMINAL: readonly RequestWorkflowStatus[] = ["APPROVED", "REJECTED"];
+const TERMINAL: readonly RequestWorkflowStatus[] = ["APPROVED", "REJECTED", "CANCELLED"];
 
 export interface RequestWorkflowState {
   requestId: string;
   tenantId: string;
+  /** Branch the request belongs to. Null means the request is not branch-scoped. */
+  branchId: string | null;
   status: RequestWorkflowStatus;
   /** Optimistic lock. Every successful command increments this by exactly one. */
   version: number;
@@ -43,12 +58,19 @@ export interface RequestWorkflowState {
   slaDueAt: string;
   decidedAt: string | null;
   decidedBy: string | null;
+  /** Recorded justification for any decision, including a withdrawal. */
   decisionNote: string | null;
   /** Execution outcome. Independent of the workflow status (see header). */
   outcomeStatus: OutcomeStatus;
 }
 
 export type WorkflowErrorCode =
+  // authorization (checked before the state rules, so a denial never leaks state)
+  | "missing_permission"
+  | "tenant_mismatch"
+  | "out_of_scope_branch"
+  | "not_the_maker"
+  // state rules
   | "version_conflict"
   | "invalid_transition"
   | "self_approval_forbidden"
@@ -64,6 +86,7 @@ export type ApplyResult = { ok: true; state: RequestWorkflowState } | { ok: fals
 export interface CreateRequestInput {
   requestId: string;
   tenantId: string;
+  branchId?: string | null;
   makerSubject: string;
   at: string;
   /**
@@ -81,6 +104,7 @@ export function createRequestWorkflow(input: CreateRequestInput): RequestWorkflo
   return {
     requestId: input.requestId,
     tenantId: input.tenantId,
+    branchId: input.branchId ?? null,
     status: "PENDING_APPROVAL",
     version: 0,
     makerSubject: input.makerSubject,
@@ -97,6 +121,7 @@ export function createRequestWorkflow(input: CreateRequestInput): RequestWorkflo
 
 export interface AssignCommand {
   type: "assign";
+  /** Authenticated subject of the actor. */
   actor: string;
   assigneeSubject: string;
   expectedVersion: number;
@@ -112,7 +137,82 @@ export interface DecisionCommand {
   decisionNote: string;
 }
 
-export type RequestWorkflowCommand = AssignCommand | DecisionCommand;
+export interface WithdrawCommand {
+  type: "withdraw";
+  actor: string;
+  expectedVersion: number;
+  at: string;
+  /** Optional justification, recorded in `decisionNote`. */
+  reason?: string;
+}
+
+export type RequestWorkflowCommand = AssignCommand | DecisionCommand | WithdrawCommand;
+export type WorkflowAction = RequestWorkflowCommand["type"];
+
+/**
+ * Capability required per action.
+ *
+ * `withdraw` requires none: retracting your own undecided submission is not a
+ * privileged act, and the maker check below is what limits it.
+ *
+ * `assign` currently borrows the `case.assign` capability — the catalog has no
+ * `request.assign` and none is invented here. Flagged in
+ * docs/06-API/14-Request_Workflow_State_Machine.md for the role-matrix review.
+ */
+const ACTION_PERMISSION: Record<WorkflowAction, Permission | null> = {
+  assign: "case.assign",
+  approve: "workflow.approve",
+  reject: "workflow.approve",
+  withdraw: null
+};
+
+/**
+ * May this principal act on this request at all? Reuses the B08a rules so that
+ * tenant isolation and branch scope have exactly one implementation.
+ */
+export function authorizeWorkflowAction(
+  principal: Principal,
+  state: RequestWorkflowState,
+  action: WorkflowAction
+): AuthorizationDecision {
+  const permission = ACTION_PERMISSION[action];
+  if (permission !== null) {
+    return authorize(principal, { permission, tenantId: state.tenantId, branchId: state.branchId });
+  }
+  if (!tenantAllowed(principal, state.tenantId)) return { allowed: false, reason: "tenant_mismatch" };
+  if (state.branchId !== null && !branchAllowed(principal, state.branchId)) {
+    return { allowed: false, reason: "out_of_scope_branch" };
+  }
+  return { allowed: true };
+}
+
+const DENIAL_MESSAGE: Record<string, string> = {
+  missing_permission: "You do not have permission to perform this action.",
+  tenant_mismatch: "The requested resource belongs to another tenant.",
+  out_of_scope_branch: "The requested resource is outside your branch scope."
+};
+
+/**
+ * The entry point callers should use. Authorization is evaluated first, so a
+ * denial is reported as a denial rather than leaking the request's state.
+ */
+export function handleWorkflowCommand(
+  principal: Principal,
+  state: RequestWorkflowState,
+  command: RequestWorkflowCommand
+): ApplyResult {
+  const decision = authorizeWorkflowAction(principal, state, command.type);
+  if (!decision.allowed) {
+    return {
+      ok: false,
+      error: {
+        code: decision.reason,
+        message: DENIAL_MESSAGE[decision.reason] ?? "Not authorized."
+      }
+    };
+  }
+  return apply(state, command);
+}
 
 function isBlank(value: string): boolean {
   return value.trim() === "";
@@ -120,7 +220,7 @@ function isBlank(value: string): boolean {
 
 /**
  * Apply a command. Ordering matters and is deliberate:
- *   1. optimistic lock,  2. terminal state,  3. maker ≠ checker,  4. justification.
+ *   1. optimistic lock,  2. terminal state,  3. maker/checker rules.
  * A stale command therefore fails on the lock even if it would also be illegal.
  */
 export function apply(state: RequestWorkflowState, command: RequestWorkflowCommand): ApplyResult {
@@ -152,6 +252,30 @@ export function apply(state: RequestWorkflowState, command: RequestWorkflowComma
         assigneeSubject: command.assigneeSubject,
         version: state.version + 1,
         updatedAt: command.at
+      }
+    };
+  }
+
+  if (command.type === "withdraw") {
+    // Only the maker may retract their own submission.
+    if (command.actor !== state.makerSubject) {
+      return {
+        ok: false,
+        error: { code: "not_the_maker", message: "Only the maker of a request may withdraw it." }
+      };
+    }
+    const reason = command.reason?.trim();
+    return {
+      ok: true,
+      state: {
+        ...state,
+        status: "CANCELLED",
+        version: state.version + 1,
+        updatedAt: command.at,
+        decidedAt: command.at,
+        decidedBy: command.actor,
+        decisionNote: reason !== undefined && reason !== "" ? reason : null
+        // outcomeStatus untouched: nothing was ever attempted.
       }
     };
   }
@@ -190,7 +314,12 @@ export function isTerminal(status: RequestWorkflowStatus): boolean {
   return TERMINAL.includes(status);
 }
 
-/** SLA breach check. A decided request is never "overdue". */
+/**
+ * SLA breach check — INFORMATIONAL ONLY (reviewed decision, 2026-10-18).
+ * A decided request is never "overdue", and nothing is auto-rejected or
+ * auto-escalated: an automatic adverse outcome about a customer needs its own
+ * approved control design.
+ */
 export function isOverdue(state: RequestWorkflowState, now: string): boolean {
   return !isTerminal(state.status) && Date.parse(now) > Date.parse(state.slaDueAt);
 }

@@ -1,5 +1,24 @@
 # TOVARYN API Changelog
 
+## v1.1.0-draft — 2026-10-18
+
+Reviewed pilot decision for the request approval workflow, recorded in
+`14-Request_Workflow_State_Machine.md`. MVP OpenAPI bumped to `0.3.0-draft`.
+
+Changed:
+
+- `OperationalRequest.status` is now a closed enum
+  (`PENDING_APPROVAL` / `APPROVED` / `REJECTED` / `CANCELLED`) instead of a free
+  string. Narrowing a free-form string is a breaking change under OpenAPI
+  governance §35; accepted only because the contract is `-draft` and no endpoint
+  is implemented.
+
+Added:
+
+- `POST /api/v1/phone-change-requests/{requestId}/withdraw`, with the
+  `PhoneChangeWithdrawal` and `PhoneChangeWithdrawalReceipt` schemas, so a maker
+  can retract an undecided request (state `CANCELLED`).
+
 ## v1.0.0-draft — 2026-09-25
 
 Initial TOVARYN API governance and contract framework established.
