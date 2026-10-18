@@ -1,0 +1,141 @@
+// Migration test: 0002 must be correct on a database that ALREADY HAS ROWS.
+//
+// This test exists because the first draft of 0002 was wrong in a way that
+// `npm run db:verify` can never detect. db:verify rebuilds from an empty
+// database, so the data-migration UPDATE runs over zero rows and the ordering
+// bug (rewriting `status` into the new vocabulary while the OLD check constraint
+// was still installed) stayed invisible. Applying 0001, seeding legacy rows, and
+// only then applying 0002 reproduces the real upgrade path.
+//
+// Requires DATABASE_URL; run with `npm run test:db`.
+
+import { after, before, describe, it } from "node:test";
+import assert from "node:assert/strict";
+
+import { applyMigrations, createScratchDatabase, dropScratchDatabase, hasDatabase } from "./harness.mjs";
+
+const DB = "tovaryn_migration_test";
+const TENANT = "11111111-1111-1111-1111-111111111111";
+const MAKER = "22222222-2222-2222-2222-222222222222";
+
+const LEGACY_ROWS = [
+  ["aaaaaaaa-0000-0000-0000-000000000001", "PENDING", "PENDING_APPROVAL", "NOT_ATTEMPTED"],
+  ["aaaaaaaa-0000-0000-0000-000000000002", "APPROVED", "APPROVED", "NOT_ATTEMPTED"],
+  ["aaaaaaaa-0000-0000-0000-000000000003", "REJECTED", "REJECTED", "NOT_ATTEMPTED"],
+  ["aaaaaaaa-0000-0000-0000-000000000004", "EXECUTING", "APPROVED", "PENDING"],
+  ["aaaaaaaa-0000-0000-0000-000000000005", "SUCCEEDED", "APPROVED", "SUCCEEDED"],
+  ["aaaaaaaa-0000-0000-0000-000000000006", "FAILED", "APPROVED", "FAILED"],
+  ["aaaaaaaa-0000-0000-0000-000000000007", "UNKNOWN", "APPROVED", "UNKNOWN"]
+];
+
+describe("0002_request_status_alignment against a database that already has data", { skip: !hasDatabase }, () => {
+  let pool;
+
+  before(async () => {
+    pool = await createScratchDatabase(DB);
+
+    // Only 0001: reproduce a database already running the old vocabulary.
+    const applied = await applyMigrations(pool, (file) => file.startsWith("0001"));
+    assert.deepEqual(applied, ["0001_init.sql"]);
+
+    await pool.query(
+      `INSERT INTO tenant (id, code, display_name) VALUES ($1, 'T1', 'Test Bank')`,
+      [TENANT]
+    );
+    await pool.query(
+      `INSERT INTO staff_user (id, tenant_id, external_subject, display_name)
+       VALUES ($1, $2, 'user:maker', 'Maker')`,
+      [MAKER, TENANT]
+    );
+    for (const [id, legacyStatus] of LEGACY_ROWS) {
+      await pool.query(
+        `INSERT INTO operational_request (id, tenant_id, request_type, status, created_by)
+         VALUES ($1, $2, 'PHONE_CHANGE', $3, $4)`,
+        [id, TENANT, legacyStatus, MAKER]
+      );
+    }
+    await pool.query(
+      `INSERT INTO operation (id, tenant_id, request_id, operation_type, status)
+       VALUES ('33333333-3333-3333-3333-333333333333', $1, $2, 'PHONE_CHANGE', 'EXECUTING')`,
+      [TENANT, LEGACY_ROWS[3][0]]
+    );
+
+    // Now upgrade the populated database with everything after 0001.
+    const upgrade = await applyMigrations(pool, (file) => !file.startsWith("0001"));
+    assert.deepEqual(upgrade, ["0002_request_status_alignment.sql", "0003_request_workflow_locking.sql"]);
+  });
+
+  after(async () => {
+    if (pool) await pool.end();
+    await dropScratchDatabase(DB);
+  });
+
+  it("migrates every legacy request status into the contract vocabulary", async () => {
+    const { rows } = await pool.query(
+      `SELECT id, status, outcome_status FROM operational_request ORDER BY id`
+    );
+    const expected = LEGACY_ROWS.map(([id, , status, outcome]) => [id, status, outcome]);
+    assert.deepEqual(
+      rows.map((row) => [row.id, row.status, row.outcome_status]),
+      expected
+    );
+  });
+
+  it("splits the old conflated status into approval status plus execution outcome", async () => {
+    const { rows } = await pool.query(`SELECT outcome_status FROM operational_request WHERE id = $1`, [
+      "aaaaaaaa-0000-0000-0000-000000000002"
+    ]);
+    // A previously APPROVED row has still attempted nothing.
+    assert.equal(rows[0].outcome_status, "NOT_ATTEMPTED");
+  });
+
+  it("adds the optimistic-lock version to pre-existing rows", async () => {
+    const { rows } = await pool.query(`SELECT DISTINCT version FROM operational_request`);
+    assert.deepEqual(rows.map((row) => row.version), [0]);
+  });
+
+  it("renames the operation EXECUTING status to RUNNING", async () => {
+    const { rows } = await pool.query(`SELECT status FROM operation`);
+    assert.deepEqual(rows.map((row) => row.status), ["RUNNING"]);
+  });
+
+  it("no longer accepts the retired request vocabulary", async () => {
+    for (const retired of ["PENDING", "EXECUTING", "SUCCEEDED", "FAILED", "UNKNOWN"]) {
+      await assert.rejects(
+        pool.query(`UPDATE operational_request SET status = $1 WHERE id = $2`, [
+          retired,
+          "aaaaaaaa-0000-0000-0000-000000000001"
+        ]),
+        /operational_request_status_check/
+      );
+    }
+  });
+
+  it("no longer accepts the retired operation vocabulary", async () => {
+    await assert.rejects(
+      pool.query(`UPDATE operation SET status = 'EXECUTING'`),
+      /operation_status_check/
+    );
+  });
+
+  it("defaults a new request to PENDING_APPROVAL with no outcome attempted", async () => {
+    await pool.query(
+      `INSERT INTO operational_request (id, tenant_id, request_type, created_by)
+       VALUES ('aaaaaaaa-0000-0000-0000-0000000000ff', $1, 'PHONE_CHANGE', $2)`,
+      [TENANT, MAKER]
+    );
+    const { rows } = await pool.query(
+      `SELECT status, outcome_status, version FROM operational_request WHERE id = 'aaaaaaaa-0000-0000-0000-0000000000ff'`
+    );
+    assert.deepEqual(rows[0], { status: "PENDING_APPROVAL", outcome_status: "NOT_ATTEMPTED", version: 0 });
+  });
+
+  it("enforces the outcome_status vocabulary independently of the workflow status", async () => {
+    await assert.rejects(
+      pool.query(`UPDATE operational_request SET outcome_status = 'APPROVED' WHERE id = $1`, [
+        "aaaaaaaa-0000-0000-0000-000000000001"
+      ]),
+      /operational_request_outcome_status_check/
+    );
+  });
+});

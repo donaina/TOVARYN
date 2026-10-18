@@ -162,6 +162,30 @@ export function notFoundError(): ApiError {
   return new ApiError("BANKOS_ROUTE_NOT_FOUND", "not_found", 404, "Route not found.");
 }
 
+/**
+ * A referenced TOVARYN record does not exist. Follows the documented naming
+ * convention §5 `<DOMAIN>_<CONDITION>` and mirrors the documented
+ * `BANKOS_CASE_NOT_FOUND` example.
+ */
+export function requestNotFoundError(): ApiError {
+  return new ApiError("BANKOS_REQUEST_NOT_FOUND", "not_found", 404, "The requested request was not found.");
+}
+
+/**
+ * The caller authenticated, but their subject has no provisioned staff record in
+ * this tenant. Distinguished from a missing permission by an error detail; no new
+ * BANKOS_* code is introduced.
+ */
+export function unprovisionedActorError(): ApiError {
+  return new ApiError(
+    "BANKOS_AUTH_PERMISSION_DENIED",
+    "authorization",
+    403,
+    "Your identity is not provisioned for this tenant.",
+    [{ code: "unprovisioned_actor", message: "No staff record matches the authenticated subject." }]
+  );
+}
+
 export function internalError(): ApiError {
   return new ApiError("BANKOS_INTERNAL_ERROR", "internal_error", 500, "An internal error occurred.");
 }

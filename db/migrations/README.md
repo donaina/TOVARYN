@@ -15,6 +15,12 @@ non-authoritative external references, never as copied authoritative state.
 - Every migration is applied inside a single transaction, then recorded in
   `schema_migrations` (version, name, checksum, applied_at).
 - Do not use PostgreSQL enum types; use constrained `text` (§17).
+- A migration that changes a constrained vocabulary must **drop the old
+  constraint before migrating rows**, then add the new one. Doing it in the other
+  order works on an empty database and fails on a populated one — see the note
+  under "Test database" below.
+- Follow §13 (required columns) and §18 (constraints are introduced only once the
+  existing data already satisfies them).
 
 ## Test database (disposable)
 
@@ -31,6 +37,21 @@ npm run db:down     # stop and delete the container
 
 `npm run db:verify` is the B06 acceptance check: it proves the schema rebuilds
 from an empty database.
+
+**It does not prove a migration is correct on a database that already has rows.**
+`db:verify` resets and rebuilds from empty, so a data-migration statement runs
+over zero rows and any ordering mistake is invisible. `0002` had exactly that
+bug. Use `npm run test:db` to cover the real upgrade path:
+
+```bash
+DATABASE_URL='postgres://user@127.0.0.1:5432/tovaryn_test' npm run test:db
+```
+
+That applies `0001`, seeds legacy rows, then applies the remaining migrations and
+asserts the result. It requires a real PostgreSQL (a compare-and-swap cannot be
+faked) and creates its own scratch databases, so it is deliberately **not** part
+of `npm test`. It exits non-zero when `DATABASE_URL` is unset rather than
+reporting a vacuous pass.
 
 ### Using an existing PostgreSQL instead
 
@@ -53,6 +74,16 @@ This baseline covers the **CBA-independent** tables only (ticket B05a/B06):
 `tenant`, `staff_user`, `case_record`, `workflow_instance`, `workflow_task`,
 `workflow_approval`, `operational_request`, `operation`, `idempotency_record`,
 `outbox_event`, `profile_config`.
+
+Migrations after the baseline:
+
+- `0002_request_status_alignment.sql` — separates the request's approval status
+  from its execution outcome and aligns both vocabularies (and `operation.status`)
+  with the MVP OpenAPI contract. Fixes issue #19, where `0001` disagreed with the
+  contract.
+- `0003_request_workflow_locking.sql` — the durable request/approval workflow
+  state: the `version` optimistic lock plus the fields the state machine needs
+  (ticket B13b).
 
 `external_links` and CBA-owned field mapping are deliberately **absent** — they are
 CBA-derived (B05b) and wait for the B03 contract probes. See

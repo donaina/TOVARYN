@@ -275,9 +275,11 @@ From `BUILD_STATUS.md` (2026-09-29) — the agent must not overstate this:
   correlation ids, logging, health/readiness), **B08a** (authorization model +
   JWT verification + middleware; landed on `main` as `5755ffc`), **B13a**
   (request/approval workflow state machine — pure domain, no persistence yet).
-  **Not** implemented: B08b (Keycloak), B12 (audit), B13b (durable
-  compare-and-swap), B14 (idempotency/outbox), B25, B27, and everything
-  CBA-derived. Do not read this list as more progress than it is.
+  **Not** implemented: B08b (Keycloak), B12 (audit), B14 (idempotency/outbox),
+  B25, B27, and everything CBA-derived. Do not read this list as more progress
+  than it is. **B13b** (durable compare-and-swap over the `version` column) is
+  implemented and verified against a real PostgreSQL; migration `0002` also fixes
+  the contract drift in issue #19.
 - No customer data, payments, or production banking operations are enabled.
 
 Resolved on 2026-10-18 (see session log): this is now a Git repository with
@@ -402,6 +404,66 @@ has barely started *building*. Judge progress by verified evidence in
 
 > Append newest entries at the **top** of this section. Format:
 > `### YYYY-MM-DD — <short title>` then bullet facts (state, changes, blockers, next).
+
+### 2026-10-19 — B13b: durable workflow store + migration 0002 fixes the contract drift
+- **PR #23 merged** (`9751c4d`), verified by file on `main`; #22 closed.
+- **Issue #19 fixed** and B13b built together (a small dependent set, per AGENTS.md:
+  B13b needs the `version` column and #19 fixes the same table).
+- **Two single-purpose migrations** rather than one: `0002_request_status_alignment.sql`
+  (the defect fix) and `0003_request_workflow_locking.sql` (the feature). Smaller
+  changesets, and the defect fix is reviewable on its own.
+- `0002`: `operational_request.status` becomes the **approval** vocabulary
+  (`PENDING_APPROVAL/APPROVED/REJECTED/CANCELLED`) and gains a separate
+  `outcome_status` (`NOT_ATTEMPTED/PENDING/SUCCEEDED/FAILED/UNKNOWN`);
+  `operation.status` becomes `PENDING/RUNNING/SUCCEEDED/FAILED/CANCELLED/UNKNOWN`.
+  It also migrates existing rows rather than assuming an empty table.
+- **A REAL BUG WAS CAUGHT by testing the upgrade path, not the rebuild.** The first
+  draft of `0002` rewrote `status` into the new vocabulary while the *old* CHECK
+  constraint was still installed, so it failed on any database with rows.
+  `npm run db:verify` **cannot** catch this: it resets and rebuilds from empty, so
+  the data-migration `UPDATE` runs over zero rows. Only "apply 0001, seed legacy
+  rows, then apply 0002" exposes it. `0002` now drops the old constraints first;
+  `tests/db/migrations.test.mjs` reproduces the real upgrade path permanently, and
+  `db/migrations/README.md` now states the rule and warns that `db:verify` is not
+  sufficient on its own.
+- **B13b store** (`apps/api/src/persistence/request-workflow-store.ts`): `load()`
+  and a real compare-and-swap `commit()` — `UPDATE ... WHERE id = $1 AND
+  tenant_id = $2 AND version = $3`. Zero rows updated ⇒
+  `BANKOS_RESOURCE_VERSION_CONFLICT`, never a silent overwrite. `applyDurably()`
+  is load → rules → commit: `command.expectedVersion` rejects a stale *client*,
+  the `WHERE version` guard closes the load→write window. Both are needed.
+- The store is also the single place mapping identity-provider **subjects** to
+  `staff_user` rows (the schema uses `decided_by uuid REFERENCES staff_user`, like
+  `workflow_approval.actor_id`). It **refuses** a decision whose subject has no
+  staff row (`unknown_actor`) instead of silently writing `decided_by = NULL` and
+  destroying the audit trail of who decided.
+- Deliberately **not** added although #19 listed them: `operation_id` (derivable
+  from `operation.request_id`; storing both ways would create a circular FK) and
+  `external_reference` on the request (`operation.external_reference` already holds
+  the CBA-side identifier). Documented in the migration and the DB changelog rather
+  than silently dropped.
+- New dependency `pg` (+ `@types/pg`) in `apps/api`. New codes: `not_found` →
+  `BANKOS_REQUEST_NOT_FOUND` (follows the documented `<DOMAIN>_<CONDITION>`
+  convention and mirrors `BANKOS_CASE_NOT_FOUND`), and `unknown_actor` → the
+  documented `BANKOS_AUTH_PERMISSION_DENIED` with a detail. The pure
+  `WorkflowErrorCode` union was **not** widened: storage-only codes live in
+  `WorkflowServiceErrorCode`, so the state machine keeps its narrow contract.
+- `RequestWorkflowState.slaDueAt` is now `string | null`, so a row stored before
+  any SLA policy existed loads honestly and `isOverdue` returns false for it
+  instead of inventing a breach.
+- New `npm run test:db` (`scripts/db-test.sh`). It **exits non-zero when
+  `DATABASE_URL` is unset** rather than reporting a vacuous pass — "no tests ran"
+  must never look like success. It is deliberately not part of `npm test`, which
+  must stay runnable with no database.
+- **Evidence (local):** `npm run db:verify` PASS (3 migrations, rebuilt twice),
+  `npm run test:db` **26/26**, `npm test` **94/94**, `npm run verify` PASS. Also
+  verified by hand that `0002` upgrades a populated database and that the retired
+  vocabulary is rejected. All runs were against an isolated local PostgreSQL 18.6
+  on port 54331 with its own data directory — the container path (`db:up`) is
+  still unverified because the Docker engine is unavailable, and the port-55432
+  cluster belongs to another project and was not touched.
+- Next: B14 (idempotency + outbox + worker lease), which the `idempotency_record`
+  and `outbox_event` tables already anticipate.
 
 ### 2026-10-18 — B13a reviewed and extended: withdrawal, scope enforcement, contractual enum
 - **PR #21 merged** (`6f73d14`) and verified on `main` **by file**, not by PR state.

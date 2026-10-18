@@ -329,6 +329,13 @@ test("overdue is reported only while a request is undecided", () => {
   assert.equal(isOverdue(decided.state, "2030-01-01T00:00:00.000Z"), false);
 });
 
+test("a request with no SLA policy has no due time and is never overdue", () => {
+  // A row stored before any SLA policy existed loads with slaDueAt = null, and
+  // must not be reported as a breach.
+  const state = { ...pending(), slaDueAt: null };
+  assert.equal(isOverdue(state, "2030-01-01T00:00:00.000Z"), false);
+});
+
 // --- withdrawal (reviewed decision Q2) -------------------------------------
 
 test("the maker may withdraw an undecided request, which cancels it", () => {
@@ -514,7 +521,10 @@ test("every domain failure maps onto a documented BANKOS_* error", () => {
     ["version_conflict", "BANKOS_RESOURCE_VERSION_CONFLICT", "conflict", 409],
     ["invalid_transition", "BANKOS_INVALID_STATE", "business_rejection", 409],
     ["self_approval_forbidden", "BANKOS_WORKFLOW_SELF_APPROVAL_FORBIDDEN", "business_rejection", 409],
-    ["decision_note_required", "BANKOS_VALIDATION_ERROR", "validation", 400]
+    ["decision_note_required", "BANKOS_VALIDATION_ERROR", "validation", 400],
+    // Storage failures the pure rules cannot express.
+    ["unknown_actor", "BANKOS_AUTH_PERMISSION_DENIED", "authorization", 403],
+    ["not_found", "BANKOS_REQUEST_NOT_FOUND", "not_found", 404]
   ];
   for (const [code, apiCode, category, status] of cases) {
     const error = workflowErrorToApiError({ code, message: "m" });
