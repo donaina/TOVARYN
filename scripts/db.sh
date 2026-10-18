@@ -10,6 +10,10 @@
 #
 # The database lives on tmpfs inside a loopback-only container. Nothing here is
 # production, and it must never be pointed at a shared or real environment.
+#
+# Alternatively, set DATABASE_URL to run the same migrations against an existing
+# PostgreSQL using a local `psql` (no container required). Destructive reset is
+# refused unless the target database name ends in `_test`.
 
 set -euo pipefail
 
@@ -24,18 +28,47 @@ EXPECTED_TABLES="tenant staff_user case_record workflow_instance workflow_task
 workflow_approval operational_request operation idempotency_record outbox_event
 profile_config schema_migrations"
 
+# Two modes:
+#   * default        — the disposable container (docker compose), no host psql needed
+#   * DATABASE_URL   — an existing PostgreSQL, driven by a local `psql` on PATH
+MODE="container"
+[ -n "${DATABASE_URL:-}" ] && MODE="direct"
+
 compose() { docker compose -f "$COMPOSE_FILE" "$@"; }
-psql_run() { compose exec -T db psql -v ON_ERROR_STOP=1 -U "$PGUSER" -d "$PGDATABASE" "$@"; }
+
+psql_run() {
+  if [ "$MODE" = "direct" ]; then
+    psql "$DATABASE_URL" -v ON_ERROR_STOP=1 "$@"
+  else
+    compose exec -T db psql -v ON_ERROR_STOP=1 -U "$PGUSER" -d "$PGDATABASE" "$@"
+  fi
+}
 
 sha256() {
   if command -v shasum >/dev/null 2>&1; then shasum -a 256 "$1" | awk '{print $1}';
   else sha256sum "$1" | awk '{print $1}'; fi
 }
 
-up() { compose up -d --wait db >/dev/null; echo "test database ready on 127.0.0.1:54329"; }
-down() { compose down -v >/dev/null; echo "test database removed"; }
+up() {
+  if [ "$MODE" = "direct" ]; then echo "DATABASE_URL is set; no container to start."; return 0; fi
+  compose up -d --wait db >/dev/null
+  echo "test database ready on 127.0.0.1:54329"
+}
+
+down() {
+  if [ "$MODE" = "direct" ]; then echo "DATABASE_URL is set; refusing to touch an external database."; return 0; fi
+  compose down -v >/dev/null
+  echo "test database removed"
+}
 
 ensure_up() {
+  if [ "$MODE" = "direct" ]; then
+    if ! psql "$DATABASE_URL" -tAc 'SELECT 1;' >/dev/null 2>&1; then
+      echo "ERROR: cannot connect to DATABASE_URL (is a local psql installed?)" >&2
+      exit 1
+    fi
+    return 0
+  fi
   if ! compose ps --status running --services 2>/dev/null | grep -qx db; then
     echo "starting test database..."
     up
@@ -80,7 +113,20 @@ migrate() {
 
 reset() {
   ensure_up
-  echo "dropping schema public"
+  local dbname
+  dbname="$(psql_run -tAc 'SELECT current_database();')"
+  case "$dbname" in
+    *_test) : ;;
+    *)
+      if [ "${TOVARYN_ALLOW_DESTRUCTIVE_DB:-}" != "1" ]; then
+        echo "ERROR: refusing to drop the schema on database '$dbname'." >&2
+        echo "       Target must end with '_test'. Override deliberately with" >&2
+        echo "       TOVARYN_ALLOW_DESTRUCTIVE_DB=1." >&2
+        exit 1
+      fi
+      ;;
+  esac
+  echo "dropping schema public on '$dbname'"
   psql_run -q -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
   migrate
 }
