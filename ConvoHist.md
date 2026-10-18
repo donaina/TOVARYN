@@ -391,6 +391,25 @@ has barely started *building*. Judge progress by verified evidence in
 > Append newest entries at the **top** of this section. Format:
 > `### YYYY-MM-DD — <short title>` then bullet facts (state, changes, blockers, next).
 
+### 2026-10-18 — B08a authorization implementation
+- **B08a** built (stacked on the open B07 PR #14): permission catalog + provisional
+  role groups, pure `authorize()` decisions, real JWT verification with `jose`
+  (signature/issuer/audience/expiry/nbf/algorithm allow-list), and Express
+  `authenticate` / `requirePermission` / `requireIdentityKind` / `requireTenant` /
+  `protect()` middleware. No Keycloak or container needed: tests sign real RS256
+  tokens with locally generated keys.
+- New error codes: `BANKOS_AUTH_PERMISSION_DENIED` and `BANKOS_AUTH_TENANT_MISMATCH`
+  (the latter is new — no tenant-isolation code existed). Reused the documented
+  `BANKOS_WORKFLOW_SELF_APPROVAL_FORBIDDEN` and `BANKOS_PROVIDER_UNAVAILABLE`.
+- **Provisional, must be reviewed:** the role groupings (docs §19 gives only one
+  example) and the JWT claim names (`tenant_id`, `branch_ids`, `roles`,
+  `permissions`, `kind`) — the Keycloak realm shape is B08b.
+- **Deliberately not in `packages/contracts`:** nothing imports that package yet and
+  there are no TS project references, so moving the catalog there would make
+  `typecheck` depend on a prior build of it (the gate runs typecheck before build).
+  Promotion is a recorded follow-up.
+- Gate: `npm run verify` PASS; `npm test` 45/45.
+
 ### 2026-10-18 — B06 merged; B07 API skeleton implemented
 - **B06 landed** (PR #10, merge `290d9a5`) plus follow-up PR #12 (merge `caf019d`)
   which brought the runner's `DATABASE_URL` direct mode and the destructive-reset
