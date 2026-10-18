@@ -55,7 +55,11 @@ export interface RequestWorkflowState {
   assigneeSubject: string | null;
   createdAt: string;
   updatedAt: string;
-  slaDueAt: string;
+  /**
+   * Null when no SLA policy applied (a request created before policy existed).
+   * `createRequestWorkflow` always sets it, so new requests always have one.
+   */
+  slaDueAt: string | null;
   decidedAt: string | null;
   decidedBy: string | null;
   /** Recorded justification for any decision, including a withdrawal. */
@@ -81,7 +85,26 @@ export interface WorkflowError {
   message: string;
 }
 
+/**
+ * The pure rules above know nothing about storage. A caller that has to *find*
+ * the request first, or that has to resolve an identity-provider subject to a
+ * stored staff row, can fail in two ways the rules cannot express. Those codes
+ * live here rather than widening `WorkflowErrorCode`, so the pure state machine
+ * keeps its narrow contract.
+ */
+export type WorkflowServiceErrorCode = WorkflowErrorCode | "not_found" | "unknown_actor";
+
+export interface WorkflowServiceError {
+  code: WorkflowServiceErrorCode;
+  message: string;
+}
+
 export type ApplyResult = { ok: true; state: RequestWorkflowState } | { ok: false; error: WorkflowError };
+
+/** Result of a command that had to be loaded and committed. */
+export type ServiceResult =
+  | { ok: true; state: RequestWorkflowState }
+  | { ok: false; error: WorkflowServiceError };
 
 export interface CreateRequestInput {
   requestId: string;
@@ -316,10 +339,12 @@ export function isTerminal(status: RequestWorkflowStatus): boolean {
 
 /**
  * SLA breach check — INFORMATIONAL ONLY (reviewed decision, 2026-10-18).
- * A decided request is never "overdue", and nothing is auto-rejected or
- * auto-escalated: an automatic adverse outcome about a customer needs its own
- * approved control design.
+ * A decided request is never "overdue"; a request with no SLA policy has no due
+ * time and is never overdue; and nothing is auto-rejected or auto-escalated,
+ * because an automatic adverse outcome about a customer needs its own approved
+ * control design.
  */
 export function isOverdue(state: RequestWorkflowState, now: string): boolean {
+  if (state.slaDueAt === null) return false;
   return !isTerminal(state.status) && Date.parse(now) > Date.parse(state.slaDueAt);
 }

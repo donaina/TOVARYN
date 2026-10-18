@@ -157,11 +157,33 @@ The first draft asked five questions. Each was reviewed and answered:
    concern?
 4. SLA escalation policy and its control design, if it is wanted at all.
 
-## 8. Deliberately out of scope
+## 8. Durability and the optimistic lock (B13b)
+
+The rules in this document are pure, so they cannot enforce concurrency: two
+`apply()` calls over the same snapshot both succeed. Exclusivity is supplied by
+the store, which writes every transition as a compare-and-swap:
+
+```sql
+UPDATE operational_request
+   SET ..., version = version + 1
+ WHERE id = $1 AND tenant_id = $2 AND version = $3
+```
+
+Zero rows updated means another writer won, and the caller reports
+`BANKOS_RESOURCE_VERSION_CONFLICT` rather than overwriting a decision someone
+else made. `command.expectedVersion` expresses the caller's view (rejecting a
+stale client); the `WHERE version` guard closes the window between the load and
+the write. Both are needed and neither replaces the other.
+
+The store also refuses to write a decision whose actor has no `staff_user` row,
+rather than silently persisting `decided_by = NULL` and losing the audit trail of
+who decided (`unknown_actor`).
+
+## 9. Deliberately out of scope
 
 - The public rejection endpoint (the contract leaves it unspecified; the state
   exists so the governed workflow service can demonstrate rejection internally).
 - Execution and outcome transitions (`outcome_status`, operation lifecycle) —
   B15, and blocked on CBA contract probes.
-- Persistence, optimistic-lock storage, idempotency and the outbox — B13b/B14.
+- Idempotency and the outbox — B14.
 - Audit emission — B12.

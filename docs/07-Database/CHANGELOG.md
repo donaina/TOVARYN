@@ -1,5 +1,35 @@
 # TOVARYN Database Changelog
 
+## v1.1.0-draft — 2026-10-19
+
+Corrected the operational status vocabularies and added durable workflow state
+(ticket B13b; fixes issue #19).
+
+Changed:
+
+- `operational_request.status` now carries the **approval** status only
+  (`PENDING_APPROVAL` / `APPROVED` / `REJECTED` / `CANCELLED`). It no longer
+  conflates approval with execution.
+- `operation.status` is now
+  `PENDING` / `RUNNING` / `SUCCEEDED` / `FAILED` / `CANCELLED` / `UNKNOWN`:
+  it gains `RUNNING` and `CANCELLED` and drops the invented `EXECUTING`.
+
+Added:
+
+- `operational_request.outcome_status`
+  (`NOT_ATTEMPTED` / `PENDING` / `SUCCEEDED` / `FAILED` / `UNKNOWN`), separate
+  from the workflow status because approval "does not assert that the Fineract
+  write has already succeeded".
+- `operational_request.evidence_reference`, `resolved_at`.
+- `operational_request.version` (optimistic lock), `branch_reference`,
+  `assignee_subject`, `sla_due_at`, `decided_at`, `decided_by`, `decision_note`.
+
+Not added, although issue #19 listed them: `operation_id` (derivable from
+`operation.request_id`, and storing both ways would create a circular foreign key)
+and `external_reference` on the request (`operation.external_reference` already
+holds the CBA-side identifier; a second, differently-sourced column would be
+ambiguous).
+
 ## v1.0.0-draft — 2026-09-25
 
 Initial comprehensive TOVARYN database documentation layer established.

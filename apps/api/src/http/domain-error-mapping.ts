@@ -4,20 +4,22 @@
 // Every code used here already exists in the documented error model; B13a
 // introduces no new BANKOS_* code.
 
-import type { WorkflowError } from "../domain/request-workflow.js";
+import type { WorkflowServiceError } from "../domain/request-workflow.js";
 import {
   ApiError,
   branchScopeDeniedError,
   invalidStateError,
   notTheMakerError,
   permissionDeniedError,
+  requestNotFoundError,
   selfApprovalForbiddenError,
   tenantMismatchError,
+  unprovisionedActorError,
   validationError,
   versionConflictError
 } from "./errors.js";
 
-export function workflowErrorToApiError(error: WorkflowError): ApiError {
+export function workflowErrorToApiError(error: WorkflowServiceError): ApiError {
   switch (error.code) {
     // Authorization failures (raised before the state rules).
     case "missing_permission":
@@ -28,6 +30,11 @@ export function workflowErrorToApiError(error: WorkflowError): ApiError {
       return branchScopeDeniedError();
     case "not_the_maker":
       return notTheMakerError();
+    case "unknown_actor":
+      return unprovisionedActorError();
+    // Storage failures raised while loading or committing.
+    case "not_found":
+      return requestNotFoundError();
     // State-rule failures.
     case "version_conflict":
       return versionConflictError(error.message);
