@@ -1,0 +1,507 @@
+---
+id: BOS-IMPL-CHANGELOG-001
+title: Implementation Documentation Changelog
+version: 1.0.0
+status: Active
+owner: Engineering Architecture
+category: Implementation
+parent: TOVARYN Implementation Documentation
+last_updated: 2026-09-25
+---
+
+# TOVARYN Implementation Documentation Changelog
+
+This changelog records material changes to:
+
+```text id="implchange1"
+docs/09-Implementation/
+```
+
+---
+
+# Versioning
+
+The Implementation documentation follows the TOVARYN documentation versioning model.
+
+Conceptually:
+
+```text id="implchange2"
+MAJOR.MINOR.PATCH
+```
+
+Where:
+
+- **MAJOR** — materially incompatible implementation-policy change.
+- **MINOR** — new implementation guidance or capability.
+- **PATCH** — clarification/correction without material semantic change.
+
+Individual documents retain their own version metadata.
+
+---
+
+# 1.0.0 — 2026-09-25
+
+## Status
+
+Initial implementation specification baseline.
+
+---
+
+## Added
+
+### Implementation Overview
+
+Established the Implementation documentation layer connecting:
+
+```text id="implchange3"
+Product
+→ Architecture
+→ Engineering Standards
+→ API / Database / UX
+→ Implementation
+→ Testing
+→ Operations
+```
+
+---
+
+### Environment Strategy
+
+Defined environment principles covering:
+
+- Development
+- testing/integration
+- staging
+- production
+- environment isolation
+- production-data handling
+- credentials
+- configuration
+- infrastructure boundaries
+
+---
+
+### Infrastructure Baseline
+
+Added requirements covering:
+
+- Compute
+- network segmentation
+- private data infrastructure
+- containers/runtime
+- databases
+- caches
+- brokers
+- object storage
+- secret management
+- TLS
+- health checks
+- capacity
+- backup
+- recovery
+
+Established that databases, caches, brokers, and management interfaces shall not be unnecessarily internet-exposed.
+
+---
+
+### Service Implementation Guide
+
+Added implementation standards for:
+
+- Service ownership
+- domain boundaries
+- API handling
+- authorization
+- tenant context
+- state machines
+- exact financial semantics
+- transactions
+- idempotency
+- external calls
+- retries
+- unknown outcomes
+- outbox/inbox
+- cache
+- queues
+- telemetry
+- graceful shutdown
+
+---
+
+### Frontend Implementation Guide
+
+Added frontend implementation requirements covering:
+
+- Feature architecture
+- design-system adoption
+- routing
+- authentication
+- API clients
+- state management
+- forms
+- tables
+- financial submission behavior
+- accessibility
+- responsive design
+- security
+- telemetry
+- testing
+- deployment
+
+Established that TOVARYN frontends are not authorization or financial-authority boundaries.
+
+---
+
+### Database Implementation Guide
+
+Added database implementation requirements covering:
+
+- Domain ownership
+- schemas
+- identifiers
+- money
+- timestamps
+- transactions
+- concurrency
+- idempotency persistence
+- outbox/inbox
+- migrations
+- indexing
+- tenancy
+- encryption
+- retention
+- backup
+- production access
+
+---
+
+### Integration Implementation Guide
+
+Added integration requirements covering:
+
+- Enterprise Integration Hub
+- adapter pattern
+- canonical models
+- CBA adapters
+- provider isolation
+- authentication
+- timeout
+- retry
+- circuit breaking
+- status enquiry
+- financial unknown outcomes
+- queue durability
+- webhook processing
+- reconciliation
+- integration simulation
+- operational monitoring
+
+Established:
+
+> No blind retry of ambiguous financial operations.
+
+---
+
+### Security Implementation Guide
+
+Added implementation requirements covering:
+
+- Threat modeling
+- authentication
+- MFA
+- authorization
+- object-level access
+- tenant isolation
+- input validation
+- secrets
+- encryption
+- secure logging
+- administrative access
+- API security
+- dependency security
+- CI/CD security
+- network/data infrastructure
+- AI security
+
+---
+
+### Observability Implementation Guide
+
+Added requirements covering:
+
+- Structured logs
+- metrics
+- distributed traces
+- health
+- correlation
+- business operation IDs
+- integration monitoring
+- queue monitoring
+- dashboards
+- alerts
+- SLI/SLO model
+- security telemetry
+- deployment correlation
+- data freshness
+- frontend observability
+
+Established `UNKNOWN_OUTCOME` as an independently observable financial state.
+
+---
+
+### CI/CD Implementation Guide
+
+Added delivery requirements covering:
+
+- Protected source control
+- reproducible builds
+- immutable artifacts
+- build-once/promote
+- artifact registries
+- security scanning
+- API/event compatibility
+- migration validation
+- deployment promotion
+- feature flags
+- rollback
+- emergency release
+- supply-chain traceability
+
+---
+
+### Testing and Release Gates
+
+Added risk-based testing and production gates covering:
+
+- Unit
+- component
+- API
+- contract
+- integration
+- E2E
+- database migration
+- security
+- performance
+- resilience
+- accessibility
+- observability
+- operational readiness
+
+Established explicit testing requirements for:
+
+```text id="implchange4"
+Duplicate Financial Request
+Timeout Before Processing
+Timeout After Processing
+Unknown Outcome
+Status Enquiry
+Reconciliation
+```
+
+---
+
+### Deployment and Rollback Guide
+
+Added deployment guidance covering:
+
+- Rolling
+- blue/green
+- canary
+- frontend compatibility
+- workers
+- schedulers
+- database migrations
+- configuration
+- secret rotation
+- feature flags
+- post-deployment verification
+- rollback
+- roll-forward
+- financial correction
+- emergency changes
+
+Established that software rollback must not be treated as reversal of completed financial transactions.
+
+---
+
+### Implementation Checklists
+
+Added implementation checklists for:
+
+- Feature readiness
+- service creation
+- APIs
+- financial operations
+- CBA integrations
+- external integrations
+- events
+- databases
+- migrations
+- tenancy
+- IAM
+- secrets
+- frontend
+- forms
+- tables
+- workflows
+- accessibility
+- security
+- observability
+- infrastructure
+- CI
+- production readiness
+- deployment
+- financial release
+- rollback
+- Definition of Done
+
+---
+
+# Implementation Documentation Structure
+
+The baseline implementation layer now consists of:
+
+```text id="implchange5"
+docs/
+└── 09-Implementation/
+    ├── README.md
+    ├── 01-Environment_Strategy.md
+    ├── 02-Infrastructure_Baseline.md
+    ├── 03-Service_Implementation_Guide.md
+    ├── 04-Frontend_Implementation_Guide.md
+    ├── 05-Database_Implementation_Guide.md
+    ├── 06-Integration_Implementation_Guide.md
+    ├── 07-Security_Implementation_Guide.md
+    ├── 08-Observability_Implementation_Guide.md
+    ├── 09-CI_CD_Implementation_Guide.md
+    ├── 10-Testing_and_Release_Gates.md
+    ├── 11-Deployment_and_Rollback.md
+    ├── 12-Implementation_Checklists.md
+    └── CHANGELOG.md
+```
+
+---
+
+# Cross-Layer Relationships
+
+The Implementation layer depends on:
+
+```text id="implchange6"
+01-Executive
+02-Product
+03-Modules
+04-Architecture
+05-Engineering
+06-API
+07-Database
+08-UX
+```
+
+and provides the implementation baseline consumed by:
+
+```text id="implchange7"
+09-Implementation
+        ↓
+10-Operations
+```
+
+---
+
+# Key Implementation Decisions Established
+
+The initial baseline establishes:
+
+1. TOVARYN does not replace the CBA as financial System of Record.
+2. channels do not directly access the CBA.
+3. provider-specific behavior is isolated through adapters.
+4. domain ownership remains explicit even with shared physical infrastructure.
+5. server-side authorization is mandatory.
+6. tenant boundaries are security boundaries.
+7. exact money and explicit time/business-date semantics are mandatory.
+8. duplicate-sensitive operations require idempotency.
+9. financial timeouts can result in `UNKNOWN_OUTCOME`.
+10. ambiguous financial operations must not be blindly retried.
+11. reconciliation is part of financial reliability.
+12. caches are not authoritative business stores.
+13. durable financial queues require explicit persistence guarantees.
+14. schema changes use controlled migrations.
+15. secrets are externalized.
+16. production data infrastructure is private by default.
+17. critical services are observable.
+18. immutable artifacts are promoted through controlled pipelines.
+19. testing depth is risk-based.
+20. application rollback does not imply financial or database reversal.
+
+---
+
+# Deferred Decisions
+
+The following remain governed by ADRs or later implementation decisions:
+
+- Primary transactional database product.
+- default multi-tenancy isolation model.
+- initial production deployment topology.
+- event broker technology.
+- cache technology and topology.
+- API gateway product.
+- identity provider.
+- secret-management implementation.
+- document/object storage provider.
+- search technology.
+- observability technology stack.
+- CI/CD platform.
+- container orchestration platform.
+- AI gateway/platform.
+
+Their absence from this changelog is intentional and shall not be filled with assumed technology choices.
+
+---
+
+# Future Changelog Entries
+
+Future entries should document:
+
+```text id="implchange8"
+Added
+Changed
+Deprecated
+Removed
+Fixed
+Security
+```
+
+as applicable.
+
+---
+
+# Governance
+
+Changes to implementation standards shall be reviewed by the relevant owners.
+
+Material architectural changes shall reference an ADR.
+
+Security-sensitive changes shall include Security Engineering review where required.
+
+---
+
+# Baseline Status
+
+With Version `1.0.0`, the TOVARYN **Implementation Documentation Layer** has a complete initial specification baseline.
+
+It is now ready to serve as the bridge between the architecture/engineering specifications and production operations documentation.
+
+## 1.1.0 — 2026-09-28
+
+Added B00–B38 engineering backlog and gates for the expanded reference release and post-release work.
+
+## 1.2.0 — 2026-09-29
+
+Added IDE build handoff with phase prompts, readiness matrix, security and quality gates.
+
+## 1.3.0 — 2026-09-29
+
+Added W0–W15 full platform build program, 32-module engineering catalog, required per-module contract pack and decision register.
+
+## 1.4.0 — 2026-09-29
+
+Added explicit issue-linked GitHub PR workflow and templates for feature/fix tracking and stage gates.

@@ -1,0 +1,19 @@
+{
+  "name": "tovaryn",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "npm@11.9.0",
+  "engines": {"node": ">=20.0.0"},
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit -p apps/api/tsconfig.json && tsc --noEmit -p apps/worker/tsconfig.json && tsc --noEmit -p packages/contracts/tsconfig.json && tsc --noEmit -p packages/adapter-fineract/tsconfig.json && tsc --noEmit -p apps/web/tsconfig.json",
+    "test": "node --test tests/contract/*.test.mjs",
+    "build": "npm run build --workspace @tovaryn/contracts && npm run build --workspace @tovaryn/adapter-fineract && npm run build --workspace @tovaryn/api && npm run build --workspace @tovaryn/worker && npm run build --workspace @tovaryn/web",
+    "dev:api": "npm run dev --workspace @tovaryn/api",
+    "dev:web": "npm run dev --workspace @tovaryn/web",
+    "probe:fineract": "node scripts/fineract-probe.mjs",
+    "inventory:vps": "bash scripts/vps-inventory.sh"
+  },
+  "devDependencies": {"@types/node": "^22.0.0", "eslint": "^9.0.0", "typescript": "^5.0.0"}
+}

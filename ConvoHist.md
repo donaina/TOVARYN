@@ -1,0 +1,399 @@
+# ConvoHist.md — TOVARYN persistent agent context
+
+> **Purpose.** This is the always-read context file for coding agents working in
+> this repository. It is the fast path to "what is this project, where are we,
+> what are the rules, what is the build order, and what is still unproven".
+> Read this **first**, then read the specific source docs it points to.
+>
+> **Authority order (highest first):**
+> 1. The user's current instruction.
+> 2. `AGENTS.md` (repo operating contract).
+> 3. The specific ticket's PRD/ADR/API/DB/UX/OpenAPI docs.
+> 4. This file (orientation only — never a substitute for the source doc).
+>
+> **Maintenance rule.** Any agent that changes project state, scope, gates, or
+> conventions must append a dated entry to the **Session log** at the bottom.
+> Do not delete prior log entries. Keep it factual; never record secrets, real
+> customer data, credentials, or unredacted probe output here.
+
+Last full review: **2026-10-18** (repo observed state).
+
+---
+
+## 1. What this project is (one paragraph)
+
+**TOVARYN** is an operations, orchestration, and intelligence platform that sits
+**on top of** an existing Core Banking Application (CBA). The CBA stays the
+**system of record** for clients, accounts, products, balances and financial
+postings. TOVARYN owns the **system of engagement**: workflow, maker-checker
+approval, operational requests, cases/complaints, audit evidence, notifications
+and operational views. TOVARYN must be **CBA-vendor-neutral** — all external
+banking interaction goes through an adapter boundary (Enterprise Integration
+Hub). First target market: commercial banks and microfinance banks (MFBs).
+First adapter: **Apache Fineract** (reference only). First reference write
+journey: **maker-checker customer phone change**.
+
+**Explicit non-goals for the current cut:** no ledger, no TOVARYN-owned balances,
+no payments/cash movement, no credit decisions, no automatic account activation,
+no KYC/AML conclusion, no compliance certification. Reference release is
+**synthetic data only**.
+
+---
+
+## 2. Reality check: docs vs code
+
+This is the single most important thing for an agent to internalize.
+
+| Dimension | Observed state |
+|---|---|
+| Documentation | ~106,500 lines across ~183 Markdown files (`docs/` + `adr/`) |
+| Executable code | ~111 lines of TS/TSX/MJS total (scaffold only) |
+| Ratio | roughly **1,000 : 1 documentation-to-code** |
+| Runnable product | None. API serves 2 health endpoints; web is a placeholder page; worker prints a line |
+| Fineract integration | Read-only probe script + validation helper only; **no live probe run** |
+| Database | No migrations yet; `db/migrations/` holds a README only |
+| VPS deployment | Script prepared, **never run**; no deployment has occurred |
+| Git | **Not a git repository** (`.git` absent) despite an enforced GitHub PR workflow in `AGENTS.md` |
+
+So: this is a **very thoroughly specified, barely-started build**. Treat the repo
+as a specification + engineering scaffold, not a working banking system.
+
+---
+
+## 3. Repository map (what lives where)
+
+```
+tovaryn/
+├── AGENTS.md                 # Repo operating contract for agents (READ FIRST)
+├── README.md                 # Project intro + code-foundation commands
+├── BUILD_STATUS.md           # Verified work + blockers (dated 2026-09-29)
+├── CHANGELOG.md              # 0.3.0 → 0.13.0-draft history
+├── CONTRIBUTING.md
+├── package.json              # npm workspaces: apps/*, packages/*
+├── tsconfig.base.json, eslint.config.mjs
+├── adr/                      # 12 ADRs + ADR framework README
+├── apps/
+│   ├── api/    (Express)     # health/live=200, health/ready=503 by design
+│   ├── worker/  (stub)       # "durable outbox worker arrives in B14"
+│   └── web/     (Next.js)    # single placeholder page
+├── packages/
+│   ├── contracts/            # shared TS types (OperationStatus, DependencyHealth…)
+│   └── adapter-fineract/     # connection validation only; write path gated by B03
+├── db/migrations/            # empty except README
+├── infra/  (caddy, compose, keycloak)   # README placeholders only
+├── ops/runbooks/             # README placeholder only
+├── schemas/
+│   ├── openapi/              # mvp-read-and-status.openapi.json (draft, not implemented)
+│   └── events/               # operational-request-outcome.v0.1.schema.json (draft)
+├── scripts/
+│   ├── fineract-probe.mjs    # read-only, never prints bodies/credentials
+│   └── vps-inventory.sh      # read-only VPS inventory
+├── tests/
+│   ├── contract/probe.test.mjs  # 3 node:test cases (the only automated tests)
+│   └── e2e/                  # README placeholder
+├── templates/Module_Implementation_Pack.md
+└── docs/
+    ├── 00-Governance/        # master index, assembly review, traceability, release manifest
+    ├── 01-Executive/         # vision, mission, principles, metrics, glossary
+    ├── 02-Product/           # Master PRD (4,400 lines), MVP, roadmap, 6-journey ref MVP
+    ├── 03-Modules/           # 33 module PRDs + dependency map + traceability framework
+    ├── 04-Architecture/      # context, service, security, data, event, deployment, AI, Oracle VPS
+    ├── 05-Engineering/       # 15 standards: coding, API, DB, security, testing, git, CI/CD…
+    ├── 06-API/               # conventions, authz, idempotency, async ops, phone-change contract
+    ├── 07-Database/          # data ownership, logical model, tenancy, migration, retention
+    ├── 08-UX/                # principles, IA, nav, design system, staff/partner/channel UX
+    ├── 09-Implementation/    # 01–21: strategy → backlog → IDE handoff → full build program → GitHub workflow
+    └── 10-Operations/        # production ops, incident, backup, DR, capacity, security ops
+```
+
+**Document numbering convention:** each layer is numbered `NN-Title.md`, with a
+`README.md` and `CHANGELOG.md`. Governed docs carry YAML front matter: `id`,
+`title`, `version`, `status`, `owner`, `category`, `parent`, `last_updated`.
+
+---
+
+## 4. The build stages (the part most likely to be asked about)
+
+There are **four nested sequencing systems**. Do not conflate them.
+
+### 4.1 Reference-MVP timeline (the primary one): **S0–S5 stages**, tickets **B00–B38**, gates **G0–G4**
+
+Source: `docs/09-Implementation/15-Practical_Engineering_Backlog.md` +
+`16-IDE_Build_Handoff.md` + `docs/02-Product/08-Expanded_Reference_MVP.md`.
+
+| Stage | Tickets | Theme | Gate to pass before next stage |
+|---|---|---|---|
+| **S0** | B00–B05 | Evidence, repo, isolated Fineract fixture, deployed-version contract probes, expanded OpenAPI, data model | **G0**: version-verified client + savings-application behavior; VPS capacity measured; contracts reviewed |
+| **S1** | B06–B12 | PostgreSQL, API skeleton, Keycloak OIDC + server-side scoping, Fineract reads, Customer 360 web, audit | **G1**: scoped reads work, wrong tenant/branch denied, outage degrades cleanly, audit + a11y demonstrated |
+| **S2** | B13–B17 | Durable request/approval state machine, idempotency, outbox worker, phone-change write, unknown-outcome UX | **G2**: self-approval blocked; reject/duplicate/concurrency/timeout/unknown/restart evidenced; no blind replay |
+| **S3–S4** | B18–B24 | Client onboarding write + savings-application creation, each separately approved with read-back | **G3**: confirmed external refs, duplicate prevention, partial-success + ambiguous-outcome handling; no unapproved activation |
+| **S5** | B25–B33 | Case/exception queue, notifications, metrics, Compose/Caddy, CI, backup, J1–J6 E2E, runbooks | **G4**: J1–J6 pass on synthetic VPS + independent restore + measured headroom |
+| Post | B34–B38 | Named institution pilot, production architecture, 2nd adapter, further operations | New production go/no-go (never implied by G4) |
+
+**Ticket ID anchors (memorize these):**
+- B00 VPS inventory · B01 monorepo scaffold · B02 Fineract environment · B03 contract probes · B04 OpenAPI · B05 data model
+- B06 DB · B07 API skeleton · B08 Keycloak/authz · B09 Fineract reads · B10 read endpoints · B11 web · B12 audit
+- B13 requests/approvals · B14 idempotency/outbox/worker · B15 phone-change adapter write · B16 maker/checker UX · B17 unknown-outcome ops
+- B18–B24 onboarding + savings application (+ B24 fault/concurrency tests)
+- B25 cases · B26 ops queues/dashboard · B27 notifications · B28 metrics/alerts · B29 Compose/Caddy/ARM64 · B30 backup/restore · B31 CI/release · B32 E2E J1–J6 · B33 release review
+
+**First practical sprint per docs:** B00–B03 + B01 (B01 can proceed in parallel).
+
+### 4.2 Six reference journeys (the acceptance content) — J1–J6
+
+From `08-Expanded_Reference_MVP.md`:
+- **J1** customer & account discovery (Fineract read)
+- **J2** new customer onboarding (Fineract client create) — *second CBA write*
+- **J3** savings account application (Fineract savings lifecycle; activation withheld unless proven)
+- **J4** existing customer service = **phone change** (first thin control test / first write)
+- **J5** exception & case operations (TOVARYN-owned, no CBA write)
+- **J6** daily oversight (queues, counts, unknown-outcome, audit drilldown)
+
+### 4.3 Full-platform program: **W0–W15 waves** + gates **R0–R5**
+
+Source: `docs/09-Implementation/17-Full_Platform_Build_Program.md` (covers all 33 module PRDs).
+
+- W0 foundation → W1 IAM/admin/audit/notifications/observability + B00–B12 → W2 workflow/CRM/cases/reporting (B13–B33) → W3 integration hub + 2nd adapter → W4 documents + search → W5 full CRM/cases → W6 BaaS/dev platform/billing → W7 reconciliation → W8 data/analytics/command center → W9 digital channels/identity → W10 cards → W11 treasury → W12 risk/financial crime → W13 AI → W14 product factory → W15 ecosystem (marketplace, white-label, testing, scheduler, DevOps, continuity).
+- **Gates:** R0 design-ready → R1 merge-ready → R2 integration-ready → R3 synthetic release → R4 institution pilot → R5 production expansion. **No agent may mark R4/R5.**
+
+### 4.4 Per-module workflow (repeatable)
+
+For each module/release slice: **scope decision → contract pack → threat/failure design → vertical implementation → contract+integration proof → release+operations → acceptance.** The contract pack is mandatory before R0: see `19-Module_Contract_Pack.md` and `templates/Module_Implementation_Pack.md`.
+
+---
+
+## 5. Architecture decisions (ADRs)
+
+`adr/` — **Accepted for the reference MVP only:** ADR-0001…0008 and ADR-0011.
+**Still Proposed:** ADR-0009 (document storage), ADR-0010 (search), ADR-0012 (AI gateway).
+
+| ADR | Decision area | Reference-MVP status |
+|---|---|---|
+| 0001 | Multi-tenancy model | Accepted (reference) |
+| 0002 | Deployment model | Accepted — single-host Oracle VPS **test** topology |
+| 0003 | CBA adapter boundary | Accepted — all CBA I/O via Integration Hub adapter; no direct calls |
+| 0004 | Primary transactional DB | Accepted — PostgreSQL |
+| 0005 | Event broker | Accepted (durable outbox pattern; broker TBD) |
+| 0006 | Redis/cache responsibility | Accepted — no Redis in reference stack |
+| 0007 | API gateway | Accepted — Caddy ingress |
+| 0008 | Identity provider | Accepted — Keycloak OIDC |
+| 0009 | Document storage | **Proposed** — blocks document bytes |
+| 0010 | Search platform | **Proposed** — blocks search |
+| 0011 | Observability stack | Accepted (reference) |
+| 0012 | AI gateway | **Proposed** — blocks AI module |
+
+Reference test stack: **One institution-neutral TypeScript API + one worker,
+Next.js staff web, PostgreSQL outbox, Keycloak OIDC, Caddy ingress, Fineract
+adapter**, on a single Oracle A1 (ARM64) Ubuntu VPS with test-only Compose.
+Assumed host size **2 OCPU / 12 GB** until measured (D03 open).
+
+---
+
+## 6. Non-negotiable engineering invariants
+
+Violating any of these is a defect, not a style choice.
+
+1. **CBA is system of record.** Never persist a CBA balance as a TOVARYN ledger.
+   No direct SQL to the CBA. No channel/UI → CBA path that bypasses the adapter.
+2. **UNKNOWN outcome discipline.** A timeout *after* a write is `UNKNOWN` until
+   resolved by enquiry/operator evidence. **Never blind-retry.** Never label
+   `UNKNOWN` as success. Case closure must not overwrite an unresolved CBA outcome.
+3. **Idempotency.** Persist `(institution, actor, operation, key)` + payload
+   fingerprint. Same key + same payload → same logical result. Changed payload →
+   conflict. A TOVARYN idempotency key does **not** imply the downstream provider is idempotent.
+4. **Maker ≠ checker.** Enforce server-side, plus tenant/branch/object/product
+   scope. Re-check privilege in the worker. Denial must not leak existence.
+5. **Durable outbox, at-least-once delivery, deduplicating handlers.** No
+   in-memory queue for a durable financial operation.
+6. **Validate untrusted input at the API boundary; authorize server-side.**
+   Tenant from trusted identity, never solely from a caller parameter.
+7. **Money:** exact decimals + currency codes, UTC instants + bank business date.
+   Never binary float. (Reference cut has no money movement.)
+8. **No secrets, full PII, PAN, identity numbers or credentials** in logs,
+   events, AI prompts, commits, or fixtures. Use synthetic data.
+9. **No public exposure** of DB, Fineract, Keycloak admin, container mgmt, or
+   debug ports. Don't disturb other workloads on the shared Oracle VPS.
+10. **Contracts, tests, docs and migrations travel together** with every change.
+
+---
+
+## 7. Governed workflow for every change
+
+Per `AGENTS.md` and `docs/09-Implementation/21-GitHub_Delivery_Workflow.md`:
+
+- One bounded ticket/slice at a time. State the ticket ID, acceptance evidence, blockers.
+- Use a **linked GitHub issue + short-lived branch + PR**. Open a **draft PR**
+  when reviewable; keep review fixes in that PR; post-merge defects get a new issue/PR.
+- **Never self-approve, self-merge, or deploy real-bank software from an agent run.**
+- If GitHub is unavailable: prepare exact issue/PR text and say **"PR not created"**.
+  Never fabricate a URL or a passed CI result.
+- **Quality commands** (run and report real results):
+  `npm ci` → `npm run lint` → `npm run typecheck` → `npm test` → `npm run build`
+- **Per-ticket report format** (from `16-IDE_Build_Handoff.md`):
+  Ticket/scope → files/contracts/migrations → requirement+ADR links → commands
+  with results → positive+negative tests → security/sensitive-data check →
+  deployed-version evidence → open risks/blocked decisions → gate PASS/FAIL/NOT RUN
+  → issue/PR URL/status → next unblocked ticket.
+
+---
+
+## 8. Open decisions that block work (D01–D30)
+
+`docs/09-Implementation/20-Full_Build_Decision_Register.md`. Almost everything
+institution-specific is **Open** — that is intentional and must not be invented.
+Highest-impact for the near term:
+
+- **D02** actual CBA version/tenant/contract + credentials → blocks all CBA writes (G0).
+- **D03** real Oracle VM resources → blocks topology/deployment (G0/B29).
+- **D06** role/scope/maker-checker matrix per action → blocks authorization design.
+- **D07** KYC/AML/consent → blocks any real onboarding.
+- **D08** phone normalization/proof/notice policy → blocks J4 real pilot.
+- **D09** savings product eligibility/activation policy → blocks J3.
+- **D10** financial-operation catalog → blocks any money movement (out of current scope).
+- **D11** per-provider idempotency/enquiry/reconciliation → blocks writes.
+- **D12/D13/D14** docs, search, AI (ADR-0009/0010/0012 proposed).
+- **D27–D30** production CI/CD, SLO/RPO/RTO, regulatory, penetration test → block R4/R5.
+
+Rule: if a decision is unresolved, mark the dependent work `BLOCKED`. Continue
+only work that does not depend on it. **Never promote a placeholder to a production rule.**
+
+---
+
+## 9. Current build status (verified facts)
+
+From `BUILD_STATUS.md` (2026-09-29) — the agent must not overstate this:
+
+- **B01 scaffold:** implemented and locally verified (`npm ci`, lint, typecheck,
+  3 probe tests, build, API liveness 200 / readiness 503 as designed).
+- **B00 VPS inventory:** script prepared, **not run**; real capacity unknown.
+- **B02 Fineract env:** **not started** (Docker unavailable in that workspace).
+- **B03 contract probes:** read-only harness + local unit tests exist; **no live
+  Fineract call and no write proof**.
+- **B04–B38:** **not implemented.**
+- No customer data, payments, or production banking operations are enabled.
+
+Resolved on 2026-10-18 (see session log): this is now a Git repository with
+remote `donaina/TOVARYN`; `.gitignore`, `.env.example`, `.nvmrc`, `LICENSE`
+(placeholder) and `CODEOWNERS` were added.
+
+Still-open discrepancies to flag (confirm before relying):
+- `.github/` (workflows + PR/issue templates) is **still missing**, so the
+  mandated PR/CI workflow is documented but not enforced. `docs/11-Build-Packs/`
+  (referenced by the contract-pack spec) also does not exist yet.
+- `docs/00-Governance/RELEASE_MANIFEST.json` checksums are **stale** (pre-rename)
+  and the manifest lists files not present in the tree; regenerate at next packaging.
+- `package.json` engines say `>=20`, README says Node 22 and `.nvmrc` says 22 —
+  minor inconsistency to align later.
+
+---
+
+## 10. Honest assessment (agent's candid opinion)
+
+**Real strengths**
+- The **safety model is genuinely good and unusually mature**: system-of-record
+  boundary, `UNKNOWN` discipline, idempotency, maker-checker separation, no blind
+  retry, deny-by-default. These are the exact things most banking integrations
+  get wrong.
+- The staged gating is disciplined: work is explicitly blocked on *evidence*
+  (deployed-version probes, measured capacity, verified contracts) rather than
+  assumptions — and the docs repeatedly refuse to claim unproven things.
+- Documentation coverage and traceability are exceptional (thesis → MVP →
+  journeys → tickets → ADRs → contracts → gates).
+- Age-appropriate tech choices for a solo/small build (Postgres outbox, Keycloak,
+  Caddy, monorepo) with a clear path to a second CBA adapter.
+
+**Real risks / criticisms**
+- **Spec-to-proof imbalance.** ~106k lines of docs vs ~111 lines of code and
+  zero live integration. The project's central technical bet — that the deployed
+  Fineract version safely supports client create + savings application with
+  usable maker-checker/enquiry semantics — is **entirely unvalidated**. Everything
+  downstream (J2/J3, B18–B24) is blocked on B03 evidence that has never run.
+- **Surface-area risk.** 33 module PRDs, 12 ADRs, W0–W15 for what currently
+  looks like a very small team (likely one person). There's a real risk of
+  "documentation theater": elaborate governance consuming the energy that should
+  go into the first vertical slice.
+- **Process friction vs reality.** `AGENTS.md` mandates issue-linked PRs and
+  human review, yet the folder isn't even a Git repo and key CI/template files are
+  missing. The process is aspirational until the repo actually exists on GitHub.
+- **Market/product assumptions are unvalidated.** No named institution, no
+  pilot, no user testing. The "no institution selected" is honest, but it means
+  the product thesis is still a hypothesis.
+- **Sequencing temptation.** The docs are explicit and correct that B03 must
+  precede writes — but the temptation to "just simulate Fineract" is strong and
+  repeatedly called out as forbidden. Hold that line.
+
+**What I would do next (opinion, not instruction)**
+1. Run B00 (VPS inventory) and B03 (read-only Fineract probes against a
+   disposable synthetic tenant) — these are the true unblockers and need a human
+   shell with real access. Without them, stages above S0 are speculative.
+2. ~~Initialize Git, add the missing `.gitignore`, `.env.example`, `.nvmrc`,
+   `LICENSE`, `CODEOWNERS`, and run the quality commands.~~ **Done 2026-10-18**
+   (except `.github/`, still outstanding). Next hygiene step: add `.github/`
+   templates + CI so the mandated workflow is actually enforced.
+3. Resist expanding documentation until a vertical slice (S1 read-only) actually runs.
+
+**Bottom line:** an excellent, safety-conscious *design and build program* that
+has barely started *building*. Judge progress by verified evidence in
+`BUILD_STATUS.md`, never by document volume.
+
+---
+
+## 11. Quick reference
+
+- **Entry docs for a new agent:** `AGENTS.md` → `README.md` → `BUILD_STATUS.md`
+  → `docs/02-Product/08-Expanded_Reference_MVP.md` →
+  `docs/09-Implementation/15-Practical_Engineering_Backlog.md` →
+  `docs/09-Implementation/16-IDE_Build_Handoff.md` →
+  `docs/09-Implementation/17-Full_Platform_Build_Program.md` →
+  `docs/09-Implementation/21-GitHub_Delivery_Workflow.md`.
+- **Commands:** `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`,
+  `npm run build`; `npm run dev:api` (port 4311, loopback only),
+  `npm run dev:web`, `npm run probe:fineract`, `npm run inventory:vps`.
+- **Status vocabulary:** ticket `not started / blocked / in progress / verified`.
+- **Gate vocabulary:** G0–G4 (reference MVP) and R0–R5 (full platform).
+- **Never:** invent endpoint semantics, status finality, idempotency, maker-checker
+  behavior, regulatory claims, or numeric targets; never blind-retry a write;
+  never expose data/admin ports; never send secrets/PII to an AI provider.
+
+---
+
+## Session log
+
+> Append newest entries at the **top** of this section. Format:
+> `### YYYY-MM-DD — <short title>` then bullet facts (state, changes, blockers, next).
+
+### 2026-10-18 — Renamed BankOS → TOVARYN; initialised Git repo and pushed baseline
+- **Rename (scope: product name + code, IDs kept):** `BankOS` → `TOVARYN` and
+  lowercase `bankos` → `tovaryn` across 215 files (prose, titles, code comments,
+  npm scope `@bankos/*` → `@tovaryn/*`, root package `tovaryn`, example URLs,
+  metric/event names). Verified **0** `BankOS`/`bankos` remain.
+- **Preserved stable identifiers (intentionally NOT renamed):** document IDs
+  `BOS-*` (436), requirement IDs `BANKOS-*` (1,434) and error codes `BANKOS_*` (37).
+- **Repo hygiene added:** `.gitignore`, `.env.example` (references only, no
+  secrets), `.nvmrc` (22), `LICENSE` (explicit "not yet determined" placeholder —
+  no license invented), `CODEOWNERS` (default owner `@donaina`, boundary owners
+  left as commented placeholders).
+- **Git:** initialised, committed the baseline, and pushed `main` to the private
+  repo `https://github.com/donaina/TOVARYN` (was an empty repo). No PR/merge
+  involved — this is the initial push.
+- **Changelog:** added `0.14.0-draft`.
+- **Quality commands:** run and reported in the accompanying message (npm ci,
+  lint, typecheck, test, build).
+- **Follow-ups:** add `.github/` workflows + PR/issue templates; regenerate
+  `RELEASE_MANIFEST.json`; create `docs/11-Build-Packs/`.
+- Next unblockers unchanged: B00 VPS inventory and B03 read-only Fineract probes.
+
+### 2026-10-18 — Initial full-repo scan + created ConvoHist.md
+- Scanned the entire repository: top-level docs, all `docs/00–10` layers, `adr/`,
+  `apps/`, `packages/`, `schemas/`, `scripts/`, `tests/`, `templates/`.
+- Established the end-to-end understanding, the four build-sequencing systems
+  (S0–S5/G0–G4, J1–J6, W0–W15/R0–R5, per-module workflow), ADR statuses, and the
+  engineering invariants captured above.
+- Recorded verified state: only B01 is verified; B00/B03 prepared-but-not-run;
+  B02 not started; B04–B38 not implemented; ~111 lines of code vs ~106.5k lines of docs.
+- Flagged observed discrepancies: not a git repo; `node_modules` absent;
+  missing `.github/`, `.gitignore`, `.env.example`, `LICENSE`, `CODEOWNERS`,
+  `docs/11-Build-Packs/` (some referenced by the release manifest/tooling).
+- Created this file. No source, code, contract, or migration was modified.
+- Next unblockers (need human access): B00 VPS inventory, B03 read-only Fineract
+  contract probes; plus Git init + missing repo-hygiene files.

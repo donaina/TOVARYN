@@ -1,0 +1,246 @@
+# TOVARYN API Changelog
+
+## v1.0.0-draft — 2026-09-25
+
+Initial TOVARYN API governance and contract framework established.
+
+### API Foundation
+
+Added:
+
+- API categories
+- resource conventions
+- HTTP semantics
+- money representation
+- timestamps
+- business dates
+- correlation
+- collection envelopes
+- async patterns
+- API lifecycle
+
+### Authentication & Authorization
+
+Added:
+
+- Staff identity
+- customer identity
+- partner application identity
+- service identity
+- token validation
+- object-level authorization
+- tenant isolation
+- partner isolation
+- administrative API controls
+- callback authentication
+
+### Standard Error Model
+
+Added:
+
+- Common error envelope
+- stable error codes
+- normalized error categories
+- validation details
+- dependency errors
+- timeout semantics
+- unknown financial outcomes
+- bulk-item error handling
+- central error registry concept
+
+### Pagination / Filtering / Sorting
+
+Added:
+
+- Cursor pagination
+- page-size limits
+- deterministic ordering
+- structured filtering
+- date ranges
+- sorting allowlists
+- search separation
+- resource expansion
+- query complexity controls
+
+### Idempotency
+
+Added:
+
+- `Idempotency-Key`
+- request fingerprints
+- duplicate handling
+- concurrent duplicates
+- durable idempotency records
+- unknown-outcome preservation
+- external-provider idempotency considerations
+
+### Async Operations
+
+Added:
+
+- `202 Accepted` semantics
+- operation resources
+- operation lifecycle
+- progress
+- cancellation
+- final errors
+- unknown outcomes
+- bulk processing
+
+### Webhooks
+
+Added:
+
+- Outbound webhooks
+- inbound callbacks
+- signing
+- event and delivery identifiers
+- bounded retry
+- replay
+- partner isolation
+- SSRF protection
+- delivery history
+
+### Versioning & Deprecation
+
+Added:
+
+- Major API versions
+- compatibility policy
+- lifecycle states
+- deprecation process
+- migration guidance
+- emergency security exceptions
+- API usage telemetry for retirement
+
+### OpenAPI Governance
+
+Added:
+
+- OpenAPI as contract
+- common schemas
+- operation IDs
+- security schemes
+- examples
+- contract linting
+- compatibility checks
+- contract testing
+- SDK/documentation integration
+
+### Internal API Catalog
+
+Established initial boundaries for:
+
+- Customer
+- Case
+- Workflow
+- Operations
+- ECM
+- Notification
+- Integration Hub
+- BaaS
+- IAM
+- Administration
+- Audit
+- Risk
+- Reconciliation
+- Treasury
+- Cards
+- Digital Channels
+- Reporting
+- Search
+- Scheduler
+- Product Factory
+- Billing
+- Digital Identity
+- AI
+- Data Platform
+- Observability
+- Command Center
+
+### Partner API Catalog
+
+Added external API families for:
+
+- Partner platform
+- Customers
+- Accounts
+- Transactions
+- Transfers
+- Products
+- Documents
+- Identity verification
+- Async operations
+- Webhooks
+- Usage
+- Billing/reporting
+
+---
+
+## Key API Decisions Established
+
+1. Partner APIs are explicitly separated from internal APIs.
+2. APIs use versioned contracts.
+3. OpenAPI is the authoritative machine-readable HTTP contract.
+4. Authentication and authorization are separate.
+5. Tenant and partner isolation are server-enforced.
+6. Stable machine-readable error codes are required.
+7. `202 Accepted` does not mean final success.
+8. Financial timeout does not automatically mean failure.
+9. Unknown financial outcomes remain explicit.
+10. Duplicate-sensitive operations use idempotency.
+11. Webhook delivery assumes duplicates can occur.
+12. Partner webhook contracts are separate from internal event contracts.
+13. Large collections use bounded pagination.
+14. Public query capabilities use allowlists rather than raw database query access.
+15. Partner contracts receive stricter compatibility controls than internal APIs.
+
+---
+
+## API Layer Status
+
+The `docs/06-API/` documentation layer now contains the required structural documents:
+
+```text id="apichange1"
+docs/06-API/
+├── README.md
+├── 01-API_Conventions.md
+├── 02-Authentication_and_Authorization.md
+├── 03-Error_Model.md
+├── 04-Pagination_Filtering_and_Sorting.md
+├── 05-Idempotency.md
+├── 06-Async_Operations.md
+├── 07-Webhooks.md
+├── 08-API_Versioning_and_Deprecation.md
+├── 09-OpenAPI_Governance.md
+├── 10-Internal_API_Catalog.md
+├── 11-Partner_API_Catalog.md
+└── CHANGELOG.md
+```
+
+The API layer is now structurally closed.
+
+---
+
+## Next Documentation Layer
+
+```text id="apichange2"
+docs/
+└── 07-Database/
+    ├── README.md
+    ├── 01-Database_Architecture.md
+    ├── 02-Data_Ownership_Model.md
+    ├── 03-Logical_Data_Model.md
+    ├── 04-Naming_Conventions.md
+    ├── 05-Primary_Key_and_Identifier_Strategy.md
+    ├── 06-Multi_Tenant_Data_Model.md
+    ├── 07-Migration_Strategy.md
+    ├── 08-Indexing_and_Query_Strategy.md
+    ├── 09-Data_Retention_and_Archival.md
+    ├── 10-Backup_and_Recovery.md
+    ├── 11-Audit_Data_Model.md
+    ├── 12-Reference_Data_Model.md
+    ├── 13-Data_Classification.md
+    ├── 14-Schema_Governance.md
+    └── CHANGELOG.md
+```

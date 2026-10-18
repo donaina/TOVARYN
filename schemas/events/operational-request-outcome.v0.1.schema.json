@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tovaryn.example.invalid/schemas/events/operational-request-outcome.v0.1.schema.json",
+  "title": "Operational request outcome observed (draft)",
+  "description": "Proposed internal event; publication and delivery semantics remain subject to ADR-0005. It records observed evidence, not an unsupported assumption about finality.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_id",
+    "event_type",
+    "version",
+    "occurred_at",
+    "tenant_id",
+    "request_id",
+    "outcome_status",
+    "correlation_id"
+  ],
+  "properties": {
+    "event_id": {
+      "type": "string"
+    },
+    "event_type": {
+      "const": "tovaryn.operational_request.outcome_observed"
+    },
+    "version": {
+      "const": "0.1"
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "tenant_id": {
+      "type": "string"
+    },
+    "request_id": {
+      "type": "string"
+    },
+    "operation_id": {
+      "type": "string"
+    },
+    "outcome_status": {
+      "enum": [
+        "PENDING",
+        "SUCCEEDED",
+        "FAILED",
+        "UNKNOWN"
+      ]
+    },
+    "correlation_id": {
+      "type": "string"
+    },
+    "external_reference": {
+      "type": "string"
+    },
+    "evidence_reference": {
+      "type": "string"
+    },
+    "source_system": {
+      "type": "string"
+    }
+  }
+}

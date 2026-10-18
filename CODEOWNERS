@@ -1,0 +1,21 @@
+# CODEOWNERS — review ownership for the TOVARYN repository.
+#
+# Format:  <path pattern>  <@user or @org/team>
+# Only accounts/teams with write access to this repository may be listed.
+#
+# The 21-GitHub_Delivery_Workflow document requires a human reviewer for
+# security, financial-adapter, schema/migration and deployment boundaries.
+# Those boundary reviewers are not yet appointed; the default owner below is
+# the repository owner. Add real security/finance/data reviewers before any
+# real-data work and before enabling production gates.
+
+# Default owner for everything not matched below.
+*       @donaina
+
+# Planned boundary owners (uncomment and replace with real accounts/teams once
+# appointed — do not invent reviewers):
+# /adb/**                     @donaina
+# /db/migrations/**           @donaina
+# /packages/adapter-fineract/**  @donaina
+# /infra/**                   @donaina
+# /.github/workflows/**       @donaina

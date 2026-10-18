@@ -1,0 +1,328 @@
+# TOVARYN Database Changelog
+
+## v1.0.0-draft — 2026-09-25
+
+Initial comprehensive TOVARYN database documentation layer established.
+
+### Database Architecture
+
+Added:
+
+- Logical domain ownership
+- physical deployment options
+- Core Banking database boundary
+- cross-domain write restrictions
+- transactional database roles
+- object storage
+- search
+- cache
+- audit storage
+- analytical storage
+- backup and replication principles
+
+### Data Ownership Model
+
+Defined authoritative ownership for:
+
+- Core Banking financial data
+- CRM
+- Workflow
+- Case Management
+- BaaS
+- IAM
+- Digital Identity
+- ECM
+- Notification
+- Reconciliation
+- Treasury
+- Card Services
+- Product Factory
+- Pricing & Billing
+- Platform Administration
+- Audit
+- Search
+- Reporting
+- Data Platform
+- AI
+- Command Center
+- Scheduler
+
+### Logical Data Model
+
+Established conceptual entities for:
+
+- Tenant
+- User
+- Service Identity
+- Customer references
+- Account references
+- transaction references
+- operational requests
+- workflow
+- case management
+- CRM
+- ECM
+- BaaS
+- integration
+- notifications
+- reconciliation
+- treasury
+- risk
+- products
+- pricing/billing
+- configuration
+- audit
+- search
+- reporting
+- scheduler
+- AI
+- async operations
+- idempotency
+- outbox/inbox processing
+
+### Naming Conventions
+
+Defined conventions for:
+
+- Tables
+- columns
+- identifiers
+- timestamps
+- money
+- status
+- constraints
+- indexes
+- migrations
+- schemas
+- audit/history structures
+
+### Identifier Strategy
+
+Defined separation between:
+
+- Internal technical IDs
+- external IDs
+- business references
+- partner references
+- request IDs
+- correlation IDs
+- event IDs
+- webhook delivery IDs
+- idempotency keys
+
+### Multi-Tenant Data Model
+
+Added design for:
+
+- Shared-row tenancy
+- schema-per-tenant
+- database-per-tenant
+- dedicated deployment
+- tenant routing
+- tenant-aware uniqueness
+- search/cache/event isolation
+- tenant migration
+- privileged cross-tenant administration
+
+### Migration Strategy
+
+Added:
+
+- Versioned migrations
+- immutable applied migrations
+- expand-and-contract
+- rolling-deployment compatibility
+- backfill jobs
+- destructive migration review
+- rollback vs forward recovery
+- tenant migration orchestration
+- production migration evidence
+
+### Indexing & Query Strategy
+
+Added:
+
+- Query-driven indexing
+- tenant-aware indexes
+- keyset pagination
+- bounded queries
+- N+1 prevention
+- read-replica consistency considerations
+- slow query observability
+- high-volume query testing
+
+### Retention & Archival
+
+Added:
+
+- Data-category retention
+- archival
+- holds
+- deletion models
+- derived-system deletion
+- tenant offboarding
+- backup retention distinction
+- policy governance
+
+### Backup & Recovery
+
+Added:
+
+- RPO/RTO model
+- point-in-time recovery
+- encrypted backup
+- immutable backup considerations
+- restore testing
+- external-system reconciliation
+- idempotency/outbox recovery
+- disaster recovery runbooks
+
+### Audit Data Model
+
+Added:
+
+- Audit events
+- actors
+- resources
+- before/after state
+- approval references
+- privileged-access evidence
+- append-oriented history
+- audit indexing
+- evidence packages
+- integrity controls
+
+### Reference Data Model
+
+Added:
+
+- Reference datasets
+- stable codes
+- versions
+- localization
+- hierarchy
+- effective dating
+- approval
+- external/CBA mappings
+- retirement instead of destructive deletion
+
+### Data Classification
+
+Established baseline:
+
+```text
+PUBLIC
+INTERNAL
+CONFIDENTIAL
+RESTRICTED
+```
+
+Added classification guidance for:
+
+- Personal data
+- financial data
+- card data
+- authentication information
+- logs
+- audit
+- search
+- analytics
+- AI
+- backups
+- documents
+- exports
+
+### Schema Governance
+
+Added governance for:
+
+- Ownership
+- lifecycle
+- table/column review
+- data types
+- constraints
+- tenancy
+- indexes
+- JSON
+- sensitive fields
+- migrations
+- ORM behavior
+- schema review
+- deprecation
+- access permissions
+- ADR requirements
+
+---
+
+## Key Database Decisions Established
+
+1. The Core Banking Application remains authoritative for financial domains it owns.
+2. TOVARYN does not use direct CBA table access as its normal integration model.
+3. Physical database sharing does not imply shared domain ownership.
+4. Cross-domain direct writes are prohibited.
+5. Search, cache, analytics, and AI stores are not authoritative operational stores.
+6. Every material data concept requires an authoritative owner.
+7. Internal and external identifiers remain distinct.
+8. Tenant ownership must be structurally represented.
+9. Production schema changes are versioned.
+10. High-volume operational APIs use bounded indexed queries.
+11. Retention periods come from applicable policy rather than invented universal durations.
+12. Replication is not a backup.
+13. Restore testing is required to prove recovery capability.
+14. Audit data is distinct from application logs.
+15. Reference data has business lifecycle and governance.
+16. Sensitive data classification affects storage, access, logging, export, and retention.
+17. Production ORM auto-synchronization is not an approved schema-management strategy.
+18. Significant database architecture decisions require ADRs.
+
+---
+
+## Database Layer Status
+
+The `docs/07-Database/` layer is now structurally complete:
+
+```text
+docs/07-Database/
+├── README.md
+├── 01-Database_Architecture.md
+├── 02-Data_Ownership_Model.md
+├── 03-Logical_Data_Model.md
+├── 04-Naming_Conventions.md
+├── 05-Primary_Key_and_Identifier_Strategy.md
+├── 06-Multi_Tenant_Data_Model.md
+├── 07-Migration_Strategy.md
+├── 08-Indexing_and_Query_Strategy.md
+├── 09-Data_Retention_and_Archival.md
+├── 10-Backup_and_Recovery.md
+├── 11-Audit_Data_Model.md
+├── 12-Reference_Data_Model.md
+├── 13-Data_Classification.md
+├── 14-Schema_Governance.md
+└── CHANGELOG.md
+```
+
+---
+
+## Next Documentation Layer
+
+The next documentation section is:
+
+```text
+docs/
+└── 08-UX/
+    ├── README.md
+    ├── 01-UX_Principles.md
+    ├── 02-Information_Architecture.md
+    ├── 03-Navigation_Standards.md
+    ├── 04-Design_System.md
+    ├── 05-Forms_and_Data_Entry.md
+    ├── 06-Tables_and_Data_Grids.md
+    ├── 07-Workflow_and_Approval_UX.md
+    ├── 08-Error_and_Status_UX.md
+    ├── 09-Accessibility.md
+    ├── 10-Responsive_Design.md
+    ├── 11-Staff_Portal_UX.md
+    ├── 12-Partner_Portal_UX.md
+    ├── 13-Digital_Channel_UX.md
+    └── CHANGELOG.md
+```
