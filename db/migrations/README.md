@@ -73,7 +73,7 @@ guard deliberately, and only against a disposable database, with
 This baseline covers the **CBA-independent** tables only (ticket B05a/B06):
 `tenant`, `staff_user`, `case_record`, `workflow_instance`, `workflow_task`,
 `workflow_approval`, `operational_request`, `operation`, `idempotency_record`,
-`outbox_event`, `profile_config`.
+`outbox_event`, `processed_event`, `profile_config`.
 
 Migrations after the baseline:
 
@@ -87,6 +87,11 @@ Migrations after the baseline:
 - `0004_idempotency_scope.sql` — completes the idempotency key scope to the
   documented four-part tuple `(tenant, scope, operation, key)`, and adds the
   record lifecycle `status` and retention `expires_at` (ticket B14a).
+- `0005_outbox_envelope_and_inbox.sql` — completes the `outbox_event` envelope
+  metadata the event standards require (`event_version`, `occurred_at`, `producer`,
+  `correlation_id`, `causation_id`) plus the §33 failure metadata, adds the lease
+  and failure partial indexes, and creates the `processed_event` consumer inbox
+  (ticket B14b).
 
 `external_links` and CBA-owned field mapping are deliberately **absent** — they are
 CBA-derived (B05b) and wait for the B03 contract probes. See

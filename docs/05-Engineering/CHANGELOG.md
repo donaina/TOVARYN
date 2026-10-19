@@ -1,5 +1,25 @@
 # TOVARYN Engineering Changelog
 
+## v1.1.0-draft — 2026-10-19
+
+Recorded the first reference implementation of the event standards, without
+changing any rule (`docs/05-Engineering/06-Event_Engineering_Standards.md` §60,
+ticket B14b).
+
+Added §60 "Implementation Notes (ticket B14b)": what exists, what enforces each
+guarantee, how the publisher lease works, which inputs are caller-supplied policy,
+and — as a numbered list — eight known gaps and deviations.
+
+The two deviations that need a decision rather than a fix:
+
+- `institution_id` (§5) is not emitted, because the platform has no institution
+  dimension yet; it models `tenant`.
+- Aggregate identifiers are not added to the envelope, because §5 does not list
+  them and extending a published contract is not a unilateral change.
+
+Nothing in §1–§59 was altered. §60 is explicitly subordinate to those sections and
+adds no rules.
+
 ## v1.0.0-draft — 2026-09-24
 
 Initial comprehensive TOVARYN engineering standards established.

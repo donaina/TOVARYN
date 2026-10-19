@@ -1,5 +1,54 @@
 # TOVARYN Database Changelog
 
+## v1.3.0-draft — 2026-10-19
+
+Added the outbox envelope metadata, the publisher's lease/failure indexes and the
+consumer inbox (ticket B14b; `docs/05-Engineering/06-Event_Engineering_Standards.md`
+§5, §6, §8, §19, §20, §23, §27, §33, and
+`docs/07-Database/03-Logical_Data_Model.md` §65, §66).
+
+Added to `outbox_event`:
+
+- `event_version` (§6/§17, and listed by the LDM's `OutboxEvent`). 0001 was missing
+  it. Pre-existing rows are recorded as the initial version `1.0`; the default is
+  then dropped, so every new write must name a version.
+- `occurred_at` (§8). Required, and deliberately not derived from a dispatch time.
+  Pre-existing rows are backfilled from `created_at` — for a row written in the
+  same transaction as the state change (§22), that is the closest available
+  evidence of when the fact occurred.
+- `producer` (§5/§6). Pre-existing rows take the sentinel `unknown`, which cannot
+  be mistaken for a real producer name.
+- `correlation_id` and `causation_id` (§10, §11). Nullable, because a legacy row
+  has neither; the enqueue API requires the correlation id it can know.
+- `last_error`, `first_failed_at`, `last_failed_at` (§33 DLQ metadata).
+
+Added two partial indexes:
+
+- `outbox_event_lease_idx` on `(claimed_at) WHERE status = 'CLAIMED'` — the
+  crash-recovery query, which finds claims a dead worker abandoned.
+- `outbox_event_failed_idx` on `(last_failed_at) WHERE status = 'FAILED'` — the
+  operator-facing failure store.
+
+0001's existing `outbox_event_dispatch_idx` already indexes the pending subset
+(`(available_at) WHERE status = 'PENDING'`), so 0005 deliberately does **not** add a
+second index over the same predicate.
+
+Added `processed_event` (consumer inbox; LDM §66, standards §27) with primary key
+`(consumer, event_id)`:
+
+- Deduplication is **per consumer**, because two consumers must each process the
+  same event.
+- `event_id` is `text`, not `uuid`: an inbox also accepts events from partners and
+  other producers, and §7 only requires an id unique enough to deduplicate.
+- `tenant_id` records the trusted tenant context rather than letting it be inferred
+  from payload data (§12).
+- No foreign key to `outbox_event`: the event may not have originated in this
+  database.
+
+No table was dropped and no status vocabulary changed. `status = 'FAILED'` is
+treated as §32's "DLQ or equivalent failure store"; no separate DLQ table was
+created.
+
 ## v1.2.0-draft — 2026-10-19
 
 Completed the idempotency key scope and record lifecycle (ticket B14a;
