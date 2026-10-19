@@ -1,12 +1,12 @@
 ---
 id: BOS-DB-AUDIT-001
 title: Audit Data Model
-version: 1.0.0
+version: 1.1.0-draft
 status: Draft
 owner: Audit Platform, Security & Data Architecture
 category: Database
 parent: TOVARYN Database Documentation
-last_updated: 2026-09-25
+last_updated: 2026-10-19
 ---
 
 # TOVARYN Audit Data Model
@@ -723,3 +723,116 @@ The Audit Data Model is acceptable when:
 8. Search supports investigations without unbounded scans.
 9. Audit access is restricted and itself auditable where appropriate.
 10. Retention and integrity controls can be configured to applicable requirements.
+
+---
+
+# 57. Implementation Notes (B12)
+
+This section records what `0006_audit_event.sql`, `apps/api/src/domain/audit.ts`,
+`apps/api/src/persistence/audit-store.ts` and
+`docs/06-API/15-Audit_Event_Query.md` actually implement, so the gaps are visible
+rather than implied.
+
+## 57.1 Physical mapping
+
+| Model | Column / decision |
+|---|---|
+| §5 `id` | `id uuid PRIMARY KEY`, minted once per append. |
+| §7 times | `occurred_at` supplied by the producer; `recorded_at` is the database's `now()`. They are never conflated. |
+| §8 actor type | `actor_type` constrained to the documented seven values. |
+| §9 actor id | `actor_id text`, the authenticated subject or registered external identity. Text because `SERVICE`, `SYSTEM` and `EXTERNAL_PROVIDER` actors do not have a `staff_user` row. |
+| §10 effective actor | `effective_actor_id text NULL`. |
+| §11 primary resource | `resource_type text` + `resource_id text`. Text because a resource may be identified by a reference, not only a UUID. |
+| §12 secondary resources | **Not modelled.** One primary resource per event. |
+| §13 action | `action text`, shape-checked (`case.created`), open vocabulary. |
+| §14 outcome | `outcome` constrained to `SUCCEEDED`/`FAILED`/`DENIED`/`PARTIAL`. |
+| §16 tenant | `scope` (`TENANT`/`PLATFORM`) plus `tenant_id`. A `CHECK` ties them together: a tenant event must name a tenant, a platform event must not invent one. |
+| §20 correlation | `correlation_id text NULL`. |
+| §21 request id | `request_id text NULL`, carrying the HTTP request id where one exists. |
+| §23 before/after | `before_state jsonb`, `after_state jsonb`, redacted before write. |
+| §26 metadata | `metadata jsonb NOT NULL DEFAULT '{}'`, redacted and bounded. |
+| §27 reason | `reason text NULL`, bounded to 2000 characters. |
+| §28 approval reference | `workflow_instance_id uuid NULL REFERENCES workflow_instance`. |
+| §43–§45 search | Five indexes: tenant+time, actor+time, resource+time, correlation, action+time. |
+
+`event_type` carries the PRD category (`SECURITY`, `ADMINISTRATIVE`,
+`BUSINESS_CONTROL`, `DATA_ACCESS`); `action` carries the verb. §5 lists both
+without separating them, so this mapping is recorded explicitly.
+
+## 57.2 Writing
+
+- `appendAuditEvent(client, input)` takes the caller's open `PoolClient`. This is
+  the §41 guarantee: evidence and the material action commit or roll back
+  together. A rollback removes the evidence, which is correct — evidence of an
+  action that never happened would be false.
+- `recordAuditEvent(pool, input)` is the explicit weaker form for events with no
+  enclosing business transaction, such as audit access itself (§54).
+- Both pass through `buildAuditEvent`, so validation and redaction cannot be
+  skipped by calling the store directly.
+
+## 57.3 Redaction and bounds
+
+- Values under sensitive keys are replaced with `[REDACTED]` at any depth. The
+  list covers passwords, PINs, CVV/CVC, secrets, tokens, authorization headers,
+  API keys, private keys, PAN and card number.
+- Matching normalises case and punctuation.
+- Values are copied, never mutated.
+- Depth is bounded to 8; serialized size to 16 KiB per structured field; cycles,
+  non-finite numbers, dates and non-JSON values are refused rather than
+  stringified. Refusal is a validation error, not a silent truncation.
+- Two different values can therefore never be flattened into the same evidence.
+
+## 57.4 Append-only enforcement
+
+`audit_event` has `BEFORE UPDATE`, `BEFORE DELETE` and `BEFORE TRUNCATE` triggers
+that raise. The TRUNCATE trigger is separate because row triggers do not fire for
+it.
+
+This is **mutation resistance**, not cryptographic integrity:
+
+- The table owner can disable a trigger. Deployment must withhold `UPDATE`,
+  `DELETE` and `TRUNCATE` from the application role, and keep trigger-disabling
+  capability in a controlled operator role.
+- No hash chain or signed export is implemented (§51 requires an architecture
+  review).
+
+Test fixtures reset the table by temporarily disabling the trigger as the owner;
+production has no equivalent path in the application.
+
+## 57.5 Querying
+
+- Every query is tenant-scoped and half-open on time: `[occurred_from, occurred_to)`.
+- Ordering is `(occurred_at DESC, id DESC)`; the id is the stable tiebreaker.
+- Keyset pagination, never offset. Page size is 1–200, default 50.
+- The API bounds the range to 90 days (default 30). These are provisional
+  operational values, not a retention policy.
+- Reading evidence writes `audit.queried` before the response; a failure to write
+  it fails the request.
+
+## 57.6 §56 acceptance status
+
+| §56 criterion | Status |
+|---|---|
+| 1. Actor, action, resource, outcome, time | Met. |
+| 2. Tenant and correlation | Met, including explicit platform scope. |
+| 3. Logs distinct from audit | Met: separate table, contract and lifecycle. |
+| 4. Secrets excluded | Met at write time, with tests reading raw columns. |
+| 5. Before/after state | Met, redacted. |
+| 6. Append-oriented history | Met by database triggers. |
+| 7. Reliable ingestion for material actions | Available via the same-transaction writer; producers must use it. |
+| 8. Bounded search | Met. |
+| 9. Restricted, self-audited access | Met. |
+| 10. Retention and integrity configurable | **Not met.** Deferred explicitly (see 57.7). |
+
+## 57.7 Deferred, with reasons
+
+1. **Retention and legal hold** (§47/§48). No universal duration exists; this is
+   an institutional/legal decision. No deletion job is added, so nothing ages out.
+2. **Cryptographic integrity** (§51). Mechanism requires architecture review.
+3. **Secondary resource references** (§12).
+4. **Export and evidence packages** (§49/§50).
+5. **Platform-scope query**. Platform events are stored but no API returns them.
+6. **Network context** (§19). Needs a privacy and retention decision.
+7. **Partitioning** (§46). Indexes follow the current query patterns.
+8. **Sensitive customer-read auditing** (AUD-113). The writer is ready; B10 will
+   call it when a customer read endpoint exists.

@@ -73,7 +73,7 @@ guard deliberately, and only against a disposable database, with
 This baseline covers the **CBA-independent** tables only (ticket B05a/B06):
 `tenant`, `staff_user`, `case_record`, `workflow_instance`, `workflow_task`,
 `workflow_approval`, `operational_request`, `operation`, `idempotency_record`,
-`outbox_event`, `processed_event`, `profile_config`.
+`outbox_event`, `processed_event`, `audit_event`, `profile_config`.
 
 Migrations after the baseline:
 
@@ -92,6 +92,10 @@ Migrations after the baseline:
   `correlation_id`, `causation_id`) plus the §33 failure metadata, adds the lease
   and failure partial indexes, and creates the `processed_event` consumer inbox
   (ticket B14b).
+- `0006_audit_event.sql` — append-only audit evidence: tenant/platform scope,
+  actor, action, outcome, primary resource, before/after state, metadata, the
+  documented search indexes, and triggers that reject `UPDATE`, `DELETE` and
+  `TRUNCATE` (ticket B12).
 
 `external_links` and CBA-owned field mapping are deliberately **absent** — they are
 CBA-derived (B05b) and wait for the B03 contract probes. See

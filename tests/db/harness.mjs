@@ -79,6 +79,30 @@ export function migrationFiles() {
 }
 
 /**
+ * Reset the TOVARYN tables between tests.
+ *
+ * `audit_event` refuses TRUNCATE (§38/§39), and `TRUNCATE tenant … CASCADE`
+ * reaches it through its foreign keys. These tests run as the table owner, which
+ * can disable the guard for fixture setup — exactly the owner-level capability
+ * production must withhold (see 0006). The guard is restored immediately, and
+ * the scratch database is dropped at the end of the run.
+ *
+ * `tables` is a fixed, test-authored list; the pattern check keeps it that way.
+ */
+export async function truncateAll(pool, tables) {
+  if (!/^[a-z_]+(\s*,\s*[a-z_]+)*$/.test(tables)) {
+    throw new Error(`refusing to truncate an unexpected table list: ${tables}`);
+  }
+
+  await pool.query("ALTER TABLE audit_event DISABLE TRIGGER USER");
+  try {
+    await pool.query(`TRUNCATE ${tables} CASCADE`);
+  } finally {
+    await pool.query("ALTER TABLE audit_event ENABLE TRIGGER USER");
+  }
+}
+
+/**
  * Apply migrations in filename order. `only` filters them, which is how the
  * migration test reproduces "a database that already has 0001 data".
  */

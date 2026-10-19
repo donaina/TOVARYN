@@ -1,11 +1,48 @@
-# Build status — 2026-09-29
+# Build status — 2026-10-19
 
-- B01 repository scaffold: implemented and locally verified: `npm ci`, lint, typecheck, 3 probe tests, full build, API liveness 200 and readiness 503 as designed.
-- B00 VPS inventory: script prepared, but not run on user's Oracle VPS. Actual capacity and existing workloads unknown.
-- B02 Fineract environment: not started; Docker is unavailable in this workspace.
-- B03 deployed-version contract probes: read-only harness and local unit tests implemented; no live Fineract call or write proof yet.
-- B04–B38: not implemented. No customer data, payments or production banking operations are enabled.
+Local verification only. GitHub Actions cannot start for this repository (account
+minutes/billing), so **no run below is a CI pass and no release gate has been
+passed**. All data is synthetic; no institution data, core-banking connection or
+production banking operation is enabled.
 
-## First server-side commands
+## Implemented and locally verified
 
-From a trusted shell on the VPS, run `bash scripts/vps-inventory.sh` and review output before choosing a Compose topology. To test only synthetic Fineract reads, populate the values in `.env.example` via your private environment, set `FINERACT_AUTH_HEADER` privately, then run `npm run probe:fineract`. The probe prints status metadata, never response bodies or credentials. Do not paste authorization tokens into chat.
+- **B01** repository scaffold, workspace packages, lint/typecheck/test/build.
+- **B05a/B06** CBA-independent PostgreSQL baseline, migration runner and
+  verification (`0001`–`0006`).
+- **B07** API foundation: request/correlation ids, boundary handling, standard
+  error envelope, redacted access logs, health/readiness.
+- **B08a** authorization core: pluggable token verifier, deny-by-default
+  permissions, tenant and branch scope, maker/checker distinction. Real claim
+  mapping and Keycloak remain B08b.
+- **B12** append-only audit: `audit_event`, database-enforced mutation
+  resistance, write-time redaction, transactional writer, authorized bounded
+  query and self-audit.
+- **B13a/B13a.1/B13b** request/approval state machine, withdrawal, durable
+  compare-and-swap store.
+- **B14a** durable idempotency records.
+- **B14b/B14b.1** transactional outbox, publisher lease/claim, consumer inbox,
+  and the reviewed envelope extension.
+
+Current local evidence: `npm run verify` passes lint, typecheck, 171/171 pure
+tests and the build; `npm run test:db` passes 105/105 against a disposable
+PostgreSQL; `npm run db:verify` rebuilds all six migrations from empty.
+
+## Blocked
+
+- **B00** VPS inventory: script prepared, not run on the Oracle VPS.
+- **B02/B03** Fineract test core and deployed-version contract probes: need a
+  human shell with environment access; Docker is unavailable here.
+- **B08b** Keycloak realm and OIDC session: needs a running identity provider.
+- **B05b/B09/B10/B11/B15** and the remaining CBA-derived work: gated on B03.
+- **B25, B27, B28 subset** are the next CBA-independent slices.
+
+## Boundaries
+
+- The CBA remains authoritative for client, account, product and financial
+  records. TOVARYN owns workflow, approval, request, case, audit and integration
+  metadata only.
+- No CBA write path is implemented. No funds movement, ledger posting, automatic
+  activation, KYC approval or compliance conclusion exists.
+- See `docs/09-Implementation/22-CBA_Independent_Build_Sequence.md` for the order
+  and `docs/09-Implementation/16-IDE_Build_Handoff.md` for the stage gate.

@@ -23,7 +23,7 @@ import {
   markPublished
 } from "../../apps/api/src/persistence/outbox-publisher.ts";
 import { withConsumerInbox } from "../../apps/api/src/persistence/consumer-inbox.ts";
-import { applyMigrations, createScratchDatabase, dropScratchDatabase, hasDatabase } from "./harness.mjs";
+import { applyMigrations, createScratchDatabase, dropScratchDatabase, hasDatabase, truncateAll } from "./harness.mjs";
 
 const DB = "tovaryn_outbox_test";
 const TENANT = "11111111-1111-1111-1111-111111111111";
@@ -113,10 +113,11 @@ describe("outbox publisher and consumer inbox (PostgreSQL)", { skip: !hasDatabas
   });
 
   beforeEach(async () => {
-    await pool.query(
-      `TRUNCATE outbox_event, processed_event, operational_request, operation,
-                workflow_approval, workflow_task, workflow_instance, case_record,
-                staff_user, tenant CASCADE`
+    await truncateAll(
+      pool,
+      `outbox_event, processed_event, operational_request, operation,
+       workflow_approval, workflow_task, workflow_instance, case_record,
+       staff_user, tenant`
     );
     await pool.query(
       `INSERT INTO tenant (id, code, display_name) VALUES ($1, 'T1', 'Test Bank'), ($2, 'T2', 'Other Bank')`,

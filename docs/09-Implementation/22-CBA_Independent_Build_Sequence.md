@@ -66,6 +66,23 @@ B17 (unknown-outcome operator path) and B16 depend on a CBA write (B15), so they
 stay gated even though their UI/workflow halves are neutral; their screens may be
 prototyped against the CBA-independent state machine but not released.
 
+## Status (2026-10-19)
+
+| Ticket | State |
+|---|---|
+| B05a, B06, B07 | Implemented and locally verified. |
+| B08a (authorization core) | Implemented; real claim mapping and Keycloak remain B08b. |
+| B12 (audit) | Implemented: append-only writer, redaction, authorized query. |
+| B13a, B13a.1, B13b | Implemented. |
+| B14a, B14b, B14b.1 | Implemented. |
+| B25, B27, B28 subset | Next, in that order. |
+| B08b | Gated on a Keycloak realm; the Docker engine is unavailable here. |
+
+**Sequencing note.** The first pass built B13 and B14 before B12, despite the order
+above. The consequence was real: state transitions and idempotency decisions were
+persisted with no audit evidence for a period. B12 closed that gap. Future slices
+follow the order above rather than the order that happens to be convenient.
+
 ## First slice
 
 **B06 — PostgreSQL baseline, roles, migrations and migration smoke/rollback
