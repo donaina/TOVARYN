@@ -163,3 +163,20 @@ test("the audit query is documented as bounded (API-QUERY-PRN-001, §44)", () =>
   assert.match(parameter("occurred_to").description, /90 days/);
   assert.match(operation.description, /itself audited/);
 });
+
+test("the audit page documents the effective query context it echoes (§54, §55)", () => {
+  const page = spec.components.schemas.AuditEventPage.properties.page;
+
+  assert.deepEqual(page.required, [
+    "limit",
+    "occurred_from",
+    "occurred_to",
+    "filters",
+    "next_cursor",
+    "has_more"
+  ]);
+  assert.equal(page.properties.limit.maximum, 200);
+  assert.equal(page.properties.occurred_from.format, "date-time");
+  assert.equal(page.properties.occurred_to.format, "date-time");
+  assert.equal(page.properties.filters.additionalProperties.type, "string");
+});

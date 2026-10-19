@@ -171,7 +171,10 @@ test("returns the collection envelope and maps evidence to the wire contract", a
     assert.equal(res.status, 200);
     const body = await res.json();
 
-    assert.deepEqual(body.page, { next_cursor: null, has_more: false });
+    assert.equal(body.page.next_cursor, null);
+    assert.equal(body.page.has_more, false);
+    assert.equal(body.page.limit, 50);
+    assert.deepEqual(body.page.filters, {});
     assert.equal(body.data.length, 1);
     assert.deepEqual(body.data[0], {
       id: EVENT_ID,
@@ -203,6 +206,50 @@ test("returns the collection envelope and maps evidence to the wire contract", a
   assert.equal(query.cursor, null);
   const span = query.occurredTo.getTime() - query.occurredFrom.getTime();
   assert.ok(Math.abs(span - 30 * DAY_MS) < 1000, "default range should be 30 days");
+});
+
+test("echoes the effective window and applied filters, so an empty page is not ambiguous (§54, §55)", async () => {
+  const { options } = auditOptions({
+    // Empty result: the answer is still a bounded page over a stated window.
+    query: async () => ({ events: [], nextCursor: null })
+  });
+
+  const from = "2026-10-01T00:00:00.000Z";
+  const to = "2026-10-02T00:00:00.000Z";
+  const filters = "limit=10&action=request.approved&outcome=DENIED";
+
+  await withServer(options, async (base) => {
+    const res = await fetch(url(base, TENANT, `${filters}&occurred_from=${from}&occurred_to=${to}`), {
+      headers: auth()
+    });
+    assert.equal(res.status, 200);
+
+    const body = await res.json();
+    assert.deepEqual(body.data, []);
+    assert.deepEqual(body.page, {
+      limit: 10,
+      occurred_from: from,
+      occurred_to: to,
+      filters: { action: "request.approved", outcome: "DENIED" },
+      next_cursor: null,
+      has_more: false
+    });
+  });
+});
+
+test("echoes the default window even when no date parameters are supplied", async () => {
+  const { options } = auditOptions();
+
+  await withServer(options, async (base) => {
+    const res = await fetch(url(base), { headers: auth() });
+    const body = await res.json();
+
+    // Without this, a client cannot distinguish "nothing in the last 30 days"
+    // from "nothing at all".
+    assert.equal(Date.parse(body.page.occurred_to) - Date.parse(body.page.occurred_from), 30 * DAY_MS);
+    assert.equal(body.page.limit, 50);
+    assert.deepEqual(body.page.filters, {});
+  });
 });
 
 test("access to audit evidence is itself recorded with actor, tenant and correlation (§54)", async () => {
