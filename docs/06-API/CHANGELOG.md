@@ -1,5 +1,43 @@
 # TOVARYN API Changelog
 
+## v1.4.0-draft — 2026-10-19
+
+Added the minimal case lifecycle (ticket B25a), documented in
+`16-Case_Management.md` and implemented in `apps/api/src/http/case-routes.ts`.
+
+Added:
+
+- `POST /api/v1/tenants/{tenantId}/cases` — open a case in `NEW`, optionally
+  linking an existing operational request and supplying an institutional SLA due
+  time.
+- `GET /api/v1/tenants/{tenantId}/cases` — tenant-scoped, newest-first keyset
+  list filtered by `status`, `case_type` and `assignee_subject`, with the
+  effective filters echoed in `page`.
+- `GET /api/v1/tenants/{tenantId}/cases/{caseId}`.
+- `POST /api/v1/tenants/{tenantId}/cases/{caseId}/assign` — assign or reassign.
+- `POST /api/v1/tenants/{tenantId}/cases/{caseId}/status` — move through the
+  fixed lifecycle graph; resolving requires a note.
+- `POST /api/v1/tenants/{tenantId}/cases/{caseId}/close` and `/reopen`.
+
+Behaviour:
+
+- The MVP status vocabulary is closed (`NEW`, `ASSIGNED`, `IN_PROGRESS`,
+  `PENDING_EXTERNAL_INPUT`, `RESOLVED`, `CLOSED`). `PENDING_APPROVAL` awaits the
+  workflow-linked closure feature.
+- All mutations require `Idempotency-Key`. A replay returns the case without
+  re-applying the command and is `200`; a changed payload conflicts. The scope is
+  the authenticated OIDC client (`azp`), falling back to the subject when absent.
+- All mutations require `expected_version`; stale writers get
+  `BANKOS_RESOURCE_VERSION_CONFLICT`.
+- Every mutation writes its audit event in the same transaction.
+- New capability `case.update` gates non-close transitions (provisional role
+  grants, subject to institutional review).
+- OpenAPI `0.5.0-draft` with `Case`, `CasePage`, the command bodies, the
+  `CaseStatus`/`CasePriority`/`CaseSlaState` vocabularies and the seven paths.
+
+Closing a case is a TOVARYN state change only: it cannot alter a CBA operation's
+status or outcome, including `UNKNOWN`.
+
 ## v1.3.1-draft — 2026-10-19
 
 Recorded the two reviewed audit decisions and made the second one visible

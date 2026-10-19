@@ -77,6 +77,16 @@ describe("migrations applied to a database that already has data", { skip: !hasD
       [LEGACY_EVENT, TENANT, LEGACY_ROWS[0][0]]
     );
 
+    // Legacy case rows, so 0007's vocabulary migration runs over real data —
+    // including a CLOSED row that predates the timestamp invariant.
+    await pool.query(
+      `INSERT INTO case_record (id, tenant_id, case_type, status, summary, opened_by, closed_at) VALUES
+         ('dddddddd-0000-0000-0000-000000000001', $1, 'CUSTOMER_COMPLAINT', 'OPEN',    'legacy open',    $2, NULL),
+         ('dddddddd-0000-0000-0000-000000000002', $1, 'CUSTOMER_COMPLAINT', 'PENDING', 'legacy pending', $2, NULL),
+         ('dddddddd-0000-0000-0000-000000000003', $1, 'CUSTOMER_COMPLAINT', 'CLOSED',  'legacy closed',  $2, NULL)`,
+      [TENANT, MAKER]
+    );
+
     // Now upgrade the populated database with everything after 0001.
     const upgrade = await applyMigrations(pool, (file) => !file.startsWith("0001"));
     assert.deepEqual(upgrade, [
@@ -84,7 +94,9 @@ describe("migrations applied to a database that already has data", { skip: !hasD
       "0003_request_workflow_locking.sql",
       "0004_idempotency_scope.sql",
       "0005_outbox_envelope_and_inbox.sql",
-      "0006_audit_event.sql"
+      "0006_audit_event.sql",
+      "0007_case_lifecycle.sql",
+      "0008_idempotency_response_reference.sql"
     ]);
   });
 
@@ -316,5 +328,121 @@ describe("migrations applied to a database that already has data", { skip: !hasD
     // The cursor carries an ISO string from a JavaScript Date (millisecond
     // precision). Microseconds would let it round down and skip events.
     assert.equal(Number(rows[0].datetime_precision), 3);
+  });
+
+  // ── 0007: the case lifecycle ───────────────────────────────────────────────
+
+  it("0007 migrates the legacy case vocabulary onto the lifecycle", async () => {
+    const { rows } = await pool.query(`SELECT id, status, priority, version FROM case_record ORDER BY id`);
+    assert.deepEqual(rows, [
+      {
+        id: "dddddddd-0000-0000-0000-000000000001",
+        status: "NEW",
+        priority: "NORMAL",
+        version: 0
+      },
+      {
+        id: "dddddddd-0000-0000-0000-000000000002",
+        status: "IN_PROGRESS",
+        priority: "NORMAL",
+        version: 0
+      },
+      {
+        id: "dddddddd-0000-0000-0000-000000000003",
+        status: "CLOSED",
+        priority: "NORMAL",
+        version: 0
+      }
+    ]);
+  });
+
+  it("0007 backfills closure timestamps so the invariant can hold rather than weakening it", async () => {
+    const { rows } = await pool.query(
+      `SELECT closed_at, resolved_at FROM case_record WHERE id = 'dddddddd-0000-0000-0000-000000000003'`
+    );
+    assert.ok(rows[0].closed_at instanceof Date);
+    assert.ok(rows[0].resolved_at instanceof Date);
+  });
+
+  it("0007 no longer accepts the retired case vocabulary", async () => {
+    for (const retired of ["OPEN", "PENDING"]) {
+      await assert.rejects(
+        pool.query(`UPDATE case_record SET status = $1 WHERE id = 'dddddddd-0000-0000-0000-000000000001'`, [
+          retired
+        ]),
+        /case_record_status_check/
+      );
+    }
+  });
+
+  it("0007 keeps the closure timestamps consistent with the status", async () => {
+    await assert.rejects(
+      pool.query(
+        `UPDATE case_record SET closed_at = now() WHERE id = 'dddddddd-0000-0000-0000-000000000001'`
+      ),
+      /case_record_closed_at_check/
+    );
+
+    await assert.rejects(
+      pool.query(
+        `UPDATE case_record
+            SET status = 'CLOSED', closed_at = NULL, resolved_at = NULL
+          WHERE id = 'dddddddd-0000-0000-0000-000000000001'`
+      ),
+      /case_record_(closed_at|resolved_at)_check/
+    );
+  });
+
+  it("0007 defaults a new case to NORMAL and version 0", async () => {
+    await pool.query(
+      `INSERT INTO case_record (id, tenant_id, case_type, status, summary, opened_by)
+       VALUES ('dddddddd-0000-0000-0000-0000000000ff', $1, 'FRAUD_INVESTIGATION', 'NEW', 'new', $2)`,
+      [TENANT, MAKER]
+    );
+    const { rows } = await pool.query(
+      `SELECT priority, version FROM case_record WHERE id = 'dddddddd-0000-0000-0000-0000000000ff'`
+    );
+    assert.deepEqual(rows[0], { priority: "NORMAL", version: 0 });
+  });
+
+  it("0007 indexes the queue, type and assignee queries", async () => {
+    const { rows } = await pool.query(
+      `SELECT indexname FROM pg_indexes WHERE tablename = 'case_record' ORDER BY indexname`
+    );
+    assert.deepEqual(
+      rows.map((row) => row.indexname),
+      ["case_record_assignee_idx", "case_record_pkey", "case_record_queue_idx", "case_record_type_idx"]
+    );
+  });
+
+  // ── 0008: generic response reference ───────────────────────────────────────
+
+  it("0008 backfills the generic reference from the operational-request link", async () => {
+    const { rows } = await pool.query(
+      `SELECT idempotency_key, request_id, response_reference
+         FROM idempotency_record
+        WHERE id IN ('bbbbbbbb-0000-0000-0000-000000000001', 'bbbbbbbb-0000-0000-0000-000000000002')
+        ORDER BY idempotency_key`
+    );
+
+    assert.deepEqual(
+      rows.map((row) => row.idempotency_key),
+      ["key-completed-1", "key-unclear-1"]
+    );
+    assert.equal(rows[0].response_reference, rows[0].request_id);
+    assert.notEqual(rows[0].response_reference, null);
+    assert.equal(rows[1].response_reference, null);
+  });
+
+  it("0008 refuses a COMPLETED record that names no produced record", async () => {
+    await assert.rejects(
+      pool.query(
+        `INSERT INTO idempotency_record
+           (id, tenant_id, scope, operation, idempotency_key, request_fingerprint, status, response_reference)
+         VALUES ('eeeeeeee-0000-0000-0000-000000000001', $1, 'scope', 'op', 'key-no-reference', 'fp', 'COMPLETED', NULL)`,
+        [TENANT]
+      ),
+      /idempotency_record_response_reference_check/
+    );
   });
 });

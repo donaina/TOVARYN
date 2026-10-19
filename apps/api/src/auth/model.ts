@@ -25,6 +25,7 @@ export type IdentityKind = (typeof IDENTITY_KINDS)[number];
 export const PERMISSIONS = [
   "case.view",
   "case.create",
+  "case.update",
   "case.assign",
   "case.close",
   "workflow.approve",
@@ -54,8 +55,8 @@ export type Permission = (typeof PERMISSIONS)[number];
  * Enforcement reads `Principal.permissions`. Roles are only a way to derive them.
  */
 export const PROVISIONAL_ROLES = {
-  "staff.operations_officer": ["case.view", "case.create", "request.view", "request.create", "customer.read"],
-  "staff.operations_manager": ["case.view", "case.assign", "workflow.approve", "customer.read", "operation.view"],
+  "staff.operations_officer": ["case.view", "case.create", "case.update", "request.view", "request.create", "customer.read"],
+  "staff.operations_manager": ["case.view", "case.assign", "case.update", "case.close", "workflow.approve", "customer.read", "operation.view"],
   "staff.compliance_officer": ["case.view", "document.verify", "audit.view"],
   "staff.platform_administrator": PERMISSIONS
 } as const;
@@ -65,6 +66,12 @@ export type RoleName = keyof typeof PROVISIONAL_ROLES;
 export interface Principal {
   /** Identity-provider subject (`sub`). */
   subject: string;
+  /**
+   * OIDC `azp` — the client that obtained the token, or null when the token does
+   * not carry one. Used as the §7 idempotency scope so two applications sharing a
+   * key cannot collide (§39). It is not an authorization input.
+   */
+  clientId: string | null;
   /** Active tenant; `null` only for platform-level principals. */
   tenantId: string | null;
   /** Branch scope. Empty means the principal declares no branch restriction. */

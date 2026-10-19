@@ -49,6 +49,7 @@ docs/
     ├── 13-Phone_Change_Contract.md
     ├── 14-Request_Workflow_State_Machine.md
     ├── 15-Audit_Event_Query.md
+    ├── 16-Case_Management.md
     └── CHANGELOG.md
 ```
 
