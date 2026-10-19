@@ -1,5 +1,26 @@
 # TOVARYN API Changelog
 
+## v1.2.0-draft — 2026-10-19
+
+Implementation notes for API idempotency (ticket B14a), recorded in
+`05-Idempotency.md` §46.
+
+Added:
+
+- §46 Implementation Notes: the record lifecycle (`IN_PROGRESS` / `COMPLETED` /
+  `UNKNOWN`), and why §14's failure kinds live in the operation and error model
+  rather than in the idempotency record.
+- §46.3: an expired key is refused with `BANKOS_IDEMPOTENCY_RECORD_EXPIRED` and is
+  **never** silently re-claimed, because the record may describe a settled effect.
+- §46.5: the request fingerprint is over the payload only, with canonicalization
+  that refuses anything it cannot represent unambiguously, so two different
+  payloads cannot collide into a false replay.
+- §46.6: **open item** — the key scope needs a client/application identity that
+  `Principal` does not yet carry.
+
+No change to the OpenAPI: the `Idempotency-Key` header was already declared
+(required, 8–255) on the operations that need it.
+
 ## v1.1.0-draft — 2026-10-18
 
 Reviewed pilot decision for the request approval workflow, recorded in

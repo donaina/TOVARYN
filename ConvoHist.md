@@ -275,11 +275,11 @@ From `BUILD_STATUS.md` (2026-09-29) — the agent must not overstate this:
   correlation ids, logging, health/readiness), **B08a** (authorization model +
   JWT verification + middleware; landed on `main` as `5755ffc`), **B13a**
   (request/approval workflow state machine — pure domain, no persistence yet).
-  **Not** implemented: B08b (Keycloak), B12 (audit), B14 (idempotency/outbox),
+  **Not** implemented: B08b (Keycloak), B12 (audit), B14b (outbox/worker lease),
   B25, B27, and everything CBA-derived. Do not read this list as more progress
-  than it is. **B13b** (durable compare-and-swap over the `version` column) is
-  implemented and verified against a real PostgreSQL; migration `0002` also fixes
-  the contract drift in issue #19.
+  than it is. **B13b** (durable compare-and-swap over the `version` column) and
+  **B14a** (durable idempotency) are implemented and verified against a real
+  PostgreSQL; migration `0002` also fixes the contract drift in issue #19.
 - No customer data, payments, or production banking operations are enabled.
 
 Resolved on 2026-10-18 (see session log): this is now a Git repository with
@@ -404,6 +404,93 @@ has barely started *building*. Judge progress by verified evidence in
 
 > Append newest entries at the **top** of this section. Format:
 > `### YYYY-MM-DD — <short title>` then bullet facts (state, changes, blockers, next).
+
+### 2026-10-19 — B14a: durable idempotency (scope, fingerprint, atomic claim)
+- **PR #25 merged** (`ba48fd8`), verified by file on `main`; #19 and #24 closed.
+- B14 split into **B14a** (idempotency) and **B14b** (outbox + worker lease), the
+  same way B13 and B04/B05/B08 were split. B14a is this entry.
+- **`docs/06-API/05-Idempotency.md` was read in full first.** It is the
+  authoritative source and it is unusually precise: it names the five error codes
+  (§42) and lists the seven cases tests *shall* cover (§44). Nothing about
+  idempotency was invented. New §46 Implementation Notes record every choice and
+  the open items; the doc is now `1.1.0-draft`.
+- **Migration `0004_idempotency_scope.sql`** (third single-purpose migration).
+  §7 says the key scope is `tenant + client/application + operation + key`, but
+  0001's constraint was only `(tenant_id, scope, idempotency_key)` — the
+  `operation` component was **missing**, so the same key used for two different
+  operations against one client would have collided. Adds `operation`, plus
+  `status` and `expires_at` (§10, §20). Pre-existing rows get the sentinel
+  `unspecified` and the default is dropped, so every new write must name a real
+  operation (§13). Rows with a `request_id` are inferred `COMPLETED`; the rest stay
+  `IN_PROGRESS` rather than being guessed at.
+- **Only three statuses: `IN_PROGRESS` / `COMPLETED` / `UNKNOWN`.** §14 asks
+  TOVARYN to distinguish a definitive failure, a retryable technical failure and an
+  unknown outcome — but that distinction belongs in the operation and error model,
+  not the idempotency record. Because the claim and the business state are written
+  in ONE transaction (§32), a failed attempt rolls back and leaves **no record at
+  all**, so there is nothing to replay and a retry is a fresh claim (§15 permits
+  controlled retry, and nothing was committed so nothing can duplicate). Only
+  §16's genuinely ambiguous case must survive a rollback, so only `UNKNOWN` needed
+  to exist. Writing failure statuses would have been dead schema.
+- **A near-miss in the migration runner, caught before writing it:** the runner
+  applies each migration with `psql -1`, i.e. already inside a transaction. An
+  explicit `BEGIN`/`COMMIT` in the file (which I had written first) would have
+  committed early and left the `schema_migrations` checksum write outside the
+  transaction. Removed, with the reason recorded in the file.
+- **`apps/api/src/domain/idempotency.ts`** — `canonicalize`, `requestFingerprint`,
+  `validateIdempotencyKey`, plus the decision vocabulary. Pure.
+  - The fingerprint is over the **payload only**: §10 lists `operation` and
+    `request_hash` as separate fields and §7 puts the operation in the scope.
+  - Canonicalization sorts keys recursively so §11's "irrelevant serialization
+    differences" cannot cause a false *mismatch*. But the more dangerous direction
+    is a false *match* — two different payloads hashing the same, making a new
+    request look like a replay and be silently swallowed as §9's "same request".
+    So it **refuses** anything with no unambiguous JSON form (`undefined`,
+    non-finite numbers, `bigint`) and any non-plain object. `JSON.stringify` alone
+    would reduce `{ "note": undefined }` to `{}` and **every `Date` to `{}`** —
+    exactly that collision. Tests assert the refusals.
+  - Key validation is **bounds only** (required, 8–255, matching the governed
+    OpenAPI). §22's "safe character set" is a recommendation to clients and the
+    contract declares no `pattern`, so enforcing a charset would refuse
+    contract-valid input. Keys are compared byte-for-byte and never trimmed.
+- **`apps/api/src/persistence/idempotency-store.ts`** — one deep entry point,
+  `withIdempotency(pool, claim, work)`, so the atomicity cannot be skipped: `work`
+  is the only way to produce the effect and it is handed a client inside the
+  claim's transaction. Returns `created` / `replayed` / `in_progress` /
+  `unknown_outcome` / `conflict` / `expired`, each traceable to a numbered section.
+  Concurrency (§31) is enforced by the **database**, via the four-part unique
+  constraint plus `INSERT ... ON CONFLICT DO NOTHING` (§19: a cache is not enough).
+- **§21 documented choice:** an expired key returns
+  `BANKOS_IDEMPOTENCY_RECORD_EXPIRED` and is **never silently re-claimed**. The
+  record may describe a settled funds movement; starting fresh under the same key
+  is exactly the duplicate the header exists to prevent.
+- **§9 is checked before §21** (payload mismatch before expiry): both need a new
+  key, but a mismatch is timing-independent and so the more useful signal.
+- The decision vocabulary lives in the **domain**, not the store, so `http` maps it
+  without depending on `persistence` (dependency direction stays http → domain).
+- Error factories added for the four **documented** §42 codes only.
+  `BANKOS_IDEMPOTENCY_OPERATION_IN_PROGRESS` deliberately has **no** factory: §12's
+  response to an in-progress duplicate is `202` *with the original reference*,
+  which is not an error envelope. No new `BANKOS_*` code was invented.
+- **`unknown_outcome` got no code and no status, on purpose.** §22 and §23 require
+  the API spec to fix them *per endpoint*, and the error model offers
+  `BANKOS_TRANSFER_OUTCOME_UNKNOWN` only as a naming example. Inventing a status
+  would be inventing a contract, so it is recorded as an open item instead.
+- **Open item surfaced, not silently settled (§46.6):** §7 requires a
+  client/application identity for the scope, and the merged `Principal` from B08a
+  carries none (only `subject`, `tenantId`, `branchIds`, `roles`, `permissions`,
+  `kind`). Nothing derives `scope` from an authenticated caller yet, so a partner
+  application and an internal portal in one tenant could collide on a key. The
+  store takes `scope` as an input, so it is not blocked; the endpoint/token work
+  must decide the source. **Needs the user's review.**
+- **Evidence (local):** `npm run db:verify` PASS (4 migrations, rebuilt twice);
+  `npm run test:db` **52/52** (all seven §44 cases plus §32 atomicity, §7/§38/§39
+  isolation, ten concurrent submissions, and a vocabulary drift guard);
+  `npm test` **118/118** (was 94); `npm run verify` PASS. Also verified by hand
+  that `0004` upgrades a populated database and that the old three-part uniqueness
+  is gone.
+- Next: **B14b** (persisted outbox, worker lease/claim, at-least-once dispatch
+  with deduplication, crash recovery) — `outbox_event` is already in 0001.
 
 ### 2026-10-19 — B13b: durable workflow store + migration 0002 fixes the contract drift
 - **PR #23 merged** (`9751c4d`), verified by file on `main`; #22 closed.

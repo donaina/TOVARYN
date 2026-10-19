@@ -162,6 +162,52 @@ export function notFoundError(): ApiError {
   return new ApiError("BANKOS_ROUTE_NOT_FOUND", "not_found", 404, "Route not found.");
 }
 
+// ── Idempotency (docs/06-API/05-Idempotency.md §42) ──────────────────────────
+// All four codes are the documented ones. Nothing new is introduced.
+//
+// `BANKOS_IDEMPOTENCY_OPERATION_IN_PROGRESS` is deliberately absent: §12 says the
+// response to a duplicate while the original is still running is `202 Accepted`
+// with the original reference, which is not an error. The code exists for a
+// contract that chooses to reject instead, and no endpoint here makes that choice
+// yet. Not pre-emptively adding an unused factory for it.
+
+/** §6: an eligible operation was called without a key. */
+export function idempotencyKeyRequiredError(): ApiError {
+  return new ApiError(
+    "BANKOS_IDEMPOTENCY_KEY_REQUIRED",
+    "validation",
+    400,
+    "This operation requires an Idempotency-Key header."
+  );
+}
+
+/** §23: the key is present but outside the contract's bounds. */
+export function idempotencyKeyInvalidError(message: string): ApiError {
+  return new ApiError("BANKOS_IDEMPOTENCY_KEY_INVALID", "validation", 400, message, [
+    { field: "Idempotency-Key", code: "invalid", message }
+  ]);
+}
+
+/** §9: the same key was reused with materially different request data. */
+export function idempotencyKeyReusedError(): ApiError {
+  return new ApiError(
+    "BANKOS_IDEMPOTENCY_KEY_REUSED",
+    "conflict",
+    409,
+    "This Idempotency-Key was already used for a different request. Use a new key for a new request."
+  );
+}
+
+/** §21: the record exists but is past its retention window. */
+export function idempotencyRecordExpiredError(): ApiError {
+  return new ApiError(
+    "BANKOS_IDEMPOTENCY_RECORD_EXPIRED",
+    "conflict",
+    409,
+    "This Idempotency-Key is past its retention window and cannot be reused. Generate a new key."
+  );
+}
+
 /**
  * A referenced TOVARYN record does not exist. Follows the documented naming
  * convention §5 `<DOMAIN>_<CONDITION>` and mirrors the documented
