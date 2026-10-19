@@ -491,6 +491,11 @@ has barely started *building*. Judge progress by verified evidence in
   rebuilt twice. Database: throwaway local PostgreSQL 18.6 on port 54331
   (`DATABASE_URL` mode), bootstrapped from scratch because the temp data directory
   had been cleaned between sessions.
+- **Delivery: issue #28 → branch `feat/B14b-outbox-publisher` → PR #29**, opened
+  non-draft with base `main`, `MERGEABLE`/`CLEAN`, a single commit (`9d75c5f`) on
+  top of `origin/main` — not stacked. **Not self-merged; awaiting the user.**
+  After a merge, verify by file on `origin/main` before deleting the branch (the
+  four-times-repeated lesson) and build the next ticket from a fresh `main`.
 - **Still owed:** `BUILD_STATUS.md` is stale (dated 2026-09-29 and still says
   "B04–B38: not implemented") and `docs/00-Governance/RELEASE_MANIFEST.json` is
   stale; `docs/11-Build-Packs/` is still absent. Genuine CI/branch protection is
