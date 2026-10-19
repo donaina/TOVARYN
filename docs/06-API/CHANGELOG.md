@@ -1,5 +1,22 @@
 # TOVARYN API Changelog
 
+## v1.2.1-draft — 2026-10-19
+
+Resolved the idempotency key-scope open item recorded in v1.2.0
+(`05-Idempotency.md` §46.6). Reviewed decision:
+
+- `scope` carries the **OIDC `client_id` claim** (or `azp`), i.e. the authenticated
+  client application. `Principal` gains a `clientId` field when claim mapping is
+  wired; the local development verifier supplies a synthetic client id so endpoint
+  work is not blocked.
+- The partner-programme identifier alternative was rejected as needing institution
+  policy that does not exist yet; the principal `kind` alternative was rejected as
+  too coarse, because two partner applications in one tenant would collide on a key
+  (§39).
+
+No contract change: the header was already declared and the store already takes the
+scope as an input.
+
 ## v1.2.0-draft — 2026-10-19
 
 Implementation notes for API idempotency (ticket B14a), recorded in

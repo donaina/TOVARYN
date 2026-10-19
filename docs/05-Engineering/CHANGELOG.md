@@ -1,5 +1,32 @@
 # TOVARYN Engineering Changelog
 
+## v1.2.0-draft — 2026-10-19
+
+Recorded the reviewed decisions from the B14b review and applied the one that
+changed the contract (`docs/05-Engineering/06-Event_Engineering_Standards.md` §5,
+§60).
+
+Changed:
+
+- The event envelope now includes **`aggregate_type` and `aggregate_id`** as a
+  documented extension of §5. Reviewed and added because a consumer in another
+  service receives only the envelope and could not otherwise order events for one
+  entity (§37) or use an aggregate version as a deduplication key (§12). Both values
+  already existed on the outbox row. Decided before first publication, so no version
+  bump was required.
+
+Added §60.6 "Reviewed decisions (2026-10-19)":
+
+- `institution_id` **stays omitted** until an institution dimension is modelled.
+  The platform models `tenant`; the LDM allows an institution to differ, so
+  conflating them would assert something untrue.
+- Aggregate identifiers **are** part of the envelope (above).
+- The publisher's `leaseMs`, `maxAttempts` and `retryDelayMs` **stay
+  caller-supplied**; no worker runtime exists, so a default would be arbitrary.
+
+§60.5 was updated so gaps 1 and 2 read as decisions rather than open questions, and
+the three remaining open items are listed explicitly.
+
 ## v1.1.0-draft — 2026-10-19
 
 Recorded the first reference implementation of the event standards, without

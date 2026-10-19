@@ -57,15 +57,23 @@ export interface OutboxEventRecord {
  * §5. The published envelope.
  *
  * `institution_id` is present in the documented envelope and deliberately absent
- * here: the platform models `tenant`, and the LDM (§ in "Tenant and Institution")
- * treats an institution as a possible regulated entity *under* a tenant, which is
- * not represented in the schema yet. Emitting a field with nothing to put in it
- * would be worse than leaving it out; recorded as an open item instead.
+ * here: the platform models `tenant`, and the LDM treats an institution as a
+ * possible regulated entity *under* a tenant, which is not represented in the
+ * schema yet. **Reviewed 2026-10-19: omit until modelled**, then add it as a
+ * compatible additive change. Emitting a field with nothing to put in it, or
+ * emitting the tenant id under an institution name, would be worse than leaving it
+ * out.
  *
- * Aggregate identifiers are also absent, matching the documented envelope rather
- * than extending it unilaterally. §37 lets a partition/ordering key be chosen from
- * the aggregate for consumers that need ordering; if that has to travel in-band,
- * that is an envelope contract change to agree deliberately.
+ * `aggregate_type` and `aggregate_id` are an explicit extension of the documented
+ * envelope rather than part of it. **Reviewed and added 2026-10-19**, because a
+ * consumer in another service receives only this object and cannot otherwise:
+ *
+ *   - order events for one entity (§37), or
+ *   - use an aggregate version as a deduplication key (§12).
+ *
+ * Both values already exist on the outbox row, so this is a contract decision, not
+ * new modelling. Nothing had been published to a broker when it was made, so the
+ * change was free; after first publication it would have needed a version bump.
  */
 export interface EventEnvelope {
   event_id: string;
@@ -76,6 +84,8 @@ export interface EventEnvelope {
   correlation_id: string | null;
   causation_id: string | null;
   tenant_id: string;
+  aggregate_type: string;
+  aggregate_id: string;
   data: unknown;
 }
 
@@ -89,6 +99,8 @@ export function buildEventEnvelope(record: OutboxEventRecord): EventEnvelope {
     correlation_id: record.correlationId,
     causation_id: record.causationId,
     tenant_id: record.tenantId,
+    aggregate_type: record.aggregateType,
+    aggregate_id: record.aggregateId,
     data: record.payload
   };
 }

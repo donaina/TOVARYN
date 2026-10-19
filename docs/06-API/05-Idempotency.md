@@ -1,7 +1,7 @@
 ---
 id: BOS-API-IDEM-001
 title: API Idempotency
-version: 1.1.0-draft
+version: 1.1.1-draft
 status: Draft
 owner: API Platform & Architecture
 category: API
@@ -602,13 +602,20 @@ The stored uniqueness boundary is the documented four-part tuple
 `(tenant, scope, operation, key)`. `scope` carries the client/application
 component.
 
-**Open item.** The `Principal` type in `apps/api/src/auth/model.ts` carries
-`subject`, `tenantId`, `branchIds`, `roles`, `permissions` and `kind` — but no
-client/application identity. Nothing derives `scope` from an authenticated caller
-yet, so the endpoint work must decide where it comes from (an OAuth client ID
-claim, or an application identifier agreed with the partner programme). Until
-then a partner application and an internal portal sharing a tenant could collide
-on a key. This does not affect the store, which takes the scope as an input.
+**Decided 2026-10-19 (reviewed): the OIDC `client_id` claim.** `scope` carries the
+authenticated client application, taken from the token's `client_id` (or `azp`)
+claim; `Principal` gains a `clientId` field when claim mapping is wired. The local
+development verifier supplies a synthetic client id, so endpoint work is not blocked
+on an identity provider.
+
+Why not the alternatives: a partner-programme identifier would be more precise for
+partners but needs institution policy that does not exist yet, and the principal
+`kind` (staff/partner) is too coarse — two partner applications in one tenant would
+then collide on a key, which is exactly what §39 forbids.
+
+**Still open:** the field is not on `Principal` yet, so no endpoint may claim the
+scope is derived until the verifier supplies it. The store is unaffected, because it
+takes the scope as an input.
 
 ## 46.7 Key validation is bounds-only (§22, §23)
 

@@ -405,6 +405,50 @@ has barely started *building*. Judge progress by verified evidence in
 > Append newest entries at the **top** of this section. Format:
 > `### YYYY-MM-DD — <short title>` then bullet facts (state, changes, blockers, next).
 
+### 2026-10-19 — Five B14b review decisions; envelope gains aggregate identifiers
+- **PR #29 merged** (`83aab42`), verified **by file on `origin/main`**; #28 closed;
+  branch deleted; the remote holds `main` only. (Three PRs in a row have now landed
+  cleanly with the "check the files, not the PR state" rule.)
+- **Five questions reviewed and answered by the user 2026-10-19. All five
+  recommended answers were accepted.** Recorded in the docs that own each question,
+  following the `14-Request_Workflow_State_Machine.md` §7 precedent:
+  1. **`institution_id`: omit until modelled.** Conflating it with `tenant_id`
+     would assert something the LDM denies, and modelling institutions is a
+     product/regulatory decision. Recorded in standards §60.6 Q1.
+  2. **Aggregate identifiers: add `aggregate_type` + `aggregate_id` to the
+     envelope.** A consumer in another service receives only the envelope, so
+     without them it cannot order by entity (§37) or dedupe on an aggregate
+     version (§12). Nothing had reached a broker, so no version bump was needed.
+     This is the only decision that changed code.
+  3. **Publisher policy stays caller-supplied.** No worker runtime exists, so any
+     default would be arbitrary; the worker ticket must choose against operational
+     evidence. Standards §60.6 Q3.
+  4. **Idempotency `scope` = the OIDC `client_id` claim.** `Principal` gains
+     `clientId` when claim mapping is wired; the dev verifier supplies a synthetic
+     one. Rejected: a partner-programme identifier (needs policy that does not
+     exist) and principal `kind` (two partner apps in one tenant would collide,
+     which §39 forbids). Recorded in `05-Idempotency.md` §46.6.
+  5. **Next ticket: B12 (audit writer).**
+- **A real gap surfaced by the decision round, and stated plainly:** the build
+  sequence puts **B12 before B13**, and B12 was never built. B13b and B14b persist
+  state transitions and idempotency decisions but write **no audit evidence**,
+  which `AGENTS.md` requires. That is why B12 is next rather than B25 or B27.
+- **Contract change (the only code change):** `EventEnvelope` and
+  `buildEventEnvelope` now carry `aggregate_type`/`aggregate_id`. The drift guard in
+  `tests/api/outbox.test.mjs` was updated to the reviewed field set, and a new test
+  asserts the aggregate travels, because the previous guard would otherwise have
+  rejected the deliberate addition. Standards §5 documents the extension rather
+  than silently widening the envelope.
+- **Docs:** standards `1.2.0-draft` (§5 extension, §60.4/§60.5 reworded as
+  decisions, new §60.6 with the three reviewed answers and the three still-open
+  items), `05-Idempotency.md` `1.1.1-draft` (§46.6 decided), engineering changelog
+  `1.2.0-draft`, API changelog `1.2.1-draft`. No migration, no schema change.
+- **Evidence:** `npm run verify` PASS (lint, typecheck, **138/138**, build);
+  `test:db` **89/89**.
+- **Delivery:** issue #30 → branch `feat/B14b.1-envelope-decisions` → PR #31. As
+  before: not self-merged. **B12 starts only after #31 merges**, because stacking
+  is forbidden.
+
 ### 2026-10-19 — B14b: transactional outbox, publisher lease/claim, consumer-inbox deduplication
 - **PR #27 merged** (`2bd7bb3`), verified **by file on `origin/main`** rather than by
   the PR state (the four-times-repeated lesson). Issue #26 closed. The stale remote

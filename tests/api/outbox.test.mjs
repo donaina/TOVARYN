@@ -96,16 +96,24 @@ test("assembles the standard envelope and keeps `data` as the payload (§5)", ()
     correlation_id: "corr-1",
     causation_id: null,
     tenant_id: RECORD.tenantId,
+    aggregate_type: "operational_request",
+    aggregate_id: "22222222-0000-0000-0000-000000000002",
     data: { request_id: "22222222-0000-0000-0000-000000000002" }
   });
 });
 
-test("carries no field the standards do not describe (§5)", () => {
+test("carries no field the standards and the reviewed extension do not describe (§5)", () => {
   // A drift guard: adding to the envelope is a contract change that a consumer in
   // another service would have to be told about, so it must not happen by someone
-  // casually extending a mapper. `institution_id` is the one documented field that
-  // is deliberately absent — see the open item in the domain module.
+  // casually extending a mapper.
+  //
+  // The reviewed set is §5 plus `aggregate_type`/`aggregate_id`, which were added
+  // deliberately on 2026-10-19 for §37 ordering and §12 aggregate-version dedup.
+  // `institution_id` is the one documented field that is deliberately absent — see
+  // the open item in the domain module.
   assert.deepEqual(Object.keys(buildEventEnvelope(RECORD)).sort(), [
+    "aggregate_id",
+    "aggregate_type",
     "causation_id",
     "correlation_id",
     "data",
@@ -116,6 +124,19 @@ test("carries no field the standards do not describe (§5)", () => {
     "producer",
     "tenant_id"
   ]);
+});
+
+test("carries the aggregate a consumer needs to order by (§37)", () => {
+  // Without this a consumer in another service sees only `data`, and cannot tell
+  // which entity the event belongs to, so it cannot order events for one entity or
+  // use an aggregate version as a deduplication key (§12).
+  const envelope = buildEventEnvelope({
+    ...RECORD,
+    aggregateType: "case",
+    aggregateId: "44444444-0000-0000-0000-000000000004"
+  });
+  assert.equal(envelope.aggregate_type, "case");
+  assert.equal(envelope.aggregate_id, "44444444-0000-0000-0000-000000000004");
 });
 
 test("keeps `occurred_at` separate from publication time (§8)", () => {
