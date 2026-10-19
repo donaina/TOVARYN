@@ -1,7 +1,7 @@
 ---
 id: BOS-ENG-EVT-001
 title: Event Engineering Standards
-version: 1.1.0-draft
+version: 1.2.0-draft
 status: Draft
 owner: Engineering & Architecture
 category: Engineering
@@ -93,9 +93,20 @@ Recommended conceptual schema:
   "causation_id": "...",
   "tenant_id": "...",
   "institution_id": "...",
+  "aggregate_type": "operational_request",
+  "aggregate_id": "uuid",
   "data": {}
 }
 ```
+
+`aggregate_type` and `aggregate_id` are a reviewed extension of this envelope
+(2026-10-19, §60.6). They are included because a consumer in another service
+receives only this object and cannot otherwise order events for one entity (§37) or
+use an aggregate version as a deduplication key (§12). Both values already exist on
+the outbox row.
+
+`institution_id` remains part of the documented envelope but is not emitted yet:
+the platform models `tenant`, and no institution dimension exists (§60.6).
 
 ---
 
@@ -700,17 +711,22 @@ document does not invent one:
   characteristics". `exponentialBackoff()` is an offered starting policy, not a
   contract; tests supply their own.
 
+**Reviewed 2026-10-19: they stay caller-supplied.** No transport or worker runtime
+exists yet, so any default would be arbitrary. The ticket that wires the publisher
+into a worker must choose the values against operational evidence and record them;
+this is not a decision that can be made from the standards alone.
+
 ## 60.5 Known gaps and deviations
 
 1. **`institution_id` is not emitted.** §5 lists it in the envelope. The platform
    models `tenant`, and the LDM treats an institution as a possible regulated
-   entity *under* a tenant, which no table represents yet. Emitting a field with
-   nothing to put in it would be worse than omitting it. Open until an institution
-   dimension exists.
-2. **Aggregate identifiers are not in the envelope.** §5 does not include them, so
-   they were not added unilaterally. §37's partition/ordering key can be taken
-   from the outbox row; carrying it in-band is an envelope contract change to agree
-   deliberately.
+   entity *under* a tenant, which no table represents yet. **Reviewed 2026-10-19:
+   omit until modelled**, then add it as a compatible additive change. Emitting the
+   tenant id under an institution name would assert something the LDM denies.
+2. **Aggregate identifiers are now in the envelope.** §5 did not include them, so
+   they were not added unilaterally: **reviewed and approved 2026-10-19** for the
+   §37/§12 reasons given in §5. Nothing had been published to a broker, so this
+   needed no version bump.
 3. **No broker, and therefore no real publication yet.** The publisher is driven by
    an injected dispatcher and has been exercised against PostgreSQL only. No event
    has been published to a real broker.
@@ -730,3 +746,19 @@ document does not invent one:
    and `occurred_at = created_at` for pre-existing rows, and `producer = 'unknown'`
    where nothing can be known. The defaults are then dropped so new writes cannot
    rely on them.
+
+## 60.6 Reviewed decisions (2026-10-19)
+
+Three questions left open in §60.4/§60.5 were reviewed and answered:
+
+| # | Question | Decision |
+|---|---|---|
+| Q1 | Is `institution_id` emitted? | **Not yet.** Omit until an institution dimension is modelled, then add it additively. Conflating it with `tenant_id` would be wrong, and modelling institutions is a product/regulatory decision rather than an engineering one. |
+| Q2 | Are aggregate identifiers part of the envelope? | **Yes.** `aggregate_type` and `aggregate_id` are added as a documented extension of §5, for ordering (§37) and aggregate-version deduplication (§12). Decided before first publication, so it required no version bump. |
+| Q3 | Do the publisher's policy values get defaults? | **No.** `leaseMs`, `maxAttempts` and `retryDelayMs` stay caller-supplied until a worker exists and operational evidence is available. |
+
+Still open, and not implied to be solved by the above:
+
+1. Whether an institution dimension is needed at all, and under which tenant model.
+2. The publisher's actual policy values, when the worker is wired.
+3. Replay, retention and telemetry (§60.5 items 4–6).

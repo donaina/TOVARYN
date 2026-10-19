@@ -212,6 +212,8 @@ describe("outbox publisher and consumer inbox (PostgreSQL)", { skip: !hasDatabas
       correlation_id: "corr-1",
       causation_id: null,
       tenant_id: TENANT,
+      aggregate_type: "operational_request",
+      aggregate_id: AGGREGATE,
       data: { request_id: AGGREGATE }
     });
   });
