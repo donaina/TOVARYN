@@ -405,6 +405,102 @@ has barely started *building*. Judge progress by verified evidence in
 > Append newest entries at the **top** of this section. Format:
 > `### YYYY-MM-DD — <short title>` then bullet facts (state, changes, blockers, next).
 
+### 2026-10-19 — B14b: transactional outbox, publisher lease/claim, consumer-inbox deduplication
+- **PR #27 merged** (`2bd7bb3`), verified **by file on `origin/main`** rather than by
+  the PR state (the four-times-repeated lesson). Issue #26 closed. The stale remote
+  branch `feat/B13b-durable-workflow-store` was found still present and deleted
+  after confirming it was an ancestor of `main`; the remote now holds `main` only.
+- B14b is the second half of backlog row **B14** ("persisted outbox, worker
+  lease/claim and recovery after crash; event dispatch is at least once with
+  deduplication"). Read before writing: **Event Engineering Standards §4, §5, §6,
+  §8, §13, §21–§35, §50, §52–§55**, **Event Architecture §5–§13, §27**,
+  **LDM §65/§66**, **Indexing §19/§20**. No delivery semantics were invented.
+- **What the docs changed about the plan (three real findings):**
+  1. §6 requires `event_id`, `event_type`, `event_version`, `occurred_at` and
+     `producer`; the LDM adds `event_version`. **0001's `outbox_event` had the
+     dispatch machinery but only two of them.** §8 is the sharp one: `occurred_at`
+     is "when the business fact occurred, not merely when a broker received it", so
+     it cannot be derived from a dispatch timestamp.
+  2. **0001 already had `outbox_event_dispatch_idx ON (available_at) WHERE status =
+     'PENDING'` — exactly the §19/§20 index.** The first draft of 0005 added a
+     near-duplicate `(available_at, created_at)` index over the same predicate; the
+     migration test caught it and it was removed. 0005 now adds only the two subsets
+     0001 could not have known about: a stale claim and a failed event.
+  3. LDM §66 prescribes a `ProcessedEvent` consumer inbox. Deduplication is
+     therefore **not** the transport's job, which settled the ticket's wording:
+     "at least once with deduplication" = publisher at-least-once **+** consumer
+     inbox, and both halves are in this ticket.
+- **Migration `0005_outbox_envelope_and_inbox.sql`.** Adds the missing envelope
+  metadata (`event_version`, `occurred_at`, `producer`, `correlation_id`,
+  `causation_id`) and the §33 failure metadata (`last_error`, `first_failed_at`,
+  `last_failed_at`), drops each backfill default so new writes cannot omit them, and
+  creates `processed_event` with primary key `(consumer, event_id)`. Legacy rows are
+  recorded as `event_version = '1.0'`, `occurred_at = created_at` (the closest
+  available evidence for a row written in the state change's own transaction) and
+  `producer = 'unknown'`. `event_id` is `text`, not `uuid`, because an inbox also
+  accepts partner events; no FK to `outbox_event`, for the same reason.
+- **Producer: `enqueueEvent(client: PoolClient, …)`.** The `PoolClient` is the
+  design, not an accident — §21 forbids "save the database, then try to publish",
+  and a `Pool` would give each statement its own transaction and reintroduce exactly
+  that gap. The payload is serialised explicitly because node-postgres renders a
+  top-level array as a Postgres array literal, which a `jsonb` column rejects.
+- **Publisher ordering is the whole crash argument: deliver first, record after.**
+  Recording first would turn a worker crash into a **lost** event; delivering first
+  turns it into a **duplicate**, which §25 accepts and §26's inbox absorbs. The
+  lease (`claimed_at` + `leaseMs`) is the crash recovery, and `FOR UPDATE SKIP
+  LOCKED` lets several workers claim disjoint sets without a coordinator.
+  - **An abandoned lease counts as a failed attempt.** Without that, an event that
+    reliably kills its worker would retry for ever — §28's poison event. A crash is
+    evidence about the event, so §32's bound applies to it.
+  - `markPublished`/`markFailed` are guarded by `claimed_by`, so a worker whose
+    lease was taken over cannot record an outcome for it; that case is counted as
+    **`superseded`**, not as delivered. A dispatcher that throws is recorded as a
+    failed attempt rather than losing the event.
+- **Policy inputs with no institutional default: `leaseMs`, `maxAttempts`,
+  `retryDelayMs`.** §31 ties the backoff shape to "expected recovery
+  characteristics" and fixes no formula, so the publisher takes it as an input;
+  `exponentialBackoff()` is offered as a starting policy, explicitly not a contract.
+- **Consumer inbox: `withConsumerInbox`.** The inbox row is inserted before the
+  handler and committed with it, so a failed handler leaves **no** record and a
+  redelivery still processes (§28), while two concurrent deliveries serialise on the
+  primary key. Acknowledging work that never happened is the one direction an inbox
+  must not get wrong.
+- **`docs/05-Engineering/06-Event_Engineering_Standards.md` §60** records all of
+  this and, as a numbered list, **eight known gaps**: `institution_id` is absent
+  from the emitted envelope (the platform models `tenant`; no institution dimension
+  exists), aggregate identifiers were deliberately **not** added to the envelope
+  (§5 does not list them), there is **no broker wired up**, **no replay** (§34/§35),
+  no retention, no telemetry (§50 — B28), the inbox key is global rather than
+  tenant-scoped, and legacy rows carry inferred metadata. Doc → `1.1.0-draft`.
+- **Two defects found only by running the tests**, both in the tests:
+  - `enqueue` left `available_at` at the real `now()` while the assertions used a
+    fixed 10:00Z clock. Real time was 13:10Z, so **16 claim tests failed** at once.
+    The helper now pins `available_at` to the test clock.
+  - An assertion on the **order** returned by `claimOutboxEvents` was wrong in
+    principle: `UPDATE … RETURNING` has no defined order, and the `ORDER BY` inside
+    the subquery decides *which* events a batch selects, not the order they come
+    back in. Rewritten to assert the selection (the batch limit takes the events
+    that became available earliest, so a backlog cannot starve). One case also
+    reused `worker-a` for the claim meant to come from `worker-b`.
+- Also recorded the **B08/B13/B14 splits** in
+  `docs/09-Implementation/22-CBA_Independent_Build_Sequence.md`; they had been
+  decided but never written down.
+- **Evidence (all local; Actions still cannot run — `startup_failure`, no minutes):**
+  `npm run verify` PASS (lint, typecheck, **137/137** tests, build);
+  `DATABASE_URL=… npm run test:db` **89/89**; `npm run db:verify` PASS, 5 migrations,
+  rebuilt twice. Database: throwaway local PostgreSQL 18.6 on port 54331
+  (`DATABASE_URL` mode), bootstrapped from scratch because the temp data directory
+  had been cleaned between sessions.
+- **Delivery: issue #28 → branch `feat/B14b-outbox-publisher` → PR #29**, opened
+  non-draft with base `main`, `MERGEABLE`/`CLEAN`, a single commit (`9d75c5f`) on
+  top of `origin/main` — not stacked. **Not self-merged; awaiting the user.**
+  After a merge, verify by file on `origin/main` before deleting the branch (the
+  four-times-repeated lesson) and build the next ticket from a fresh `main`.
+- **Still owed:** `BUILD_STATUS.md` is stale (dated 2026-09-29 and still says
+  "B04–B38: not implemented") and `docs/00-Governance/RELEASE_MANIFEST.json` is
+  stale; `docs/11-Build-Packs/` is still absent. Genuine CI/branch protection is
+  still blocked on the GitHub Actions account state.
+
 ### 2026-10-19 — B14a: durable idempotency (scope, fingerprint, atomic claim)
 - **PR #25 merged** (`ba48fd8`), verified by file on `main`; #19 and #24 closed.
 - B14 split into **B14a** (idempotency) and **B14b** (outbox + worker lease), the

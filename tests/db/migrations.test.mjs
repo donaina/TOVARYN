@@ -17,6 +17,7 @@ import { applyMigrations, createScratchDatabase, dropScratchDatabase, hasDatabas
 const DB = "tovaryn_migration_test";
 const TENANT = "11111111-1111-1111-1111-111111111111";
 const MAKER = "22222222-2222-2222-2222-222222222222";
+const LEGACY_EVENT = "cccccccc-0000-0000-0000-000000000001";
 
 const LEGACY_ROWS = [
   ["aaaaaaaa-0000-0000-0000-000000000001", "PENDING", "PENDING_APPROVAL", "NOT_ATTEMPTED"],
@@ -68,12 +69,21 @@ describe("migrations applied to a database that already has data", { skip: !hasD
       [TENANT, LEGACY_ROWS[0][0]]
     );
 
+    // A legacy outbox row: 0001 stored the dispatch machinery but only part of the
+    // §5 envelope. 0005 has to add the missing required metadata to it.
+    await pool.query(
+      `INSERT INTO outbox_event (id, tenant_id, aggregate_type, aggregate_id, event_type, payload)
+       VALUES ($1, $2, 'operational_request', $3, 'request.created', '{"request_id":"x"}')`,
+      [LEGACY_EVENT, TENANT, LEGACY_ROWS[0][0]]
+    );
+
     // Now upgrade the populated database with everything after 0001.
     const upgrade = await applyMigrations(pool, (file) => !file.startsWith("0001"));
     assert.deepEqual(upgrade, [
       "0002_request_status_alignment.sql",
       "0003_request_workflow_locking.sql",
-      "0004_idempotency_scope.sql"
+      "0004_idempotency_scope.sql",
+      "0005_outbox_envelope_and_inbox.sql"
     ]);
   });
 
@@ -209,6 +219,74 @@ describe("migrations applied to a database that already has data", { skip: !hasD
         [TENANT]
       ),
       /operation/
+    );
+  });
+
+  // ── 0005: the outbox envelope and the consumer inbox ────────────────────────
+
+  it("0005 gives a pre-existing outbox row the envelope metadata it could not have had", async () => {
+    const { rows } = await pool.query(
+      `SELECT event_version, producer, occurred_at, created_at
+         FROM outbox_event WHERE id = $1`,
+      [LEGACY_EVENT]
+    );
+
+    // §17: a row that predates versioning is recorded as the initial version.
+    assert.equal(rows[0].event_version, "1.0");
+    // §5/§6: unknowable for a legacy row, and `unknown` cannot be mistaken for a
+    // real producer name.
+    assert.equal(rows[0].producer, "unknown");
+    // §8 wants the moment the business fact occurred. For an outbox row written in
+    // the same transaction as the state change (§22) `created_at` is the closest
+    // available evidence, so the backfill uses it rather than the migration time.
+    assert.equal(rows[0].occurred_at.getTime(), rows[0].created_at.getTime());
+  });
+
+  it("0005 leaves the new envelope columns required, so nothing can omit them again", async () => {
+    await assert.rejects(
+      pool.query(
+        `INSERT INTO outbox_event (id, tenant_id, aggregate_type, aggregate_id, event_type, payload)
+         VALUES ('cccccccc-0000-0000-0000-000000000002', $1, 'operational_request', $2, 'request.created', '{}')`,
+        [TENANT, LEGACY_ROWS[0][0]]
+      ),
+      /event_version/
+    );
+  });
+
+  it("0005 indexes only the live part of the outbox (§19, §20)", async () => {
+    const { rows } = await pool.query(
+      `SELECT indexname FROM pg_indexes
+        WHERE tablename = 'outbox_event' AND indexdef LIKE '%WHERE%'
+        ORDER BY indexname`
+    );
+    // `outbox_event_dispatch_idx` is 0001's; 0005 adds the claimed and failed
+    // subsets, and deliberately does not duplicate the pending one.
+    assert.deepEqual(rows.map((row) => row.indexname), [
+      "outbox_event_dispatch_idx",
+      "outbox_event_failed_idx",
+      "outbox_event_lease_idx"
+    ]);
+  });
+
+  it("0005 creates the consumer inbox with a per-consumer deduplication key (LDM §66)", async () => {
+    await pool.query(
+      `INSERT INTO processed_event (consumer, event_id, tenant_id) VALUES ('notifier', 'evt-1', $1)`,
+      [TENANT]
+    );
+
+    await assert.rejects(
+      pool.query(
+        `INSERT INTO processed_event (consumer, event_id, tenant_id) VALUES ('notifier', 'evt-1', $1)`,
+        [TENANT]
+      ),
+      /processed_event_pkey/
+    );
+
+    // §27: deduplication is per consumer, so a second consumer must still be able
+    // to process the same event.
+    await pool.query(
+      `INSERT INTO processed_event (consumer, event_id, tenant_id) VALUES ('indexer', 'evt-1', $1)`,
+      [TENANT]
     );
   });
 });

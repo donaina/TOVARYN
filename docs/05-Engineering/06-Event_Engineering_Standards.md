@@ -1,12 +1,12 @@
 ---
 id: BOS-ENG-EVT-001
 title: Event Engineering Standards
-version: 1.0.0
+version: 1.1.0-draft
 status: Draft
 owner: Engineering & Architecture
 category: Engineering
 parent: TOVARYN Event Architecture
-last_updated: 2026-09-24
+last_updated: 2026-10-19
 ---
 
 # TOVARYN Event Engineering Standards
@@ -636,3 +636,97 @@ Event Engineering Standards are adopted when:
 8. replay is safe.
 9. event access is permission-controlled.
 10. producer and consumer telemetry exists.
+
+---
+
+# 60. Implementation Notes (ticket B14b)
+
+This section records what the first reference implementation of the above actually
+does, and — more importantly — where it is incomplete. It adds no rules; where it
+and a numbered section above disagree, that section wins and the implementation is
+wrong.
+
+## 60.1 What exists
+
+| Concern | Section | Where |
+|---|---|---|
+| Transactional outbox write | §21, §22 | `db/migrations/0005_outbox_envelope_and_inbox.sql`, `apps/api/src/persistence/outbox-store.ts` |
+| Envelope assembly and event naming | §4, §5, §6, §8 | `apps/api/src/domain/outbox.ts` |
+| Publisher: claim, lease, retry, DLQ | §23, §29–§33 | `apps/api/src/persistence/outbox-publisher.ts` |
+| Consumer inbox | §26, §27 | `apps/api/src/persistence/consumer-inbox.ts` |
+
+## 60.2 The guarantees, and what enforces them
+
+- **§22 state/event consistency** is a transaction, not a convention.
+  `enqueueEvent()` takes the caller's `PoolClient` rather than a `Pool`, so the
+  event and the state change commit together or not at all.
+- **§25 at-least-once** falls out of the ordering of side effects: the publisher
+  delivers first and records the outcome second. Recording first would turn a
+  worker crash into a *lost* event instead of a *duplicated* one.
+- **§26 duplicate tolerance** is the consumer's inbox, keyed on
+  `(consumer, event_id)`. The inbox row and the consumer's effect commit together,
+  so a failed handler leaves no record and the redelivery processes normally.
+- **§29/§32 bounded retry** is `maxAttempts`, shared by every failure path
+  including an abandoned lease. Without that, an event that reliably kills its
+  worker would retry for ever, which is §28's poison event.
+- **§30 non-retryable failure** is a dispatcher reporting `retryable: false`; the
+  event goes straight to `FAILED` regardless of remaining attempts.
+- **§33 failure metadata** is `last_error`, `first_failed_at` and `last_failed_at`
+  on the row. `status = 'FAILED'` is the "DLQ or equivalent failure store" of §32.
+
+## 60.3 The lease
+
+A claim is a temporary right to publish, not a fact. `leaseMs` bounds it, and a
+worker that dies leaves `claimed_by`/`claimed_at` behind; the next claim pass past
+the lease recovers the row. Consequences worth stating plainly:
+
+- The lease is exclusive at the boundary: a row claimed at `t` is recoverable
+  strictly after `t + leaseMs`, so `leaseMs` is a minimum, not a target.
+- An abandoned lease counts as a failed attempt and is subject to `maxAttempts`.
+- A worker whose lease is taken over cannot record an outcome for it. Both
+  `markPublished` and `markFailed` are guarded by `claimed_by`, and a lost claim is
+  reported as `superseded` rather than being counted as delivered.
+- `leaseMs` must comfortably exceed a normal dispatch, or healthy work is
+  duplicated. Choosing it is an operational decision and is not yet agreed.
+
+## 60.4 Policy inputs with no institutional default
+
+These are supplied by the caller because the standards fix no value and this
+document does not invent one:
+
+- `leaseMs`
+- `maxAttempts`
+- `retryDelayMs` — §31 ties the shape of the backoff to "expected recovery
+  characteristics". `exponentialBackoff()` is an offered starting policy, not a
+  contract; tests supply their own.
+
+## 60.5 Known gaps and deviations
+
+1. **`institution_id` is not emitted.** §5 lists it in the envelope. The platform
+   models `tenant`, and the LDM treats an institution as a possible regulated
+   entity *under* a tenant, which no table represents yet. Emitting a field with
+   nothing to put in it would be worse than omitting it. Open until an institution
+   dimension exists.
+2. **Aggregate identifiers are not in the envelope.** §5 does not include them, so
+   they were not added unilaterally. §37's partition/ordering key can be taken
+   from the outbox row; carrying it in-band is an envelope contract change to agree
+   deliberately.
+3. **No broker, and therefore no real publication yet.** The publisher is driven by
+   an injected dispatcher and has been exercised against PostgreSQL only. No event
+   has been published to a real broker.
+4. **No replay path.** §34 replay, §35 replay safety and the DLQ operator
+   operations of §32 (investigate, correct, replay, discard with authorization) are
+   not implemented. `status = 'FAILED'` is where an operator would start, but there
+   is no tooling.
+5. **No retention or cleanup.** §24 covers purging published outbox rows; nothing
+   does it yet, and the inbox has no counterpart guidance at all.
+6. **No producer or consumer telemetry.** §29 and §50 list publish rate, retry
+   count, DLQ count and outbox backlog as metrics. None are emitted; that is B28.
+7. **The inbox key is global, not tenant-scoped.** `(consumer, event_id)` means an
+   event id is unique platform-wide, which holds while event ids are UUIDs. A
+   producer emitting guessable or reused ids would make two tenants collide, so
+   this is safe only because of §7's uniqueness requirement, not by construction.
+8. **Legacy rows carry inferred metadata.** 0005 backfills `event_version = '1.0'`
+   and `occurred_at = created_at` for pre-existing rows, and `producer = 'unknown'`
+   where nothing can be known. The defaults are then dropped so new writes cannot
+   rely on them.

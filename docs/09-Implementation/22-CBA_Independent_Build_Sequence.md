@@ -34,6 +34,20 @@ They are split, not redefined:
 | **B04** | **B04a** — cases, approvals/rejection, list queues, permissions, idempotency, error/`UNKNOWN` states, operation IDs | **B04b** — onboarding and savings-application field specifics |
 | **B05** | **B05a** — data model, state diagrams and migration plan for `requests`, `approvals`, `operations`, `cases`, `audit`, `outbox`, `idempotency`, `profile_config` | **B05b** — `external_links` and CBA-owned field mapping |
 
+Three further splits have since been made for the same reason — each separates a
+vendor-neutral mechanism from the configured or deployed thing that uses it:
+
+| Ticket | CBA-independent half | Deferred half |
+|---|---|---|
+| **B08** | **B08a** — authorization model, permission catalog, server-side enforcement, pluggable token verifier, with no identity provider | **B08b** — Keycloak realm, OIDC session and JWT claim mapping |
+| **B13** | **B13a** — the pure request/approval state machine and its rules | **B13b** — the durable PostgreSQL store with optimistic compare-and-swap |
+| **B14** | **B14a** — durable API idempotency (key scope, fingerprint, atomic claim, retention); **B14b** — transactional outbox, publisher lease/claim and crash recovery, consumer-inbox deduplication | *(nothing deferred)* |
+
+The B14 halves are both CBA-independent; splitting them kept each change reviewable
+and let B14a's migration land before B14b depended on it. They are recorded here
+because B14a and B14b are the same backlog row (`15-Practical_Engineering_Backlog.md`
+B14), and no new ticket IDs are invented by splitting it.
+
 ## Re-sequenced order (reference MVP)
 
 **CBA-independent spine — buildable with no core:**
