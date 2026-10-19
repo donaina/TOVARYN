@@ -49,3 +49,10 @@ This register distinguishes **reference decisions already made** from missing fa
 ## How to use
 
 A module contract pack links the rows it depends on. Record a precise answer and source evidence in the pack and, when architectural, an ADR. If a row is unresolved, mark the affected implementation or release gate `BLOCKED`; continue only work that does not depend on it. Never copy live credentials or real customer data into this register. The named owners are **roles to appoint**, not claims that a particular person has approved anything.
+
+**D15 in practice.** Audit retention is one case of D15. TOVARYN therefore
+enforces no audit deletion and retains evidence indefinitely until D15 is
+answered, because `docs/07-Database/09-Data_Retention_and_Archival.md` §65
+forbids inventing a period. The mechanism is prepared as ticket B12.2 and must
+ship with **no seeded durations** (`docs/07-Database/11-Audit_Data_Model.md`
+§57.7).

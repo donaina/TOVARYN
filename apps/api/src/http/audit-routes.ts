@@ -328,9 +328,18 @@ export function mountAuditRoutes(app: Express, options: AuditRoutesOptions): voi
         }
       });
 
+      // Echo the effective query context (docs/06-API/04 §54, §55). An empty
+      // `data` array and an empty window are very different facts, and a client
+      // that cannot see the window it actually received may read one as the
+      // other. For evidence this is report-like, which is the case §55 names as
+      // justifying a filter echo.
       res.json({
         data: page.events.map(toWire),
         page: {
+          limit: parsed.query.limit,
+          occurred_from: parsed.query.occurredFrom.toISOString(),
+          occurred_to: parsed.query.occurredTo.toISOString(),
+          filters: parsed.filters,
           next_cursor: page.nextCursor === null ? null : encodeAuditCursor(page.nextCursor),
           has_more: page.nextCursor !== null
         }

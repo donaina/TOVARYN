@@ -1,7 +1,7 @@
 ---
 id: BOS-API-AUDIT-001
 title: Audit Event Query
-version: 1.0.0-draft
+version: 1.1.0-draft
 status: Draft
 owner: API Platform & Architecture
 category: API
@@ -84,14 +84,17 @@ The range is always half-open `[occurred_from, occurred_to)` and never unbounded
 - The maximum window is **90 days**.
 - `occurred_from >= occurred_to` is a validation error.
 
-These numbers are provisional operational values chosen so the endpoint has an
-explicit bound. They are not an institutional retention decision.
+These are reviewed operational values chosen so the endpoint has an explicit
+bound, not an institutional retention decision. Retention is an open institutional
+decision owned by the bank (see §12 and `docs/07-Database/11-Audit_Data_Model.md`
+§57.7). The effective window is echoed in every response (§5), so a caller can
+never mistake a bounded window for "no evidence at all".
 
 ### 4.2 Page size
 
 `limit` defaults to 50 and cannot exceed 200. A value outside 1–200 is rejected;
 it is not silently clamped, so a client cannot believe it received more than it
-did.
+did. The effective `limit` is echoed in the response `page` object.
 
 ---
 
@@ -124,6 +127,10 @@ did.
     }
   ],
   "page": {
+    "limit": 50,
+    "occurred_from": "2026-10-19T09:00:00.000Z",
+    "occurred_to": "2026-10-19T10:00:00.000Z",
+    "filters": {},
     "next_cursor": null,
     "has_more": false
   }
@@ -133,6 +140,15 @@ did.
 `before_state`, `after_state` and `metadata` are returned as stored. They have
 already been redacted by the writer (§8); this endpoint does not re-redact and
 must never be the only thing standing between a secret and a reader.
+
+### 5.1 Effective query context
+
+`page.limit`, `page.occurred_from`, `page.occurred_to` and `page.filters` describe
+what the server actually applied, after defaults. They exist because `docs/06-API/04`
+§50 returns `200` with `data: []` for an empty collection: without the window, a
+client cannot tell "nothing in the last 30 days" from "nothing ever". Evidence is
+report-like, which §55 names as the case where a filter echo is justified. `filters`
+contains only the filters that were supplied, keyed by query-parameter name.
 
 ---
 
@@ -146,6 +162,9 @@ The cursor contains only the last row's sort key, is base64url-encoded and is
 opaque to clients. It is not signed: forging one can only move a caller within
 the tenant-scoped result set that caller is already authorized to read. A
 malformed cursor is a `400`, never a silent restart from page one.
+
+Following `docs/06-API/04` §54, the response also carries the effective query
+metadata (`limit`, window, filters) described in §5.1.
 
 ---
 
@@ -228,9 +247,12 @@ Errors use the standard envelope (`docs/06-API/03`).
 
 ## 12. Known gaps
 
-1. **Retention and legal hold** (§47/§48) are not implemented. No duration is
-   defined here; that is an institutional/legal decision. There is no deletion
-   job, so nothing can age out yet.
+1. **Retention and legal hold** (§47/§48) are not implemented, and deliberately so:
+   `docs/07-Database/09-Data_Retention_and_Archival.md` §65 forbids inventing a
+   period, and audit retention is decision register **D15** (bank DPO/Security,
+   gate R4), still open. There is no deletion job, so evidence is retained
+   indefinitely — the only non-invented behaviour. The mechanism is tracked as
+   B12.2.
 2. **Cryptographic integrity** (§51): no hash chain, checksum or signed export.
    The data model requires an architecture review before choosing a mechanism.
 3. **Secondary resource references** (§12) are not modelled. One primary resource
@@ -257,3 +279,20 @@ Errors use the standard envelope (`docs/06-API/03`).
    reconstructable from a returned event.
 6. No value under a sensitive key is returned, because none was stored.
 7. History cannot be rewritten, deleted or truncated through the application.
+8. Every response states the window, page size and filters it actually applied.
+
+---
+
+## 14. Reviewed decisions (2026-10-19)
+
+Two questions raised while implementing B12 were answered, both against existing
+authority rather than preference:
+
+1. **Audit retention is not invented here.** `docs/07-Database/09-Data_Retention_and_Archival.md`
+   §65 forbids universal invented periods, §34 defers to compliance/legal policy,
+   and decision register **D15** owns it (bank DPO/Security, gate R4). Enforcement
+   is therefore off and evidence is retained indefinitely until D15 is answered.
+2. **The query bounds are ours and stand.** `docs/06-API/04` §12/§44 require each
+   endpoint to define defaults and maxima, so 50/200 and 30/90-day are reviewed
+   operational values. The effective window and filters are echoed (§5.1) so the
+   bound is never invisible to a caller.

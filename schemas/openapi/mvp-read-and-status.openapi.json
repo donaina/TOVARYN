@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "TOVARYN MVP Read and Status API",
-    "version": "0.4.0-draft",
+    "version": "0.4.1-draft",
     "description": "Proposed contracts for authorized customer/account enquiry, operation status, and the reference pilot customer phone-change request with maker-checker approval, plus the audit-evidence query implemented by B12. The customer, account and phone-change endpoints are not implemented and require institution policy and adapter verification; the audit query is implemented against TOVARYN-owned storage."
   },
   "tags": [
@@ -1650,11 +1650,39 @@
           },
           "page": {
             "type": "object",
+            "description": "Page metadata, including the effective query context so a caller can distinguish an empty window from absent evidence (docs/06-API/04 §54, §55).",
             "required": [
+              "limit",
+              "occurred_from",
+              "occurred_to",
+              "filters",
               "next_cursor",
               "has_more"
             ],
             "properties": {
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200,
+                "description": "The page size actually applied."
+              },
+              "occurred_from": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Inclusive lower bound of the window actually applied."
+              },
+              "occurred_to": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Exclusive upper bound of the window actually applied."
+              },
+              "filters": {
+                "type": "object",
+                "description": "The filters actually applied, keyed by query-parameter name. Empty when none were supplied.",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
               "next_cursor": {
                 "type": [
                   "string",

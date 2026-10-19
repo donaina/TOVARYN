@@ -1,5 +1,15 @@
 # TOVARYN Database Changelog
 
+## v1.4.1-draft — 2026-10-19
+
+Documentation only; no schema change (ticket B12.1).
+
+- `11-Audit_Data_Model.md` §57.5/§57.7 now record that audit retention is
+  deliberately not invented (`09-Data_Retention_and_Archival.md` §65) and is
+  owned by decision register **D15** (open; bank DPO/Security, gate R4), and that
+  the query's effective window is echoed to the caller. The retention mechanism
+  is tracked as B12.2 and must ship with no seeded durations.
+
 ## v1.4.0-draft — 2026-10-19
 
 Added append-only audit evidence (ticket B12;

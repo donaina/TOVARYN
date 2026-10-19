@@ -1,7 +1,7 @@
 ---
 id: BOS-DB-AUDIT-001
 title: Audit Data Model
-version: 1.1.0-draft
+version: 1.1.1-draft
 status: Draft
 owner: Audit Platform, Security & Data Architecture
 category: Database
@@ -804,8 +804,11 @@ production has no equivalent path in the application.
 - Every query is tenant-scoped and half-open on time: `[occurred_from, occurred_to)`.
 - Ordering is `(occurred_at DESC, id DESC)`; the id is the stable tiebreaker.
 - Keyset pagination, never offset. Page size is 1–200, default 50.
-- The API bounds the range to 90 days (default 30). These are provisional
-  operational values, not a retention policy.
+- The API bounds the range to 90 days (default 30). These are reviewed operational
+  values, not a retention policy (see 57.7).
+- The effective window, page size and applied filters are echoed in the response
+  so a bounded result is never mistaken for absent evidence
+  (`docs/06-API/15-Audit_Event_Query.md` §5.1).
 - Reading evidence writes `audit.queried` before the response; a failure to write
   it fails the request.
 
@@ -820,14 +823,21 @@ production has no equivalent path in the application.
 | 5. Before/after state | Met, redacted. |
 | 6. Append-oriented history | Met by database triggers. |
 | 7. Reliable ingestion for material actions | Available via the same-transaction writer; producers must use it. |
-| 8. Bounded search | Met. |
+| 8. Bounded search | Met, and the applied bound is now echoed. |
 | 9. Restricted, self-audited access | Met. |
 | 10. Retention and integrity configurable | **Not met.** Deferred explicitly (see 57.7). |
 
 ## 57.7 Deferred, with reasons
 
-1. **Retention and legal hold** (§47/§48). No universal duration exists; this is
-   an institutional/legal decision. No deletion job is added, so nothing ages out.
+1. **Retention and legal hold** (§47/§48). **Deliberately not invented.**
+   `docs/07-Database/09-Data_Retention_and_Archival.md` §65 forbids inventing
+   universal periods (it prohibits even "seven years"), §34 defers to
+   compliance/legal policy, and decision register **D15** owns retention (bank
+   DPO/Security, gate R4) and remains open. Nothing is currently deleted, so
+   evidence is retained indefinitely — the only non-invented behaviour. The
+   mechanism (per-category configuration §57, legal hold §20–§22, audited
+   deletion §45, metrics §61) is tracked as B12.2 and must ship with **no seeded
+   durations**.
 2. **Cryptographic integrity** (§51). Mechanism requires architecture review.
 3. **Secondary resource references** (§12).
 4. **Export and evidence packages** (§49/§50).

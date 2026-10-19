@@ -1,5 +1,22 @@
 # TOVARYN API Changelog
 
+## v1.3.1-draft — 2026-10-19
+
+Recorded the two reviewed audit decisions and made the second one visible
+(ticket B12.1).
+
+- The audit query response now echoes the effective query context in `page`:
+  `limit`, `occurred_from`, `occurred_to` and `filters`. `docs/06-API/04` §50
+  returns `200` with an empty `data` array, so without the window a caller could
+  read "nothing in the last 30 days" as "nothing ever"; §54 permits the metadata
+  and §55 justifies the filter echo for report-like evidence.
+- Bounds unchanged and now recorded as reviewed operational values: `limit`
+  default 50 / max 200; half-open window with a 30-day default / 90-day maximum.
+- Audit retention recorded as an open institutional decision (decision register
+  D15; retention standard §65 forbids inventing a period), not a value chosen
+  here. Mechanism tracked as B12.2.
+- OpenAPI `0.4.1-draft`.
+
 ## v1.3.0-draft — 2026-10-19
 
 Added the authorized audit query (ticket B12), documented in
