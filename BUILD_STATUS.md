@@ -27,7 +27,7 @@ production banking operation is enabled.
 - **B25a** minimal case spine: lifecycle, assignment, SLA/age, idempotent
   mutations and same-transaction audit.
 
-Current local evidence: `npm run verify` passes lint, typecheck, 216/216 pure
+Current local evidence: `npm run verify` passes lint, typecheck, 218/218 pure
 tests and the build; `npm run test:db` passes 129/129 against a disposable
 PostgreSQL; `npm run db:verify` rebuilds all eight migrations from empty.
 

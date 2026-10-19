@@ -433,7 +433,7 @@ has barely started *building*. Judge progress by verified evidence in
   escalation, no SLA warning/pause, no timeline (project from `audit_event`), no
   general association model, reads not self-audited, and the new `case.update`
   capability needs institutional role-matrix review.
-- **Evidence:** `npm run verify` PASS (lint, typecheck, 216/216, build);
+- **Evidence:** `npm run verify` PASS (lint, typecheck, 218/218, build);
   `npm run test:db` 129/129; `npm run db:verify` rebuilds eight migrations from
   empty. All local; GitHub Actions still cannot start.
 

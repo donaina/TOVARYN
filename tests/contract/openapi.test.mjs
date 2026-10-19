@@ -18,6 +18,11 @@ import {
   AUDIT_OUTCOMES,
   AUDIT_SCOPES
 } from "../../apps/api/src/domain/audit.ts";
+import {
+  CASE_PRIORITIES,
+  CASE_SLA_STATES,
+  CASE_STATUSES
+} from "../../apps/api/src/domain/case.ts";
 
 const SPEC_PATH = fileURLToPath(
   new URL("../../schemas/openapi/mvp-read-and-status.openapi.json", import.meta.url)
@@ -179,4 +184,53 @@ test("the audit page documents the effective query context it echoes (§54, §55
   assert.equal(page.properties.occurred_from.format, "date-time");
   assert.equal(page.properties.occurred_to.format, "date-time");
   assert.equal(page.properties.filters.additionalProperties.type, "string");
+});
+
+test("the case enums in the contract match the code exactly", () => {
+  // The B25a drift guard. The lifecycle is a closed vocabulary; if the domain
+  // gains, renames or removes a state and the contract is not updated, this fails
+  // before a client can observe a state it cannot handle.
+  assert.deepEqual(spec.components.schemas.CaseStatus.enum, [...CASE_STATUSES]);
+  assert.deepEqual(spec.components.schemas.CasePriority.enum, [...CASE_PRIORITIES]);
+  assert.deepEqual(spec.components.schemas.CaseSlaState.enum, [...CASE_SLA_STATES]);
+
+  // PENDING_APPROVAL is deliberately absent until the Workflow module can enter
+  // it contractually (BANKOS-CASE-220).
+  assert.ok(!CASE_STATUSES.includes("PENDING_APPROVAL"));
+});
+
+test("the case endpoints are documented with the bounded list and versioned mutations", () => {
+  const base = "/api/v1/tenants/{tenantId}/cases";
+  const list = spec.paths[base]?.get;
+  const create = spec.paths[base]?.post;
+  assert.ok(list && create, "case list/create operations are missing");
+  assert.equal(list.operationId, "listCases");
+  assert.equal(create.operationId, "createCase");
+
+  const limit = list.parameters.find((entry) => entry.name === "limit");
+  assert.equal(limit.schema.default, 50);
+  assert.equal(limit.schema.maximum, 200);
+
+  // The effective filters are echoed, so an empty page is not read as "no cases".
+  const page = spec.components.schemas.CasePage.properties.page;
+  assert.deepEqual(page.required, ["limit", "next_cursor", "has_more", "filters"]);
+
+  // A command carries the optimistic lock, and the response exposes it.
+  assert.deepEqual(
+    spec.components.schemas.CaseStatusTransition.required,
+    ["status", "expected_version"]
+  );
+  assert.ok(spec.components.schemas.Case.required.includes("version"));
+
+  // The command endpoints named by the internal API catalogue exist.
+  for (const [suffix, operationId] of [
+    ["assign", "assignCase"],
+    ["status", "transitionCase"],
+    ["close", "closeCase"],
+    ["reopen", "reopenCase"]
+  ]) {
+    const op = spec.paths[`${base}/{caseId}/${suffix}`]?.post;
+    assert.ok(op, `${suffix} operation is missing`);
+    assert.equal(op.operationId, operationId);
+  }
 });
