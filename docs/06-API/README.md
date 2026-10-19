@@ -1,12 +1,12 @@
 ---
 id: BOS-API-README-001
 title: TOVARYN API Documentation & Core Conventions
-version: 1.2.0
+version: 1.3.0-draft
 status: Draft
 owner: API Platform & Architecture
 category: API
 parent: TOVARYN Engineering Standards
-last_updated: 2026-09-27
+last_updated: 2026-10-19
 ---
 
 # TOVARYN API Documentation & Core Conventions
@@ -48,6 +48,7 @@ docs/
     ├── 12-MVP_Contract_Baseline.md
     ├── 13-Phone_Change_Contract.md
     ├── 14-Request_Workflow_State_Machine.md
+    ├── 15-Audit_Event_Query.md
     └── CHANGELOG.md
 ```
 

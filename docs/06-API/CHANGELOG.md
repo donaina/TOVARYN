@@ -1,5 +1,29 @@
 # TOVARYN API Changelog
 
+## v1.3.0-draft — 2026-10-19
+
+Added the authorized audit query (ticket B12), documented in
+`15-Audit_Event_Query.md` and implemented in
+`apps/api/src/http/audit-routes.ts`.
+
+Added:
+
+- `GET /api/v1/tenants/{tenantId}/audit-events` — tenant-scoped search of
+  append-only evidence, requiring `audit.view`. The tenant in the path must be
+  the caller's, unless the caller holds `platform.cross_tenant`.
+- Filters: `action`, `actor_id`, `resource_type`, `resource_id`, `outcome`,
+  `correlation_id`. Unknown or repeated parameters are rejected.
+- Bounded query: `limit` 1–200 (default 50), half-open `[occurred_from,
+  occurred_to)` with a 30-day default and a 90-day maximum, and an opaque keyset
+  cursor. These are provisional operational values, not a retention policy.
+- Self-audit: every successful read writes `audit.queried` before responding. If
+  that write fails, the request fails rather than returning untraced evidence.
+- OpenAPI `0.4.0-draft` with `AuditEvent`/`AuditEventPage` and a drift guard that
+  ties the audit enums to the domain module.
+
+No change to any existing endpoint. The route is mounted only when `createApp`
+receives a verifier and an audit store; production wiring waits for B08b.
+
 ## v1.2.1-draft — 2026-10-19
 
 Resolved the idempotency key-scope open item recorded in v1.2.0

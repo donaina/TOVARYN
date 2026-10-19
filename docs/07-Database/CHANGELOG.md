@@ -1,5 +1,41 @@
 # TOVARYN Database Changelog
 
+## v1.4.0-draft — 2026-10-19
+
+Added append-only audit evidence (ticket B12;
+`docs/07-Database/11-Audit_Data_Model.md` §5–§57 and
+`docs/03-Modules/Audit_and_Compliance_PRD.md` BANKOS-AUD-101/120/130).
+
+Added `audit_event`:
+
+- `scope` (`TENANT`/`PLATFORM`) with a check that a tenant event names a tenant
+  and a platform event does not invent one (§16).
+- `event_type` (PRD category), `action` (dotted verb), `outcome`, `actor_type`,
+  `actor_id`, `effective_actor_id`, primary `resource_type`/`resource_id`,
+  `correlation_id`, `request_id`, `source_module`, `channel`, `reason`,
+  `workflow_instance_id`.
+- `before_state`, `after_state` and `metadata` as `jsonb`; the writer redacts
+  them before insert (§24), and bounds their depth and size.
+- `occurred_at` (producer time) and `recorded_at` (database time), kept distinct
+  (§7, §52).
+- Five indexes for the documented search patterns: tenant+time, actor+time,
+  resource+time, correlation and action+time (§45).
+
+Append-only enforcement:
+
+- `audit_event_no_update`, `audit_event_no_delete` and
+  `audit_event_no_truncate` raise `integrity_constraint_violation`. Row triggers
+  do not fire for TRUNCATE, so it has its own statement trigger (§38/§39).
+- This is mutation resistance, not cryptographic integrity. Deployment must also
+  withhold `UPDATE`/`DELETE`/`TRUNCATE` from the application role.
+
+Deliberately not added: retention/legal hold (§47/§48), hash chains or signed
+exports (§51), secondary resource references (§12), partitioning (§46) and
+network context (§19). Reasons are recorded in §57.7.
+
+`scripts/db.sh`'s expected-table check now includes `processed_event` (missing
+since 0005) and `audit_event`.
+
 ## v1.3.0-draft — 2026-10-19
 
 Added the outbox envelope metadata, the publisher's lease/failure indexes and the

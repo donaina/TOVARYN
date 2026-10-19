@@ -10,6 +10,8 @@
 
 import express from "express";
 import type { Express, NextFunction, Request, RequestHandler, Response } from "express";
+import { mountAuditRoutes } from "./http/audit-routes.js";
+import type { AuditRoutesOptions } from "./http/audit-routes.js";
 import { correlationIdOf, requestContext, requestIdOf } from "./http/correlation.js";
 import { normalizeError, notFoundError, toEnvelope } from "./http/errors.js";
 import { createLogger } from "./http/logging.js";
@@ -26,6 +28,13 @@ export interface ReadinessState {
 export interface AppOptions {
   logger?: Logger;
   readiness?: () => ReadinessState;
+  /**
+   * B12. The audit query route is mounted only when a verifier and an audit
+   * store are supplied. There is no identity provider or database wiring in the
+   * API yet (B08b), so leaving this out is the honest default rather than a
+   * route that cannot authorize or persist.
+   */
+  audit?: AuditRoutesOptions;
 }
 
 /** Exported so route modules and tests can build apps with the same envelope. */
@@ -81,6 +90,10 @@ export function createApp(options: AppOptions = {}): Express {
     }
     res.status(503).json({ status: "not-ready", reason: state.reason ?? "dependencies are not ready" });
   });
+
+  if (options.audit !== undefined) {
+    mountAuditRoutes(app, options.audit);
+  }
 
   app.use((_req, _res, next) => {
     next(notFoundError());

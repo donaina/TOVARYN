@@ -83,7 +83,8 @@ describe("migrations applied to a database that already has data", { skip: !hasD
       "0002_request_status_alignment.sql",
       "0003_request_workflow_locking.sql",
       "0004_idempotency_scope.sql",
-      "0005_outbox_envelope_and_inbox.sql"
+      "0005_outbox_envelope_and_inbox.sql",
+      "0006_audit_event.sql"
     ]);
   });
 
@@ -288,5 +289,32 @@ describe("migrations applied to a database that already has data", { skip: !hasD
       `INSERT INTO processed_event (consumer, event_id, tenant_id) VALUES ('indexer', 'evt-1', $1)`,
       [TENANT]
     );
+  });
+
+  it("0006 installs the append-only audit guards (§38, §39)", async () => {
+    const { rows } = await pool.query(
+      `SELECT tgname FROM pg_trigger
+        WHERE tgrelid = 'audit_event'::regclass AND NOT tgisinternal
+        ORDER BY tgname`
+    );
+    assert.deepEqual(rows.map((row) => row.tgname), [
+      "audit_event_no_delete",
+      "audit_event_no_truncate",
+      "audit_event_no_update"
+    ]);
+
+    // The guard is a database rule, not a convention: history cannot be removed
+    // through the ordinary write path.
+    await assert.rejects(pool.query("TRUNCATE audit_event"), /audit_event is append-only/);
+  });
+
+  it("0006 pins occurred_at to the precision a keyset cursor can round-trip", async () => {
+    const { rows } = await pool.query(
+      `SELECT datetime_precision FROM information_schema.columns
+        WHERE table_name = 'audit_event' AND column_name = 'occurred_at'`
+    );
+    // The cursor carries an ISO string from a JavaScript Date (millisecond
+    // precision). Microseconds would let it round down and skip events.
+    assert.equal(Number(rows[0].datetime_precision), 3);
   });
 });

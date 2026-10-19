@@ -12,6 +12,12 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { OUTCOME_STATUSES, REQUEST_WORKFLOW_STATUSES } from "../../apps/api/src/domain/request-workflow.ts";
+import {
+  AUDIT_ACTOR_TYPES,
+  AUDIT_EVENT_TYPES,
+  AUDIT_OUTCOMES,
+  AUDIT_SCOPES
+} from "../../apps/api/src/domain/audit.ts";
 
 const SPEC_PATH = fileURLToPath(
   new URL("../../schemas/openapi/mvp-read-and-status.openapi.json", import.meta.url)
@@ -131,4 +137,29 @@ test("no example carries a real-looking phone number or credential (governance ย
   const text = JSON.stringify(spec);
   assert.ok(!/Bearer\s+eyJ/.test(text), "a real-looking bearer token appears in the contract");
   assert.ok(!/"\+?[0-9]{10,15}"/.test(text), "a raw phone-number-shaped literal appears in the contract");
+});
+
+test("the audit enums in the contract match the code exactly", () => {
+  // Same drift guard as the workflow statuses: if the audit vocabulary changes,
+  // a consumer must be told. The schema and the domain module cannot diverge
+  // silently.
+  const audit = spec.components.schemas.AuditEvent.properties;
+
+  assert.deepEqual(audit.scope.enum, [...AUDIT_SCOPES]);
+  assert.deepEqual(audit.event_type.enum, [...AUDIT_EVENT_TYPES]);
+  assert.deepEqual(audit.outcome.enum, [...AUDIT_OUTCOMES]);
+  assert.deepEqual(audit.actor.properties.type.enum, [...AUDIT_ACTOR_TYPES]);
+});
+
+test("the audit query is documented as bounded (API-QUERY-PRN-001, ยง44)", () => {
+  const operation = spec.paths["/api/v1/tenants/{tenantId}/audit-events"]?.get;
+  assert.ok(operation, "audit query operation is missing");
+  assert.equal(operation.operationId, "listTenantAuditEvents");
+
+  const parameter = (name) => operation.parameters.find((entry) => entry.name === name);
+  assert.equal(parameter("limit").schema.default, 50);
+  assert.equal(parameter("limit").schema.maximum, 200);
+  assert.match(parameter("occurred_from").description, /Default/);
+  assert.match(parameter("occurred_to").description, /90 days/);
+  assert.match(operation.description, /itself audited/);
 });
