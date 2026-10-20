@@ -20,9 +20,10 @@
 //     moves the event to its failure store.
 //
 // The outbox remains at-least-once. A crash after the provider accepted but
-// before the state update can produce a duplicate attempt; the notification id is
-// the provider idempotency key and the delivery attempt number is unique, so the
-// history stays honest. Exactly-once delivery is not claimed.
+// before the state update can produce a duplicate provider call. The notification
+// id is the stable provider idempotency key, and the delivery history records one
+// row per completed attempt number; it does not claim that the provider received
+// exactly one call. Exactly-once delivery is not claimed.
 
 import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";

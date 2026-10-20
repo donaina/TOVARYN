@@ -261,8 +261,9 @@ QUEUED ──► SENDING ──► PROVIDER_ACCEPTED ──► DELIVERED
 - `CANCELLED` is defined but no cancel command exists in B27a.
 
 The dispatcher is at-least-once. A crash after provider acceptance and before the
-state update can produce a duplicate attempt. The notification id is the provider
-idempotency key and `(notification, attempt)` is unique, so history stays honest.
+state update can produce a duplicate provider call. The notification id is the
+stable provider idempotency key, and the history records one row per completed
+attempt number; it does not claim that the provider received exactly one call.
 Exactly-once delivery is not claimed.
 
 ---
