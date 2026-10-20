@@ -407,9 +407,10 @@ has barely started *building*. Judge progress by verified evidence in
 > `### YYYY-MM-DD — <short title>` then bullet facts (state, changes, blockers, next).
 
 ### 2026-10-20 — B25b: internal comments and append-only evidence
-- **Issue #39**, branch `feat/B25b-case-annotations`; draft PR opened, not
-  self-merged. B25a (PR #38) merged as `fc92c58`, verified by file on `origin/main`,
-  issue #37 closed and the branch deleted.
+- **Issue #39**, branch `feat/B25b-case-annotations`; draft PR
+  [#40](https://github.com/donaina/TOVARYN/pull/40) opened, not self-merged.
+  B25a (PR #38) merged as `fc92c58`, verified by file on `origin/main`, issue #37
+  closed and the branch deleted.
 - **Reviewed decisions (2026-10-20, all recommended answers accepted):** a new
   `case.comment` capability; comments append-only; evidence stores a governed
   document reference only (no bytes, no hash claim); no annotations on a `CLOSED`
