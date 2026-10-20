@@ -104,6 +104,11 @@ Migrations after the baseline:
 - `0008_idempotency_response_reference.sql` — adds the §10 generic
   `response_reference`, because B25a is the first keyed operation that produces a
   case rather than an operational request (which `request_id` is FK-bound to).
+- `0009_case_annotations.sql` — internal case comments (`visibility = INTERNAL`
+  in the MVP) and append-only evidence references to the Enterprise Document
+  platform, with a per-case document uniqueness rule and `UPDATE`/`DELETE`/
+  `TRUNCATE` guards on both tables (ticket B25b). TOVARYN stores no document
+  bytes.
 
 `external_links` and CBA-owned field mapping are deliberately **absent** — they are
 CBA-derived (B05b) and wait for the B03 contract probes. See

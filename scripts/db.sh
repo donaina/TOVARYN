@@ -24,7 +24,8 @@ MIGRATIONS_DIR="db/migrations"
 PGUSER="tovaryn_test"
 PGDATABASE="tovaryn_test"
 
-EXPECTED_TABLES="tenant staff_user case_record workflow_instance workflow_task
+EXPECTED_TABLES="tenant staff_user case_record case_comment case_evidence
+workflow_instance workflow_task
 workflow_approval operational_request operation idempotency_record outbox_event
 processed_event audit_event profile_config schema_migrations"
 

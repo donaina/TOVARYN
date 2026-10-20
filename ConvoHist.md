@@ -47,16 +47,16 @@ This is the single most important thing for an agent to internalize.
 | Dimension | Observed state |
 |---|---|
 | Documentation | ~106,500 lines across ~183 Markdown files (`docs/` + `adr/`) |
-| Executable code | ~111 lines of TS/TSX/MJS total (scaffold only) |
-| Ratio | roughly **1,000 : 1 documentation-to-code** |
-| Runnable product | None. API serves 2 health endpoints; web is a placeholder page; worker prints a line |
+| Executable code | A TypeScript API, worker, contracts, Fineract adapter and web scaffold. The case, audit, request-workflow, idempotency and outbox modules are implemented and locally tested. |
+| Runnable product | The API modules are implemented and locally tested, but there is no production wiring: no identity provider (B08b) and no CBA adapter. The web app is still a placeholder. |
 | Fineract integration | Read-only probe script + validation helper only; **no live probe run** |
-| Database | No migrations yet; `db/migrations/` holds a README only |
+| Database | Nine forward-only migrations; `npm run db:verify` rebuilds from empty and `npm run test:db` covers the populated upgrade path |
 | VPS deployment | Script prepared, **never run**; no deployment has occurred |
-| Git | **Not a git repository** (`.git` absent) despite an enforced GitHub PR workflow in `AGENTS.md` |
+| Git | Git repository with remote `donaina/TOVARYN`; issue → short-lived branch → PR workflow in use |
 
-So: this is a **very thoroughly specified, barely-started build**. Treat the repo
-as a specification + engineering scaffold, not a working banking system.
+So: the CBA-independent spine is now real, tested code, but this is **not a
+working banking system**. No identity provider, no CBA connection and no
+production deployment exist yet; all verification is local and synthetic.
 
 ---
 
@@ -261,7 +261,7 @@ only work that does not depend on it. **Never promote a placeholder to a product
 
 ## 9. Current build status (verified facts)
 
-From `BUILD_STATUS.md` (2026-09-29) — the agent must not overstate this:
+From `BUILD_STATUS.md` (2026-10-20) — the agent must not overstate this:
 
 - **B01 scaffold:** implemented and locally verified (`npm ci`, lint, typecheck,
   3 probe tests, build, API liveness 200 / readiness 503 as designed).
@@ -269,17 +269,18 @@ From `BUILD_STATUS.md` (2026-09-29) — the agent must not overstate this:
 - **B02 Fineract env:** **not started** (Docker unavailable in that workspace).
 - **B03 contract probes:** read-only harness + local unit tests exist; **no live
   Fineract call and no write proof**.
-- **B04–B38:** the CBA-independent spine is now partly built, per the
-  re-sequenced order below. Verified as implemented: **B06** (schema + migration
-  runner, checked against PostgreSQL), **B07** (API skeleton: error envelope,
-  correlation ids, logging, health/readiness), **B08a** (authorization model +
-  JWT verification + middleware; landed on `main` as `5755ffc`), **B13a**
-  (request/approval workflow state machine — pure domain, no persistence yet).
-  **Not** implemented: B08b (Keycloak), B12 (audit), B14b (outbox/worker lease),
-  B25, B27, and everything CBA-derived. Do not read this list as more progress
-  than it is. **B13b** (durable compare-and-swap over the `version` column) and
-  **B14a** (durable idempotency) are implemented and verified against a real
-  PostgreSQL; migration `0002` also fixes the contract drift in issue #19.
+- **B04–B38:** the CBA-independent spine is built through **B25b** in the
+  re-sequenced order below. Implemented and locally verified: **B06** (schema +
+  migration runner, checked against PostgreSQL), **B07** (API skeleton),
+  **B08a** (authorization model + JWT verification + middleware), **B12** and
+  **B12.1** (append-only audit and bounded query), **B13a/B13a.1/B13b**
+  (request/approval state machine and durable compare-and-swap), **B14a**
+  (durable idempotency), **B14b/B14b.1** (outbox, publisher lease, consumer
+  inbox), **B25a** (case spine) and **B25b** (internal comments and append-only
+  evidence references). Pending or blocked: **B08b** (Keycloak), **B12.2**
+  (retention, decision D15), **B27**, the **B28** subset, and everything
+  CBA-derived. Do not read this list as more progress than it is; current counts
+  and blockers are in `BUILD_STATUS.md`.
 - No customer data, payments, or production banking operations are enabled.
 
 Resolved on 2026-10-18 (see session log): this is now a Git repository with
@@ -307,11 +308,11 @@ Still-open discrepancies to flag (confirm before relying):
   - **#6** `type:feature` — enforce the CBA-agnostic boundary ("works with any
     CBA"): add a neutral `CbaAdapter` seam (`packages/contracts` has none today),
     remove the vendor name from the neutral OpenAPI, and make the probe neutral.
-  - **#19** `type:bug` — contract drift: the B06 schema disagrees with the MVP
-    OpenAPI status vocabularies (`EXECUTING` vs `RUNNING`/`CANCELLED`, approval
-    status conflated with execution outcome, missing `outcome_status` and the
-    contract's request columns). Fix is a forward-only migration `0002`.
-  - **#20** `type:feature` — B13a, the request/approval workflow state machine.
+  - **#34** `type:feature` — B12.2 audit retention enforcement, **blocked on
+    decision register D15** (the bank must choose the period; no duration is
+    invented).
+  - **#39** `type:feature` — B25b internal comments and append-only evidence
+    references; closes on merge of its PR.
 - **Re-sequenced build order (2026-10-18):** see
   `docs/09-Implementation/22-CBA_Independent_Build_Sequence.md`. B04/B05 are
   **split** into CBA-independent (a) and CBA-derived (b) halves, so the
@@ -404,6 +405,40 @@ has barely started *building*. Judge progress by verified evidence in
 
 > Append newest entries at the **top** of this section. Format:
 > `### YYYY-MM-DD — <short title>` then bullet facts (state, changes, blockers, next).
+
+### 2026-10-20 — B25b: internal comments and append-only evidence
+- **Issue #39**, branch `feat/B25b-case-annotations`; draft PR opened, not
+  self-merged. B25a (PR #38) merged as `fc92c58`, verified by file on `origin/main`,
+  issue #37 closed and the branch deleted.
+- **Reviewed decisions (2026-10-20, all recommended answers accepted):** a new
+  `case.comment` capability; comments append-only; evidence stores a governed
+  document reference only (no bytes, no hash claim); no annotations on a `CLOSED`
+  case (reopen is the audited path).
+- **Built:** `0009_case_annotations.sql` (`case_comment`, `case_evidence`, a
+  per-case document uniqueness rule and `UPDATE`/`DELETE`/`TRUNCATE` triggers on
+  both), a pure annotation domain, a durable annotation store, four authorized
+  routes, and OpenAPI `0.6.0-draft`.
+- **Implementation decision for review:** evidence uses a sibling `case.evidence`
+  capability rather than overloading `case.comment`, following the
+  least-privilege answer. The provisional grants are identical and remain subject
+  to the institutional role-matrix review.
+- **Shared plumbing extracted** to `case-support.ts` (transaction wrapper, typed
+  refusal, staff resolution, idempotency claim/failure mapping), so the lifecycle
+  and annotation stores cannot drift on the idempotency rules.
+- **The contract guard again drove the implementation:** both annotation POSTs
+  require `Idempotency-Key`, store the annotation id in `response_reference`, and
+  replay with `200`. A failed addition rolls back its claim.
+- **Append-only is enforced, not implied:** a shared trigger rejects `UPDATE`,
+  `DELETE` and `TRUNCATE`; `TRUNCATE` needs a statement trigger because row
+  triggers do not fire. The test harness disables the guards only for owner-level
+  fixture reset.
+- **Evidence:** `npm run verify` PASS (lint, typecheck, 247/247, build);
+  `npm run test:db` 150/150; `npm run db:verify` rebuilds nine migrations from
+  empty. All local; GitHub Actions still cannot start.
+- **Known gaps recorded:** customer-facing comments (B27), document
+  upload/verification (Enterprise Document platform), comment editing (not in
+  B25b), read auditing (B10), retention (D15), and role review.
+- **Next:** B27, then the B28 subset.
 
 ### 2026-10-19 — B25a: the minimal case spine, idempotent and audited
 - **Issue #37**, branch `feat/B25a-case-spine`. Not self-merged; PR opened as a draft.

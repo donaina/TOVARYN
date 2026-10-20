@@ -23,6 +23,11 @@ import {
   CASE_SLA_STATES,
   CASE_STATUSES
 } from "../../apps/api/src/domain/case.ts";
+import {
+  ANNOTATION_PAGE_LIMIT_DEFAULT,
+  ANNOTATION_PAGE_LIMIT_MAX,
+  COMMENT_VISIBILITIES
+} from "../../apps/api/src/domain/case-annotations.ts";
 
 const SPEC_PATH = fileURLToPath(
   new URL("../../schemas/openapi/mvp-read-and-status.openapi.json", import.meta.url)
@@ -233,4 +238,76 @@ test("the case endpoints are documented with the bounded list and versioned muta
     assert.ok(op, `${suffix} operation is missing`);
     assert.equal(op.operationId, operationId);
   }
+});
+
+test("the annotation endpoints stay internal, bounded and reference-only (B25b)", () => {
+  const base = "/api/v1/tenants/{tenantId}/cases/{caseId}";
+  const comments = spec.paths[`${base}/comments`];
+  const evidence = spec.paths[`${base}/evidence`];
+  assert.ok(comments && evidence, "annotation endpoints are missing");
+
+  assert.equal(comments.get.operationId, "listCaseComments");
+  assert.equal(comments.post.operationId, "addCaseComment");
+  assert.equal(evidence.get.operationId, "listCaseEvidence");
+  assert.equal(evidence.post.operationId, "addCaseEvidence");
+
+  // The visibility vocabulary is tied to the domain module, not copied by hand.
+  assert.deepEqual(spec.components.schemas.CaseCommentVisibility.enum, [...COMMENT_VISIBILITIES]);
+  assert.equal(
+    spec.components.schemas.CaseComment.properties.visibility.$ref,
+    "#/components/schemas/CaseCommentVisibility"
+  );
+  assert.match(
+    spec.components.schemas.CaseCommentVisibility.description,
+    /B27/
+  );
+
+  // Both additions are keyed operations, and both pages are bounded.
+  for (const [path, operation] of [
+    ["comments", comments.post],
+    ["evidence", evidence.post]
+  ]) {
+    assert.ok(
+      operation.parameters.some((parameter) => parameter.name === "Idempotency-Key"),
+      `${path} does not require an Idempotency-Key`
+    );
+  }
+  for (const operation of [comments.get, evidence.get]) {
+    const limit = operation.parameters.find((parameter) => parameter.name === "limit");
+    assert.equal(limit.schema.default, ANNOTATION_PAGE_LIMIT_DEFAULT);
+    assert.equal(limit.schema.maximum, ANNOTATION_PAGE_LIMIT_MAX);
+  }
+  assert.deepEqual(
+    spec.components.schemas.CaseCommentPage.properties.page.required,
+    ["limit", "next_cursor", "has_more"]
+  );
+  assert.deepEqual(
+    spec.components.schemas.CaseEvidencePage.properties.page.required,
+    ["limit", "next_cursor", "has_more"]
+  );
+
+  // Evidence is a governed reference, never an uploaded document.
+  const evidenceProperties = spec.components.schemas.CaseEvidence.properties;
+  assert.deepEqual(Object.keys(evidenceProperties).sort(), [
+    "added_at",
+    "added_by_subject",
+    "case_id",
+    "document_reference",
+    "id",
+    "note",
+    "tenant_id",
+    "title"
+  ]);
+  assert.match(evidenceProperties.document_reference.description, /no document bytes/i);
+  assert.equal(spec.components.schemas.CaseEvidenceCreate.additionalProperties, false);
+  assert.deepEqual(spec.components.schemas.CaseEvidenceCreate.required, [
+    "document_reference",
+    "title"
+  ]);
+
+  // The closure rule is part of the published contract, not only the code.
+  assert.match(comments.post.description, /CLOSED/);
+  assert.match(evidence.post.description, /CLOSED/);
+  assert.match(comments.post.description, /append-only/);
+  assert.match(evidence.post.description, /append-only/);
 });

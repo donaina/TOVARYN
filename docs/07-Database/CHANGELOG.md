@@ -1,5 +1,28 @@
 # TOVARYN Database Changelog
 
+## v1.6.0-draft — 2026-10-20
+
+Added internal case comments and append-only evidence references (ticket B25b).
+
+`0009_case_annotations.sql`:
+
+- `case_comment` — tenant and case foreign keys, the author's `staff_user` row,
+  `visibility` constrained to `INTERNAL` for the MVP (customer-facing is B27),
+  a 1–4000 character body and a `(tenant, case, created_at, id)` thread index.
+- `case_evidence` — a reference to the Enterprise Document platform
+  (`document_reference`, 1–200 characters), a required title, an optional note,
+  the adder's `staff_user` row and a `(tenant, case, added_at, id)` thread index.
+  `(tenant_id, case_id, document_reference)` is unique, so the same document
+  cannot be attached twice. TOVARYN stores no document bytes.
+- A shared `case_annotation_reject_mutation()` trigger rejects `UPDATE`, `DELETE`
+  and `TRUNCATE` on both tables (BANKOS-CASE-181). The `TRUNCATE` guard is a
+  statement trigger because row triggers do not fire for it.
+- No retention period is introduced. Retention is decision register D15; the
+  future mechanism must use the audited retention path, not an ordinary delete.
+- `scripts/db.sh` now expects `case_comment` and `case_evidence`.
+
+No existing table or column is changed.
+
 ## v1.5.0-draft — 2026-10-19
 
 Completed the MVP case record and generalised the idempotency response reference

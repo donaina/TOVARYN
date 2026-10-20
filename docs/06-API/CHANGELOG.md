@@ -1,5 +1,42 @@
 # TOVARYN API Changelog
 
+## v1.5.0-draft — 2026-10-20
+
+Added internal case comments and append-only evidence references (ticket B25b),
+documented in `17-Case_Annotations.md` and implemented in
+`apps/api/src/http/case-routes.ts`.
+
+Added:
+
+- `GET /api/v1/tenants/{tenantId}/cases/{caseId}/comments` — oldest-first,
+  keyset-paginated internal comments; requires `case.view`.
+- `POST /api/v1/tenants/{tenantId}/cases/{caseId}/comments` — add an internal
+  comment; requires `case.comment` and `Idempotency-Key`.
+- `GET /api/v1/tenants/{tenantId}/cases/{caseId}/evidence` — oldest-first,
+  keyset-paginated governed evidence references; requires `case.view`.
+- `POST /api/v1/tenants/{tenantId}/cases/{caseId}/evidence` — attach a reference
+  to the Enterprise Document platform; requires `case.evidence` and
+  `Idempotency-Key`.
+
+Behaviour:
+
+- Comments are internal only (`visibility = INTERNAL`). Customer-facing
+  communication remains B27 (BANKOS-CASE-161).
+- Evidence stores an opaque `document_reference`, a title and an optional note.
+  TOVARYN stores no document bytes and claims no verification. The same document
+  cannot be attached twice (`BANKOS_CASE_EVIDENCE_DUPLICATE`).
+- Both tables are append-only at the database. There is no edit or delete
+  operation in B25b.
+- A `CLOSED` case refuses both additions with `BANKOS_INVALID_STATE`; reopening is
+  the audited path.
+- Both additions are idempotent, audited in the same transaction, and scoped to
+  tenant + authenticated client.
+- New capabilities `case.comment` and `case.evidence` (provisional role grants,
+  subject to institutional review).
+- OpenAPI `0.6.0-draft` with `CaseComment`, `CaseEvidence` and their page and
+  create schemas; a contract test ties the visibility vocabulary and page bounds
+  to the domain.
+
 ## v1.4.0-draft — 2026-10-19
 
 Added the minimal case lifecycle (ticket B25a), documented in

@@ -26,6 +26,8 @@ export const PERMISSIONS = [
   "case.view",
   "case.create",
   "case.update",
+  "case.comment",
+  "case.evidence",
   "case.assign",
   "case.close",
   "workflow.approve",
@@ -55,9 +57,9 @@ export type Permission = (typeof PERMISSIONS)[number];
  * Enforcement reads `Principal.permissions`. Roles are only a way to derive them.
  */
 export const PROVISIONAL_ROLES = {
-  "staff.operations_officer": ["case.view", "case.create", "case.update", "request.view", "request.create", "customer.read"],
-  "staff.operations_manager": ["case.view", "case.assign", "case.update", "case.close", "workflow.approve", "customer.read", "operation.view"],
-  "staff.compliance_officer": ["case.view", "document.verify", "audit.view"],
+  "staff.operations_officer": ["case.view", "case.create", "case.update", "case.comment", "case.evidence", "request.view", "request.create", "customer.read"],
+  "staff.operations_manager": ["case.view", "case.assign", "case.update", "case.comment", "case.evidence", "case.close", "workflow.approve", "customer.read", "operation.view"],
+  "staff.compliance_officer": ["case.view", "case.comment", "case.evidence", "document.verify", "audit.view"],
   "staff.platform_administrator": PERMISSIONS
 } as const;
 

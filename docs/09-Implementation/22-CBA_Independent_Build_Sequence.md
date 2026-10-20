@@ -67,7 +67,7 @@ B17 (unknown-outcome operator path) and B16 depend on a CBA write (B15), so they
 stay gated even though their UI/workflow halves are neutral; their screens may be
 prototyped against the CBA-independent state machine but not released.
 
-## Status (2026-10-19)
+## Status (2026-10-20)
 
 | Ticket | State |
 |---|---|
@@ -78,8 +78,8 @@ prototyped against the CBA-independent state machine but not released.
 | B14a, B14b, B14b.1 | Implemented. |
 | B12.1 | Implemented: the query echoes its effective window. |
 | B25a (case spine) | Implemented: lifecycle, assignment, SLA/age, idempotent mutations, same-transaction audit. |
-| B25b (case annotations) | Next: internal comments and append-only evidence; customer-facing send stays behind B27. |
-| B27, B28 subset | After B25b, in that order. |
+| B25b (case annotations) | Implemented: internal comments and append-only evidence references; customer-facing send stays behind B27. |
+| B27, B28 subset | Next, in that order. |
 | B08b | Gated on a Keycloak realm; the Docker engine is unavailable here. |
 
 **Sequencing note.** The first pass built B13 and B14 before B12, despite the order

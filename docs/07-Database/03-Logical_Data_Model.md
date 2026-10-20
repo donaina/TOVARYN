@@ -432,11 +432,11 @@ Case
 - closed_at
 ```
 
-## 24.1 Implemented reference-MVP subset (B25a)
+## 24.1 Implemented reference-MVP subset (B25a/B25b)
 
-The reference MVP implements one table, `case_record`, not the full conceptual
-entity. The mapping is deliberate and recorded here so the difference is not
-mistaken for the intended end state:
+The reference MVP implements `case_record` plus the two annotation tables, not
+the full conceptual entity. The mapping is deliberate and recorded here so the
+difference is not mistaken for the intended end state:
 
 | Conceptual | MVP implementation | Note |
 | --- | --- | --- |
@@ -446,7 +446,9 @@ mistaken for the intended end state:
 | priority | `priority` | `LOW`/`NORMAL`/`HIGH`. |
 | — | `sla_due_at`, `resolved_at`, `updated_at`, `version` | Policy-supplied SLA, resolution time and the optimistic lock. |
 | `CaseAssignment` | *(not modelled)* | Reassignment is an audited field change, not a separate entity, in B25a. |
-| `CaseComment`, `CaseTask`, `CaseTimelineEntry`, `CaseAssociation`, `ComplaintDetails`, `CaseResolution` | *(not modelled)* | B25b and later. Request links use the existing `operational_request.case_id`; a general association model is deferred. |
+| `CaseComment` | `case_comment` | B25b. Internal only (`visibility = INTERNAL`); append-only. Customer-facing communication is B27. |
+| Evidence association (BANKOS-CASE-180/181) | `case_evidence` | B25b. A governed document reference with a title and note, unique per case. TOVARYN stores no bytes; both annotation tables reject `UPDATE`/`DELETE`/`TRUNCATE`. |
+| `CaseTask`, `CaseTimelineEntry`, `CaseAssociation`, `ComplaintDetails`, `CaseResolution` | *(not modelled)* | Later tickets. The timeline is projected from `audit_event`; request links use the existing `operational_request.case_id`; a general association model is deferred. |
 
 ---
 
