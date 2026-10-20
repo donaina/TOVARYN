@@ -1,12 +1,12 @@
 ---
 id: BOS-DB-LDM-001
 title: Logical Data Model
-version: 1.0.0
+version: 1.1.0
 status: Draft
 owner: Data Architecture
 category: Database
 parent: TOVARYN Database Documentation
-last_updated: 2026-09-25
+last_updated: 2026-10-21
 ---
 
 # TOVARYN Logical Data Model
@@ -727,8 +727,15 @@ NotificationRequest
 NotificationTemplate
 NotificationTemplateVersion
 NotificationDelivery
+NotificationReceipt
 NotificationPreference
 ```
+
+`NotificationPreference` is not implemented in B27a. Consent, opt-out and channel
+eligibility depend on decision register **D16**; modelling them before the
+decision would invent a policy. Templates are platform-global reference content in
+B27a; a tenant override is an additive change when tenant template administration
+is contracted.
 
 ---
 
@@ -738,12 +745,42 @@ NotificationPreference
 NotificationRequest
 - id
 - tenant_id
-- channel
-- recipient_reference
-- template_version_id
-- status
-- scheduled_at
+- channel                 (EMAIL in the B27a sandbox)
+- audience                (CUSTOMER | STAFF)
+- outcome_basis           (KNOWN | PROVISIONAL)
+- recipient_reference     (synthetic .test address in B27a)
+- template_version_id     (pinned; the exact version rendered)
+- template_key            (requested key, kept for lookup)
+- status                  (QUEUED | SENDING | PROVIDER_ACCEPTED | DELIVERED |
+                           FAILED | EXPIRED | CANCELLED)
+- priority                (LOW | NORMAL | HIGH)
+- business_reference_type
+- business_reference_id
+- variables               (jsonb object; exactly the template's declared set)
+- scheduled_at            (deferred; the API refuses a value in B27a)
+- expires_at
+- attempt_count
+- last_error
+- correlation_id
+- created_by              (staff_user)
+- created_at
+- updated_at
+- accepted_at
+- delivered_at
+- failed_at
+- expired_at
+- cancelled_at
 ```
+
+The rendered subject and body are not stored a second time. They are re-rendered
+from the pinned template version and the stored variables. The raw recipient is
+stored because the provider adapter needs it; it is masked at every API boundary.
+
+`NotificationTemplate` holds the governed key, channel, audience, outcome basis,
+locale, status and current version. `NotificationTemplateVersion` holds the
+immutable content (`subject`, `body`, declared `variables`) and its publication
+state. A published version's content cannot be updated; a correction is a new
+version.
 
 ---
 
@@ -753,13 +790,34 @@ NotificationRequest
 NotificationDelivery
 - id
 - notification_id
+- attempt_number          (1-based; unique per notification)
 - provider
-- provider_reference
-- status
-- attempt_count
-- sent_at
-- delivered_at
+- provider_reference      (on acceptance)
+- status                  (ACCEPTED | FAILED)
+- error_code
+- error_message
+- accepted_at
+- failed_at
+- created_at
 ```
+
+`NotificationReceipt` is a separate append-only record of a provider's later
+statement:
+
+```text id="ldm40a"
+NotificationReceipt
+- id
+- notification_id
+- provider_reference
+- status                  (DELIVERED | FAILED)
+- received_at
+- recorded_at
+```
+
+Keeping the receipt separate makes BANKOS-NOT-171 structural: provider acceptance
+cannot be read as recipient delivery. `notification_delivery`,
+`notification_receipt` and published template-version content reject `UPDATE`,
+`DELETE` and `TRUNCATE`.
 
 ---
 

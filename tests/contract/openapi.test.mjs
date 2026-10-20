@@ -28,6 +28,15 @@ import {
   ANNOTATION_PAGE_LIMIT_MAX,
   COMMENT_VISIBILITIES
 } from "../../apps/api/src/domain/case-annotations.ts";
+import {
+  NOTIFICATION_AUDIENCES,
+  NOTIFICATION_CHANNELS,
+  NOTIFICATION_DELIVERY_STATUSES,
+  NOTIFICATION_OUTCOME_BASES,
+  NOTIFICATION_PRIORITIES,
+  NOTIFICATION_RECEIPT_STATUSES,
+  NOTIFICATION_STATUSES
+} from "../../apps/api/src/domain/notification.ts";
 
 const SPEC_PATH = fileURLToPath(
   new URL("../../schemas/openapi/mvp-read-and-status.openapi.json", import.meta.url)
@@ -310,4 +319,72 @@ test("the annotation endpoints stay internal, bounded and reference-only (B25b)"
   assert.match(evidence.post.description, /CLOSED/);
   assert.match(comments.post.description, /append-only/);
   assert.match(evidence.post.description, /append-only/);
+});
+
+test("the notification enums in the contract match the code exactly (B27a)", () => {
+  assert.deepEqual(spec.components.schemas.NotificationChannel.enum, [...NOTIFICATION_CHANNELS]);
+  assert.deepEqual(spec.components.schemas.NotificationAudience.enum, [...NOTIFICATION_AUDIENCES]);
+  assert.deepEqual(spec.components.schemas.NotificationOutcomeBasis.enum, [...NOTIFICATION_OUTCOME_BASES]);
+  assert.deepEqual(spec.components.schemas.NotificationStatus.enum, [...NOTIFICATION_STATUSES]);
+  assert.deepEqual(spec.components.schemas.NotificationPriority.enum, [...NOTIFICATION_PRIORITIES]);
+  assert.deepEqual(
+    spec.components.schemas.NotificationDeliveryStatus.enum,
+    [...NOTIFICATION_DELIVERY_STATUSES]
+  );
+  assert.deepEqual(
+    spec.components.schemas.NotificationReceiptStatus.enum,
+    [...NOTIFICATION_RECEIPT_STATUSES]
+  );
+
+  // Acceptance and delivery cannot collapse into one state.
+  assert.ok(NOTIFICATION_STATUSES.includes("PROVIDER_ACCEPTED"));
+  assert.ok(NOTIFICATION_STATUSES.includes("DELIVERED"));
+});
+
+test("the notification endpoints are keyed, tenant-scoped and do not return contact data", () => {
+  const base = "/api/v1/tenants/{tenantId}/notifications";
+  const create = spec.paths[base]?.post;
+  const read = spec.paths[`${base}/{notificationId}`]?.get;
+  assert.ok(create && read, "notification operations are missing");
+  assert.equal(create.operationId, "createNotification");
+  assert.equal(read.operationId, "getNotification");
+
+  assert.ok(
+    create.parameters.some((parameter) => parameter.name === "Idempotency-Key"),
+    "createNotification does not require an Idempotency-Key"
+  );
+  assert.match(create.description, /example\.test/);
+  assert.match(create.description, /PROVISIONAL/);
+  assert.match(create.description, /asynchronously/);
+
+  // The public response model has a masked recipient only.
+  const notification = spec.components.schemas.Notification.properties;
+  assert.ok(notification.recipient_masked);
+  assert.equal("recipient_reference" in notification, false);
+  assert.equal("variables" in notification, false);
+  assert.equal("body" in notification, false);
+  assert.equal("subject" in notification, false);
+
+  // Delivery and receipt remain separate representations.
+  assert.equal(notification.deliveries.items.$ref, "#/components/schemas/NotificationDelivery");
+  assert.equal(
+    notification.receipt.oneOf[0].$ref,
+    "#/components/schemas/NotificationReceipt"
+  );
+
+  // The create body is closed and requires the exact-intent fields.
+  const createSchema = spec.components.schemas.NotificationCreate;
+  assert.equal(createSchema.additionalProperties, false);
+  assert.deepEqual(createSchema.required, [
+    "template_key",
+    "channel",
+    "audience",
+    "outcome_basis",
+    "recipient_reference",
+    "variables",
+    "business_reference_type",
+    "business_reference_id"
+  ]);
+  assert.equal(createSchema.properties.variables.additionalProperties.type, "string");
+  assert.equal(createSchema.properties.variables.maxProperties, 20);
 });

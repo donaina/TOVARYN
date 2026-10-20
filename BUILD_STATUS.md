@@ -1,4 +1,4 @@
-# Build status — 2026-10-20
+# Build status — 2026-10-21
 
 Local verification only. GitHub Actions cannot start for this repository (account
 minutes/billing), so **no run below is a CI pass and no release gate has been
@@ -9,7 +9,7 @@ production banking operation is enabled.
 
 - **B01** repository scaffold, workspace packages, lint/typecheck/test/build.
 - **B05a/B06** CBA-independent PostgreSQL baseline, migration runner and
-  verification (`0001` baseline; migrations through `0009`).
+  verification (`0001` baseline; migrations through `0010`).
 - **B07** API foundation: request/correlation ids, boundary handling, standard
   error envelope, redacted access logs, health/readiness.
 - **B08a** authorization core: pluggable token verifier, deny-by-default
@@ -28,10 +28,16 @@ production banking operation is enabled.
   mutations and same-transaction audit.
 - **B25b** case annotations: internal comments and append-only evidence
   references, idempotent and audited; customer-facing send remains B27.
+- **B27a** notification core: governed seeded templates, tenant-scoped intent,
+  deterministic email sandbox, bounded retries, append-only delivery attempts and
+  separate receipts. The intent, `notification.request.created` outbox event and
+  audit event commit together; acceptance is not reported as delivery.
+  Production channels, consent, provisional customer wording and provider
+  selection remain **D16**.
 
-Current local evidence: `npm run verify` passes lint, typecheck, 247/247 pure
-tests and the build; `npm run test:db` passes 150/150 against a disposable
-PostgreSQL; `npm run db:verify` rebuilds all nine migrations from empty.
+Current local evidence: `npm run verify` passes lint, typecheck, 273/273 pure
+tests and the build; `npm run test:db` passes 168/168 against a disposable
+PostgreSQL; `npm run db:verify` rebuilds all ten migrations from empty.
 
 ## Blocked
 
@@ -42,7 +48,8 @@ PostgreSQL; `npm run db:verify` rebuilds all nine migrations from empty.
 - **B05b/B09/B10/B11/B15** and the remaining CBA-derived work: gated on B03.
 - **B12.2** audit retention enforcement: decision register D15 must be answered
   before a duration or deletion job is enabled.
-- **B27, B28 subset** are the next CBA-independent slices.
+- **B27b** (business-event triggers, known-vs-provisional timing and worker
+  wiring) and the **B28 subset** are the next CBA-independent slices.
 
 ## Boundaries
 

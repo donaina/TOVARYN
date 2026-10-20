@@ -1,5 +1,44 @@
 # TOVARYN API Changelog
 
+## v1.6.0-draft — 2026-10-21
+
+Added the notification core (ticket B27a), documented in `18-Notifications.md`
+and implemented in `apps/api/src/http/notification-routes.ts`.
+
+Added:
+
+- `POST /api/v1/tenants/{tenantId}/notifications` — submit a governed
+  notification intent; requires `notification.send` and `Idempotency-Key`.
+- `GET /api/v1/tenants/{tenantId}/notifications/{notificationId}` — read the
+  notification, its immutable delivery attempts and latest receipt; requires
+  `notification.view`.
+
+Behaviour:
+
+- The only enabled channel is the deterministic email sandbox. Recipients must be
+  synthetic addresses under `example.test`; a non-sandbox address is refused
+  before any write. Production channels and consent remain **D16**.
+- A `PROVISIONAL` (PENDING/UNKNOWN) outcome must target `STAFF`; it cannot contact
+  a customer. Definitive customer wording is only for `KNOWN` outcomes.
+- A request pins its published template version. Five reference templates are
+  seeded; runtime template administration is deferred.
+- `PROVIDER_ACCEPTED` is not `DELIVERED`. Delivery attempts and receipts are
+  separate append-only rows, so BANKOS-NOT-171 is structural.
+- Retries are bounded by the outbox publisher; permanent failures are terminal.
+- The notification, its `notification.request.created` outbox event and its audit
+  event commit in one transaction. Neither the event nor the audit contains the
+  recipient or the variable values.
+- The API returns `recipient_masked` only. It never returns the raw recipient,
+  variables, rendered subject or body.
+- New capabilities `notification.send` and `notification.view` with provisional
+  role grants, subject to institutional review.
+- OpenAPI `0.7.0-draft` with the notification paths, enums, request and read
+  schemas; a contract test ties the enums to the domain and asserts that contact
+  fields are absent.
+- The outbox publisher gains an optional `eventTypes` allowlist so the
+  notification dispatcher does not claim unrelated events.
+
+
 ## v1.5.0-draft — 2026-10-20
 
 Added internal case comments and append-only evidence references (ticket B25b),

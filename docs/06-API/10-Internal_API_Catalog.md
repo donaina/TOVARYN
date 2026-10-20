@@ -1,12 +1,12 @@
 ---
 id: BOS-API-CATALOG-INT-001
 title: Internal API Catalog
-version: 1.0.0
+version: 1.1.0
 status: Draft
 owner: API Platform & Architecture
 category: API
 parent: TOVARYN API Documentation
-last_updated: 2026-09-24
+last_updated: 2026-10-21
 ---
 
 # TOVARYN Internal API Catalog
@@ -247,6 +247,21 @@ GET  /notifications/{id}
 ```
 
 Callers should request communication intent rather than directly invoking provider-specific SMS/email APIs.
+
+**B27a implementation status (2026-10-21).** The reference shape is:
+
+```text
+POST /api/v1/tenants/{tenantId}/notifications
+GET  /api/v1/tenants/{tenantId}/notifications/{notificationId}
+```
+
+The contract is `18-Notifications.md`. The POST requires `notification.send` and
+an `Idempotency-Key`; the GET requires `notification.view`. B27a is intentionally
+a sandbox: the only channel is a deterministic email adapter and the only accepted
+recipients are synthetic addresses under `example.test`. Preference evaluation,
+consent, real providers and customer-facing provisional wording are decision
+register **D16** and are not implemented. Delivery acceptance is not delivery;
+the read model keeps attempts and receipts separate.
 
 ---
 

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "TOVARYN MVP Read and Status API",
-    "version": "0.6.0-draft",
+    "version": "0.7.0-draft",
     "description": "Proposed contracts for authorized customer/account enquiry, operation status, and the reference pilot customer phone-change request with maker-checker approval, the audit-evidence query implemented by B12, the minimal case lifecycle implemented by B25a, and the internal comments and append-only evidence references implemented by B25b. The customer, account and phone-change endpoints are not implemented and require institution policy and adapter verification; the audit query and the case endpoints are implemented against TOVARYN-owned storage."
   },
   "tags": [
@@ -29,6 +29,10 @@
     {
       "name": "Cases",
       "description": "Case lifecycle, assignment and operational SLA (B25a)"
+    },
+    {
+      "name": "Notifications",
+      "description": "Governed notification intent, delivery history and receipts (B27a sandbox)"
     }
   ],
   "security": [
@@ -2454,6 +2458,238 @@
           }
         }
       }
+    },
+    "/api/v1/tenants/{tenantId}/notifications": {
+      "post": {
+        "tags": [
+          "Notifications"
+        ],
+        "operationId": "createNotification",
+        "summary": "Submit a governed notification intent",
+        "description": "Requires notification.send. The caller submits an intent, not a provider call. B27a enables the EMAIL sandbox only: recipients must be synthetic addresses under example.test (D16 is open). A PROVISIONAL outcome must target STAFF, never CUSTOMER. The request pins the published template version that will render it. The notification and a notification.request.created outbox event commit with the audit event; delivery happens asynchronously. The response never contains the raw recipient, the variable values or the rendered body. A same-key replay is 200 with the original notification.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 255
+            },
+            "description": "Client-generated key scoped to tenant, authenticated client, operation and payload fingerprint. A same-key replay returns the original notification; a changed payload conflicts."
+          },
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The queued notification intent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Notification"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "The same notification on an idempotent replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Notification"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body, unsupported template, malformed variable or expired request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing notification.send, or the tenant does not match the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Sandbox recipient refusal, provisional customer refusal, invalid stored template, or idempotency conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tenants/{tenantId}/notifications/{notificationId}": {
+      "get": {
+        "tags": [
+          "Notifications"
+        ],
+        "operationId": "getNotification",
+        "summary": "Read a notification and its delivery history",
+        "description": "Requires notification.view. Tenant-scoped. Returns the masked recipient, the pinned template version, immutable delivery attempts and the latest provider receipt. A PROVIDER_ACCEPTED status is not delivery; only a DELIVERED receipt is.",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "notificationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The notification and its delivery evidence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Notification"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Malformed notification id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing notification.view, or the tenant does not match the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Notification not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3626,6 +3862,401 @@
                 "type": "boolean"
               }
             }
+          }
+        }
+      },
+      "NotificationChannel": {
+        "type": "string",
+        "enum": [
+          "EMAIL"
+        ],
+        "description": "B27a enables the deterministic email sandbox only. D16 owns the production channel set."
+      },
+      "NotificationAudience": {
+        "type": "string",
+        "enum": [
+          "CUSTOMER",
+          "STAFF"
+        ],
+        "description": "CUSTOMER is the governed external path; STAFF is operational and is the only audience permitted for a provisional outcome in B27a."
+      },
+      "NotificationOutcomeBasis": {
+        "type": "string",
+        "enum": [
+          "KNOWN",
+          "PROVISIONAL"
+        ],
+        "description": "KNOWN is a settled outcome. PROVISIONAL covers PENDING or UNKNOWN and must not contact a customer."
+      },
+      "NotificationStatus": {
+        "type": "string",
+        "enum": [
+          "QUEUED",
+          "SENDING",
+          "PROVIDER_ACCEPTED",
+          "DELIVERED",
+          "FAILED",
+          "EXPIRED",
+          "CANCELLED"
+        ],
+        "description": "Provider acceptance is not delivery: PROVIDER_ACCEPTED still needs a receipt (BANKOS-NOT-171)."
+      },
+      "NotificationPriority": {
+        "type": "string",
+        "enum": [
+          "LOW",
+          "NORMAL",
+          "HIGH"
+        ]
+      },
+      "NotificationDeliveryStatus": {
+        "type": "string",
+        "enum": [
+          "ACCEPTED",
+          "FAILED"
+        ]
+      },
+      "NotificationReceiptStatus": {
+        "type": "string",
+        "enum": [
+          "DELIVERED",
+          "FAILED"
+        ]
+      },
+      "NotificationDelivery": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "attempt",
+          "provider",
+          "status",
+          "provider_reference",
+          "error_code",
+          "error_message",
+          "accepted_at",
+          "failed_at",
+          "created_at"
+        ],
+        "properties": {
+          "attempt": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "provider": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "status": {
+            "$ref": "#/components/schemas/NotificationDeliveryStatus"
+          },
+          "provider_reference": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          },
+          "error_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 100
+          },
+          "error_message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 1000
+          },
+          "accepted_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "failed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "NotificationReceipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status",
+          "provider_reference",
+          "received_at",
+          "recorded_at"
+        ],
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/NotificationReceiptStatus"
+          },
+          "provider_reference": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "received_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Notification": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "tenant_id",
+          "channel",
+          "audience",
+          "outcome_basis",
+          "recipient_masked",
+          "template_key",
+          "template_version",
+          "status",
+          "priority",
+          "business_reference",
+          "expires_at",
+          "attempt_count",
+          "last_error",
+          "correlation_id",
+          "created_by_subject",
+          "created_at",
+          "updated_at",
+          "accepted_at",
+          "delivered_at",
+          "failed_at",
+          "expired_at",
+          "cancelled_at",
+          "deliveries",
+          "receipt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenant_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "channel": {
+            "$ref": "#/components/schemas/NotificationChannel"
+          },
+          "audience": {
+            "$ref": "#/components/schemas/NotificationAudience"
+          },
+          "outcome_basis": {
+            "$ref": "#/components/schemas/NotificationOutcomeBasis"
+          },
+          "recipient_masked": {
+            "type": "string",
+            "description": "The only recipient representation returned. The raw address never leaves the store."
+          },
+          "template_key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9]*){2,}$"
+          },
+          "template_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "status": {
+            "$ref": "#/components/schemas/NotificationStatus"
+          },
+          "priority": {
+            "$ref": "#/components/schemas/NotificationPriority"
+          },
+          "business_reference": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "id"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Z0-9_]{1,63}$"
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "attempt_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 1000
+          },
+          "correlation_id": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "created_by_subject": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "accepted_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "delivered_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "failed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "expired_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "cancelled_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "deliveries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotificationDelivery"
+            }
+          },
+          "receipt": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NotificationReceipt"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "NotificationCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "template_key",
+          "channel",
+          "audience",
+          "outcome_basis",
+          "recipient_reference",
+          "variables",
+          "business_reference_type",
+          "business_reference_id"
+        ],
+        "properties": {
+          "template_key": {
+            "type": "string",
+            "maxLength": 200,
+            "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9]*){2,}$",
+            "description": "A published template key such as request.decision.approved."
+          },
+          "channel": {
+            "$ref": "#/components/schemas/NotificationChannel"
+          },
+          "audience": {
+            "$ref": "#/components/schemas/NotificationAudience"
+          },
+          "outcome_basis": {
+            "$ref": "#/components/schemas/NotificationOutcomeBasis"
+          },
+          "locale": {
+            "type": "string",
+            "pattern": "^[a-z]{2}(-[A-Z]{2})?$",
+            "default": "en"
+          },
+          "recipient_reference": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 254,
+            "description": "B27a sandbox only: a synthetic address under example.test. A non-sandbox address is refused before any send."
+          },
+          "variables": {
+            "type": "object",
+            "maxProperties": 20,
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "description": "The exact variable set the pinned template version declares. Unknown or missing names are refused."
+          },
+          "business_reference_type": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{1,63}$",
+            "description": "The TOVARYN-owned object this notification is about, e.g. OPERATIONAL_REQUEST."
+          },
+          "business_reference_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "priority": {
+            "$ref": "#/components/schemas/NotificationPriority",
+            "default": "NORMAL"
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Must be in the future at submission. Omit or null for no deadline."
           }
         }
       }

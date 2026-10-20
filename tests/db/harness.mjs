@@ -94,7 +94,14 @@ export function migrationFiles() {
  * `ALTER TABLE IF EXISTS` keeps this working when a test stops before the table
  * has been created (the migration test runs subsets of the migrations).
  */
-const APPEND_ONLY_TABLES = ["audit_event", "case_comment", "case_evidence"];
+const APPEND_ONLY_TABLES = [
+  "audit_event",
+  "case_comment",
+  "case_evidence",
+  "notification_delivery",
+  "notification_receipt",
+  "notification_template_version"
+];
 
 export async function truncateAll(pool, tables) {
   if (!/^[a-z_]+(\s*,\s*[a-z_]+)*$/.test(tables)) {

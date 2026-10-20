@@ -1,5 +1,41 @@
 # TOVARYN Database Changelog
 
+## v1.7.0-draft — 2026-10-21
+
+Added the notification core (ticket B27a).
+
+`0010_notification_core.sql`:
+
+- `notification_template` — the governed key, channel, audience, outcome basis,
+  locale, publication status and current version. Templates are platform-global
+  reference content in B27a.
+- `notification_template_version` — immutable subject, body and declared variable
+  set. A published version's content cannot be updated; `DELETE` and `TRUNCATE`
+  are rejected. A correction is a new version.
+- `notification_request` — tenant-scoped intent with a pinned template version,
+  explicit audience and outcome basis, priority, business reference, variables,
+  expiry, lifecycle status and timestamps. `scheduled_at` is present but the API
+  does not accept a value (BANKOS-NOT-240 deferred).
+- `notification_delivery` — one immutable row per provider attempt, unique on
+  `(notification_id, attempt_number)`, with separate accepted/failed evidence.
+- `notification_receipt` — the provider's later delivery statement, unique on
+  `(notification_id, provider_reference)`. Kept separate from the attempt so
+  acceptance is not delivery (BANKOS-NOT-171).
+- A shared `notification_history_reject_mutation()` trigger rejects `UPDATE`,
+  `DELETE` and `TRUNCATE` on delivery and receipt history. The `TRUNCATE` guard is
+  a statement trigger.
+- Five reference templates and version 1 are seeded for the email sandbox:
+  request approved, request rejected, operation succeeded, operation failed and a
+  staff-only provisional operation outcome. The wording is not
+  institution-approved; **D16** remains open.
+- No retention period is introduced. **D15** owns notification, recipient and
+  idempotency retention.
+- `scripts/db.sh` now expects the five notification tables; the test harness
+  disables the append-only triggers only while resetting a scratch database.
+
+No existing table or column is changed.
+
+
 ## v1.6.0-draft — 2026-10-20
 
 Added internal case comments and append-only evidence references (ticket B25b).

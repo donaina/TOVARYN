@@ -16,7 +16,7 @@
 > Do not delete prior log entries. Keep it factual; never record secrets, real
 > customer data, credentials, or unredacted probe output here.
 
-Last full review: **2026-10-18** (repo observed state).
+Last full review: **2026-10-18**; state updated **2026-10-21**.
 
 ---
 
@@ -50,7 +50,7 @@ This is the single most important thing for an agent to internalize.
 | Executable code | A TypeScript API, worker, contracts, Fineract adapter and web scaffold. The case, audit, request-workflow, idempotency and outbox modules are implemented and locally tested. |
 | Runnable product | The API modules are implemented and locally tested, but there is no production wiring: no identity provider (B08b) and no CBA adapter. The web app is still a placeholder. |
 | Fineract integration | Read-only probe script + validation helper only; **no live probe run** |
-| Database | Nine forward-only migrations; `npm run db:verify` rebuilds from empty and `npm run test:db` covers the populated upgrade path |
+| Database | Ten forward-only migrations; `npm run db:verify` rebuilds from empty and `npm run test:db` covers the populated upgrade path |
 | VPS deployment | Script prepared, **never run**; no deployment has occurred |
 | Git | Git repository with remote `donaina/TOVARYN`; issue → short-lived branch → PR workflow in use |
 
@@ -66,7 +66,7 @@ production deployment exist yet; all verification is local and synthetic.
 tovaryn/
 ├── AGENTS.md                 # Repo operating contract for agents (READ FIRST)
 ├── README.md                 # Project intro + code-foundation commands
-├── BUILD_STATUS.md           # Verified work + blockers (dated 2026-09-29)
+├── BUILD_STATUS.md           # Verified work + blockers (dated 2026-10-21)
 ├── CHANGELOG.md              # 0.3.0 → 0.13.0-draft history
 ├── CONTRIBUTING.md
 ├── package.json              # npm workspaces: apps/*, packages/*
@@ -83,7 +83,7 @@ tovaryn/
 ├── infra/  (caddy, compose, keycloak)   # README placeholders only
 ├── ops/runbooks/             # README placeholder only
 ├── schemas/
-│   ├── openapi/              # mvp-read-and-status.openapi.json (draft, not implemented)
+│   ├── openapi/              # mvp-read-and-status.openapi.json (draft, partially implemented)
 │   └── events/               # operational-request-outcome.v0.1.schema.json (draft)
 ├── scripts/
 │   ├── fineract-probe.mjs    # read-only, never prints bodies/credentials
@@ -405,6 +405,39 @@ has barely started *building*. Judge progress by verified evidence in
 
 > Append newest entries at the **top** of this section. Format:
 > `### YYYY-MM-DD — <short title>` then bullet facts (state, changes, blockers, next).
+
+### 2026-10-21 — B27a: notification core (sandbox)
+- **Issue #41**, branch `feat/B27a-notification-core`, based on `main`
+  `9f21350`. Draft PR opened after the first gate; not self-merged.
+- **Reviewed decisions (2026-10-20):** split B27a/B27b; email sandbox first;
+  no customer contact for a `PROVISIONAL` outcome; seeded governed templates;
+  B27a excludes business-event wiring, worker loop, template admin, preferences,
+  real providers and retention.
+- **Built:** `0010_notification_core.sql` (governed templates and immutable
+  versions, tenant-scoped requests with a pinned version, append-only delivery
+  attempts and separate receipts, five seeded templates), a pure notification
+  domain, a durable store, a provider seam with a deterministic
+  `SandboxEmailProvider`, a dispatcher over the outbox, two authorized routes,
+  and OpenAPI `0.7.0-draft`.
+- **Contract guards:** the POST requires `Idempotency-Key` and
+  `notification.send`; the GET requires `notification.view`. The intent,
+  `notification.request.created` outbox event and `notification.requested` audit
+  event commit together. The event and audit carry no recipient or variables;
+  the API returns `recipient_masked` only.
+- **Acceptance is not delivery:** `notification_delivery` records the attempt;
+  `notification_receipt` records the provider's later statement. Only a
+  `DELIVERED` receipt moves the notification to `DELIVERED`.
+- **Outbox extension:** an optional `eventTypes` allowlist was added to the
+  publisher claim/reclaim queries so the notification dispatcher cannot claim
+  unrelated events. Covered by a database test.
+- **Evidence:** `npm run verify` PASS (lint, typecheck, 273/273, build);
+  `npm run test:db` 168/168; `npm run db:verify` rebuilds ten migrations from
+  empty. All local; GitHub Actions still cannot start.
+- **Open policy:** D16 (channels, consent, provisional customer wording,
+  provider, public receipt callback) and D15 (notification/recipient retention).
+  No duration or production contact policy was invented.
+- **Next:** B27b (business-event triggers, known-vs-provisional timing, worker
+  wiring), then the B28 subset.
 
 ### 2026-10-20 — B25b: internal comments and append-only evidence
 - **Issue #39**, branch `feat/B25b-case-annotations`; draft PR

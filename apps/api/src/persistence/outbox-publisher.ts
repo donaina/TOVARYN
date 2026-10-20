@@ -69,6 +69,13 @@ export interface OutboxPublisherOptions {
    * the domain module is a starting policy, not part of this contract.
    */
   retryDelayMs: (attempt: number) => number;
+  /**
+   * Optional event-type allowlist. A specialist consumer (B27's notification
+   * dispatcher) must not claim events for another transport merely because it
+   * runs a claim pass. Omitted means "every event", which is the existing
+   * generic-publisher behaviour.
+   */
+  eventTypes?: readonly string[];
 }
 
 /** An event this worker has taken responsibility for. */
@@ -95,6 +102,7 @@ UPDATE outbox_event
        claimed_at      = NULL
  WHERE status = 'CLAIMED'
    AND claimed_at < $4
+   AND ($5::text[] IS NULL OR event_type = ANY($5))
 RETURNING id`;
 
 // `FOR UPDATE SKIP LOCKED` is what makes several workers safe without a
@@ -112,6 +120,7 @@ UPDATE outbox_event
            FROM outbox_event
           WHERE status = 'PENDING'
             AND available_at <= $2
+            AND ($4::text[] IS NULL OR event_type = ANY($4))
           ORDER BY available_at, created_at
           LIMIT $3
             FOR UPDATE SKIP LOCKED
@@ -186,14 +195,16 @@ export async function claimOutboxEvents(
   try {
     await client.query("BEGIN");
 
+    const eventTypes = options.eventTypes ?? null;
     const reclaimed = await client.query(RECLAIM_SQL, [
       "lease expired before the worker reported an outcome",
       now,
       options.maxAttempts,
-      cutoff
+      cutoff,
+      eventTypes
     ]);
 
-    const claimed = await client.query(CLAIM_SQL, [options.workerId, now, limit]);
+    const claimed = await client.query(CLAIM_SQL, [options.workerId, now, limit, eventTypes]);
 
     await client.query("COMMIT");
 
