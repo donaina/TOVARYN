@@ -84,9 +84,11 @@ function toPrincipal(payload: JWTPayload, mapping: ClaimMapping, defaultKind: Id
   const permissions = [...new Set<Permission>([...explicit, ...permissionsFromRoles(roles)])];
 
   const tenantClaim = payload[mapping.tenantId];
+  const clientClaim = payload.azp;
 
   return {
     subject,
+    clientId: typeof clientClaim === "string" && clientClaim !== "" ? clientClaim : null,
     tenantId: typeof tenantClaim === "string" && tenantClaim !== "" ? tenantClaim : null,
     branchIds: asStringArray(payload[mapping.branchIds]),
     roles,

@@ -42,6 +42,7 @@ vendor-neutral mechanism from the configured or deployed thing that uses it:
 | **B08** | **B08a** — authorization model, permission catalog, server-side enforcement, pluggable token verifier, with no identity provider | **B08b** — Keycloak realm, OIDC session and JWT claim mapping |
 | **B13** | **B13a** — the pure request/approval state machine and its rules | **B13b** — the durable PostgreSQL store with optimistic compare-and-swap |
 | **B14** | **B14a** — durable API idempotency (key scope, fingerprint, atomic claim, retention); **B14b** — transactional outbox, publisher lease/claim and crash recovery, consumer-inbox deduplication | *(nothing deferred)* |
+| **B25** | **B25a** — the case spine: record, lifecycle, assignment, SLA/age, authorized API, idempotent mutations and same-transaction audit | **B25b** — internal comments, append-only evidence and the annotation surface; customer-facing send stays behind B27 |
 
 The B14 halves are both CBA-independent; splitting them kept each change reviewable
 and let B14a's migration land before B14b depended on it. They are recorded here
@@ -75,7 +76,10 @@ prototyped against the CBA-independent state machine but not released.
 | B12 (audit) | Implemented: append-only writer, redaction, authorized query. |
 | B13a, B13a.1, B13b | Implemented. |
 | B14a, B14b, B14b.1 | Implemented. |
-| B25, B27, B28 subset | Next, in that order. |
+| B12.1 | Implemented: the query echoes its effective window. |
+| B25a (case spine) | Implemented: lifecycle, assignment, SLA/age, idempotent mutations, same-transaction audit. |
+| B25b (case annotations) | Next: internal comments and append-only evidence; customer-facing send stays behind B27. |
+| B27, B28 subset | After B25b, in that order. |
 | B08b | Gated on a Keycloak realm; the Docker engine is unavailable here. |
 
 **Sequencing note.** The first pass built B13 and B14 before B12, despite the order

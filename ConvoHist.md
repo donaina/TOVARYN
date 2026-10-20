@@ -405,6 +405,69 @@ has barely started *building*. Judge progress by verified evidence in
 > Append newest entries at the **top** of this section. Format:
 > `### YYYY-MM-DD — <short title>` then bullet facts (state, changes, blockers, next).
 
+### 2026-10-19 — B25a: the minimal case spine, idempotent and audited
+- **Issue #37**, branch `feat/B25a-case-spine`. Not self-merged; PR opened as a draft.
+- **Built:** `0007_case_lifecycle.sql` (PRD vocabulary, priority, assignee,
+  customer reference, resolution note, SLA due, resolved/closed consistency,
+  version lock, queue indexes), `0008_idempotency_response_reference.sql`
+  (the §10 generic reference that 0004 deferred), a pure domain module, a durable
+  store with compare-and-swap, and seven authorized routes.
+- **The contract guard forced a real integration, not a paper declaration.** The
+  OpenAPI test requires `Idempotency-Key` on every state-changing operation, so
+  case POSTs now go through B14a's `withIdempotency`. The client-scoped effect was
+  separated from transaction control so the claim, the case change and the audit
+  event share one transaction. A replay returns the case and does not re-apply.
+- **`idempotency_record.request_id` could not carry a case id** (FK to
+  `operational_request`). 0004's own comment said `request_id` covered
+  `response_reference` while the only product was a request. That premise expired,
+  so `response_reference` was added and backfilled from `request_id`; a COMPLETED
+  record must now name its product.
+- **No invented retention window.** `IdempotencyClaim.expiresAt` widened to
+  `string | null`; case keys store `null` (decision register D11/D15).
+- **`Principal.clientId`** is now mapped from `azp` and used as the §7 key scope,
+  with the subject as a safe narrower fallback when the claim is absent.
+- **Decisions (all recommended, accepted 2026-10-19):** closed PRD lifecycle
+  vocabulary with `PENDING_APPROVAL` deferred; one `assignee_subject`; comments and
+  evidence in B25b; two PRs (B25a spine, B25b annotations).
+- **Known gaps recorded:** no case-type catalogue, no teams/queues, no severity or
+  escalation, no SLA warning/pause, no timeline (project from `audit_event`), no
+  general association model, reads not self-audited, and the new `case.update`
+  capability needs institutional role-matrix review.
+- **Evidence:** `npm run verify` PASS (lint, typecheck, 218/218, build);
+  `npm run test:db` 129/129; `npm run db:verify` rebuilds eight migrations from
+  empty. All local; GitHub Actions still cannot start.
+
+### 2026-10-19 — B12.1: the audit query echoes its effective window
+- **PR #36 merged** (`376da5f`), verified by file on `origin/main`; #35 closed;
+  branch deleted.
+- Both B12 open questions answered by the user:
+  1. **Retention is institutional decision D15**, not a number to invent.
+     Retention standard §65 forbids universal periods; legal hold (§20/§22/§48)
+     overrides deletion. Enforcement stays off and evidence is kept indefinitely
+     until the bank decides. The mechanism is ticket B12.2 (#34) and must ship
+     with no seeded durations.
+  2. **Bounds kept** (`limit` 50/200, 30-day default / 90-day max) and made
+     observable: `page` now echoes `limit`, `occurred_from`, `occurred_to` and the
+     applied `filters`. An empty `200` page would otherwise read as "no evidence
+     ever" when it only means "none in this window".
+  3. **Next build: B25.**
+- **Evidence:** `npm run verify` PASS (174/174); `test:db` 106/106.
+
+### 2026-10-19 — B12: append-only audit evidence and its authorized query
+- **PR #33 merged** (`f61e542`), verified by file on `origin/main`; #32 closed;
+  branch deleted.
+- **Schema:** `audit_event` with tenant/platform scope, actor, action, outcome,
+  primary resource, before/after state, metadata, producer and database times,
+  five search indexes, and `BEFORE UPDATE`/`DELETE`/`TRUNCATE` triggers.
+- **Decisions:** one primary resource per event (secondary refs §12 deferred);
+  append-only enforced by triggers because deployment role grants are not yet
+  controlled here; cryptographic integrity (§51) deferred to architecture review;
+  `event_type` is the PRD category while `action` is a shape-validated dotted
+  verb; `actor_id` is the identity-provider subject; redaction happens at write,
+  never at read; self-audit fails closed.
+- **Evidence:** `npm run verify` PASS (171/171); `test:db` 106/106; all six
+  migrations rebuild from empty.
+
 ### 2026-10-19 — Five B14b review decisions; envelope gains aggregate identifiers
 - **PR #29 merged** (`83aab42`), verified **by file on `origin/main`**; #28 closed;
   branch deleted; the remote holds `main` only. (Three PRs in a row have now landed

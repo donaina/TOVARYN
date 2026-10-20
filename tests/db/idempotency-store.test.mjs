@@ -56,7 +56,7 @@ function createRequest(sideEffect) {
       [requestId, TENANT, MAKER]
     );
     if (sideEffect) await sideEffect(client, requestId);
-    return { requestId };
+    return { requestId, responseReference: requestId };
   };
 }
 
@@ -290,7 +290,7 @@ describe("idempotency store (PostgreSQL)", { skip: !hasDatabase }, () => {
            VALUES ($1, $2, 'PHONE_CHANGE', $3)`,
           [requestId, OTHER_TENANT, MAKER_OTHER]
         );
-        return { requestId };
+        return { requestId, responseReference: requestId };
       }
     );
 
@@ -378,9 +378,10 @@ describe("idempotency store (PostgreSQL)", { skip: !hasDatabase }, () => {
     // migration adds a status without the code learning it, this fails first.
     for (const status of IDEMPOTENCY_STATUSES) {
       await pool.query(
-        `INSERT INTO idempotency_record (id, tenant_id, scope, operation, idempotency_key, request_fingerprint, status)
-         VALUES ($1, $2, $3, $4, $5, 'fp', $6)`,
-        [randomUUID(), TENANT, SCOPE, OPERATION, `key-${status}`, status]
+        `INSERT INTO idempotency_record
+           (id, tenant_id, scope, operation, idempotency_key, request_fingerprint, status, response_reference)
+         VALUES ($1, $2, $3, $4, $5, 'fp', $6, $7)`,
+        [randomUUID(), TENANT, SCOPE, OPERATION, `key-${status}`, status, randomUUID()]
       );
     }
     await assert.rejects(

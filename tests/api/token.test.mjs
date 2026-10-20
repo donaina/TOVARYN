@@ -69,3 +69,16 @@ test("claim names are configurable", async () => {
   assert.equal(principal.tenantId, "tenant-z");
   assert.ok(principal.permissions.includes("document.verify"));
 });
+
+test("the authenticated client is mapped from azp, and its absence is null", async () => {
+  // §7 idempotency scope is the client, not the user, so the client must survive
+  // verification. A token without azp yields null rather than an invented value.
+  const { jwks, sign, staffClaims } = await createSigner();
+  const verifier = verifierFor(jwks);
+
+  const withClient = await verifier.verify(await sign({ ...staffClaims, azp: "console-web" }));
+  assert.equal(withClient.clientId, "console-web");
+
+  const withoutClient = await verifier.verify(await sign(staffClaims));
+  assert.equal(withoutClient.clientId, null);
+});

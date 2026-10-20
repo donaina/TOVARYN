@@ -9,7 +9,7 @@ production banking operation is enabled.
 
 - **B01** repository scaffold, workspace packages, lint/typecheck/test/build.
 - **B05a/B06** CBA-independent PostgreSQL baseline, migration runner and
-  verification (`0001`–`0006`).
+  verification (`0001` baseline; migrations through `0008`).
 - **B07** API foundation: request/correlation ids, boundary handling, standard
   error envelope, redacted access logs, health/readiness.
 - **B08a** authorization core: pluggable token verifier, deny-by-default
@@ -23,10 +23,13 @@ production banking operation is enabled.
 - **B14a** durable idempotency records.
 - **B14b/B14b.1** transactional outbox, publisher lease/claim, consumer inbox,
   and the reviewed envelope extension.
+- **B12.1** audit query window/filter echo.
+- **B25a** minimal case spine: lifecycle, assignment, SLA/age, idempotent
+  mutations and same-transaction audit.
 
-Current local evidence: `npm run verify` passes lint, typecheck, 171/171 pure
-tests and the build; `npm run test:db` passes 105/105 against a disposable
-PostgreSQL; `npm run db:verify` rebuilds all six migrations from empty.
+Current local evidence: `npm run verify` passes lint, typecheck, 218/218 pure
+tests and the build; `npm run test:db` passes 129/129 against a disposable
+PostgreSQL; `npm run db:verify` rebuilds all eight migrations from empty.
 
 ## Blocked
 
@@ -35,7 +38,9 @@ PostgreSQL; `npm run db:verify` rebuilds all six migrations from empty.
   human shell with environment access; Docker is unavailable here.
 - **B08b** Keycloak realm and OIDC session: needs a running identity provider.
 - **B05b/B09/B10/B11/B15** and the remaining CBA-derived work: gated on B03.
-- **B25, B27, B28 subset** are the next CBA-independent slices.
+- **B25b** internal comments and append-only evidence; customer-facing send stays
+  behind B27.
+- **B27, B28 subset** are the next CBA-independent slices after B25b.
 
 ## Boundaries
 

@@ -185,13 +185,28 @@ export type IdempotencyStatus = (typeof IDEMPOTENCY_STATUSES)[number];
 
 export type IdempotencyOutcome =
   /** A new claim. The business effect was committed under this key. §26 */
-  | { outcome: "created"; recordId: string; requestId: string }
+  | { outcome: "created"; recordId: string; requestId: string | null; responseReference: string }
   /** The same request already succeeded; return the original, do not redo it. §8, §13 */
-  | { outcome: "replayed"; recordId: string; requestId: string | null }
+  | {
+      outcome: "replayed";
+      recordId: string;
+      requestId: string | null;
+      responseReference: string | null;
+    }
   /** The original is still processing; do not start another execution. §12 */
-  | { outcome: "in_progress"; recordId: string; requestId: string | null }
+  | {
+      outcome: "in_progress";
+      recordId: string;
+      requestId: string | null;
+      responseReference: string | null;
+    }
   /** The original's outcome is genuinely unknown; preserve the ambiguity. §16 */
-  | { outcome: "unknown_outcome"; recordId: string; requestId: string | null }
+  | {
+      outcome: "unknown_outcome";
+      recordId: string;
+      requestId: string | null;
+      responseReference: string | null;
+    }
   /** Same key, materially different request. §9 */
   | { outcome: "conflict" }
   /** Past the retention window; never silently re-claimed. §21 */

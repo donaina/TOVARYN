@@ -96,6 +96,14 @@ Migrations after the baseline:
   actor, action, outcome, primary resource, before/after state, metadata, the
   documented search indexes, and triggers that reject `UPDATE`, `DELETE` and
   `TRUNCATE` (ticket B12).
+- `0007_case_lifecycle.sql` — completes the MVP case: the PRD lifecycle
+  vocabulary (replacing `OPEN`/`PENDING`/`CLOSED` on existing rows), `priority`,
+  `assignee_subject`, `customer_reference`, `resolution_note`, `sla_due_at`,
+  `resolved_at`, `updated_at`, the `version` optimistic lock, and queue indexes
+  (ticket B25a).
+- `0008_idempotency_response_reference.sql` — adds the §10 generic
+  `response_reference`, because B25a is the first keyed operation that produces a
+  case rather than an operational request (which `request_id` is FK-bound to).
 
 `external_links` and CBA-owned field mapping are deliberately **absent** — they are
 CBA-derived (B05b) and wait for the B03 contract probes. See

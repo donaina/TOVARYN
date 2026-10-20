@@ -1,0 +1,375 @@
+---
+id: BOS-API-CASE-001
+title: Case Management API
+version: 1.0.0-draft
+status: Draft
+owner: API Platform & Architecture
+category: API
+parent: TOVARYN API Documentation
+last_updated: 2026-10-19
+---
+
+# TOVARYN Case Management API
+
+## 1. Purpose
+
+This document defines the first implemented case contract (ticket B25a). It is
+the API surface for the MVP part of
+`docs/03-Modules/Case_and_Complaint_Management_PRD.md` §5–§11 and §25, over the
+storage defined in `docs/07-Database/03-Logical_Data_Model.md` §23–§25.
+
+It does **not** define complaints, comments, evidence, tasks, queues, resolution
+approval, reporting or escalation. Those remain in the PRD and are delivered by
+later tickets (B25b and beyond).
+
+---
+
+## 2. Scope
+
+Implemented by B25a:
+
+- case creation, read and tenant-scoped list
+- assignment and reassignment
+- an explicit lifecycle with a fixed transition graph
+- resolution, closure and reopen
+- a single customer reference and request link at creation
+- derived SLA state and case age
+- audit evidence for every mutation, written in the same transaction
+
+Deliberately absent, with the reason:
+
+| Absent | Reason |
+| --- | --- |
+| `PENDING_APPROVAL` | Closure approval uses the shared Workflow module (BANKOS-CASE-220). No path exists yet to enter the state contractually. |
+| Per-type lifecycle configuration | BANKOS-CASE-110 says the lifecycle is configurable; configuration is a product feature of its own. The MVP uses one fixed graph. |
+| Team/queue assignment | §9/§10 need a team directory that does not exist yet. Assignment is to one identity-provider subject. |
+| Comments and evidence | B25b. Customer-facing communication also needs the governed send path in B27. |
+| Severity and escalation | BANKOS-CASE-152 needs a control design. Only `priority` is recorded. |
+| SLA warning and pause | Warning needs a policy threshold and pause needs a pause rule. Only On track / Breached / Completed are derived. |
+| General case associations | The request link uses the existing `operational_request.case_id`; a general association model is deferred. |
+| Resolution approval | BANKOS-CASE-220, via the Workflow module. |
+| Timeline | It can be projected from append-only `audit_event`; duplicating it would create a second history. |
+
+---
+
+## 3. Lifecycle
+
+The MVP vocabulary (BANKOS-CASE-110) is closed:
+
+```text
+NEW ──assign──▶ ASSIGNED ──▶ IN_PROGRESS ⇄ PENDING_EXTERNAL_INPUT
+ │                 │              │                  │
+ └─────────────────┴──────────────┴──────────────────┴──▶ RESOLVED ──▶ CLOSED
+                                                             ▲            │
+                                                             └────────────┘
+                                                               reopen
+```
+
+The transition table is literal:
+
+| From | May become |
+| --- | --- |
+| `NEW` | `ASSIGNED`, `IN_PROGRESS`, `RESOLVED` |
+| `ASSIGNED` | `IN_PROGRESS`, `RESOLVED` |
+| `IN_PROGRESS` | `PENDING_EXTERNAL_INPUT`, `RESOLVED` |
+| `PENDING_EXTERNAL_INPUT` | `IN_PROGRESS`, `RESOLVED` |
+| `RESOLVED` | `CLOSED`, `IN_PROGRESS` |
+| `CLOSED` | `IN_PROGRESS` (reopen) |
+
+Additional rules:
+
+- Status is **never settable**. A caller sends a target state and the transition
+  is checked against the table (BANKOS-CASE-111).
+- Assigning a `NEW` case moves it to `ASSIGNED`. Reassigning an in-flight case
+  keeps its status (BANKOS-CASE-131: reassignment is auditable, not a state
+  reset).
+- `RESOLVED` and `CLOSED` cases cannot be assigned.
+- Resolving requires a non-empty resolution note (BANKOS-CASE-210).
+- Only a `RESOLVED` case may be closed.
+- Reopening returns the case to `IN_PROGRESS` and clears `resolved_at`,
+  `closed_at` and the resolution note. The prior closure and resolution remain in
+  append-only audit evidence (BANKOS-CASE-241).
+- `resolved_at` exists exactly for `RESOLVED`/`CLOSED`; `closed_at` exactly for
+  `CLOSED`. The database enforces the same invariant.
+
+**Closure is a TOVARYN state change only.** It never writes a CBA operation, and
+in particular it cannot move an operation out of `UNKNOWN`. A regression test
+proves the operation and outcome statuses are unchanged after resolve + close.
+
+---
+
+## 4. Authorization
+
+Deny by default (`docs/06-API/02` §2, §17–§22). Every route requires a bearer
+token, a tenant match, and one capability:
+
+| Operation | Capability |
+| --- | --- |
+| create | `case.create` |
+| read / list | `case.view` |
+| assign | `case.assign` |
+| non-close transition | `case.update` |
+| close | `case.close` |
+| reopen | `case.close` |
+
+Two state-dependent consequences are enforced in the store, not only at the
+boundary:
+
+- `POST /status` is guarded by `case.update`, but a target of `CLOSED` additionally
+  requires `case.close`, because closing is a different capability.
+- A reopen from `CLOSED` requires `case.close` even though its target is an
+  ordinary state.
+
+The store re-runs these checks against the loaded case, so a worker applying the
+same command gets the same decision.
+
+---
+
+## 5. Endpoints
+
+All paths are under `/api/v1/tenants/{tenantId}/cases`.
+
+### 5.1 Create
+
+`POST /api/v1/tenants/{tenantId}/cases`
+
+```json
+{
+  "case_type": "CUSTOMER_COMPLAINT",
+  "summary": "Customer reports a duplicate debit",
+  "priority": "HIGH",
+  "customer_reference": "CUST-1001",
+  "sla_due_at": "2026-10-20T10:00:00.000Z",
+  "request_id": "22222222-0000-0000-0000-000000000002"
+}
+```
+
+- `case_type` is a governed uppercase code (`^[A-Z][A-Z0-9_]{1,63}$`). The
+  catalogue is not modelled yet.
+- `priority` defaults to `NORMAL`.
+- `customer_reference` is a CBA-side reference, never authoritative.
+- `sla_due_at` is institutional policy. The platform never defaults a duration.
+- `request_id` links an existing TOVARYN request at creation. The link is stored
+  on `operational_request.case_id`. A missing request fails the whole creation.
+
+Returns `201` with the case. A keyed replay returns `200` (§7).
+
+### 5.2 Read and list
+
+`GET /api/v1/tenants/{tenantId}/cases/{caseId}`
+
+`GET /api/v1/tenants/{tenantId}/cases?status=&case_type=&assignee_subject=&limit=&cursor=`
+
+- Newest first, keyset paginated by `(opened_at, id)`. `limit` is 1–200, default
+  50.
+- The effective query is echoed in `page.filters`, so an empty page is
+  distinguishable from an unfiltered one.
+- Unknown or repeated query parameters are rejected.
+
+### 5.3 Assign
+
+`POST /api/v1/tenants/{tenantId}/cases/{caseId}/assign`
+
+```json
+{ "assignee_subject": "user:staff-2", "expected_version": 0 }
+```
+
+### 5.4 Status
+
+`POST /api/v1/tenants/{tenantId}/cases/{caseId}/status`
+
+```json
+{ "status": "RESOLVED", "expected_version": 2, "note": "Reversal raised." }
+```
+
+`note` is required when `status` is `RESOLVED`. Unknown body fields are rejected.
+
+### 5.5 Close and reopen
+
+`POST /api/v1/tenants/{tenantId}/cases/{caseId}/close`
+
+`POST /api/v1/tenants/{tenantId}/cases/{caseId}/reopen`
+
+```json
+{ "expected_version": 3 }
+```
+
+The named endpoints exist because the internal API catalogue names them; both
+apply the same transition table as `/status`.
+
+---
+
+## 6. Response
+
+```json
+{
+  "id": "33333333-0000-0000-0000-000000000003",
+  "tenant_id": "11111111-1111-1111-1111-111111111111",
+  "case_type": "CUSTOMER_COMPLAINT",
+  "status": "IN_PROGRESS",
+  "priority": "HIGH",
+  "summary": "Customer reports a duplicate debit",
+  "assignee_subject": "user:staff-2",
+  "customer_reference": "CUST-1001",
+  "resolution_note": null,
+  "linked_request_ids": ["22222222-0000-0000-0000-000000000002"],
+  "version": 2,
+  "opened_at": "2026-10-19T10:00:00.000Z",
+  "updated_at": "2026-10-19T12:00:00.000Z",
+  "sla_due_at": "2026-10-20T10:00:00.000Z",
+  "sla_state": "ON_TRACK",
+  "age_ms": 7200000,
+  "resolved_at": null,
+  "closed_at": null
+}
+```
+
+### 6.1 SLA and age
+
+- `age_ms` is milliseconds since `opened_at`.
+- `sla_state` is `ON_TRACK`, `BREACHED` or `COMPLETED`, or `null` when no SLA
+  policy applied.
+- `COMPLETED` covers `RESOLVED` and `CLOSED`, even if the clock is past due.
+- These fields are **informational** (BANKOS-CASE-151). Nothing is escalated,
+  notified or transitioned from them (BANKOS-CASE-152 needs a control design).
+
+---
+
+## 7. Idempotency
+
+Every state-changing case operation requires `Idempotency-Key`
+(`docs/06-API/05` §6, §27), and the human-readable rules are:
+
+- The key is scoped to tenant + authenticated client + operation + key (§7). The
+  client is the OIDC `azp`; when a token carries none, the subject is used as a
+  safe narrower partition.
+- The fingerprint covers the tenant, the target case (for commands) and the
+  payload. Reusing a key with different data is `409
+  BANKOS_IDEMPOTENCY_KEY_REUSED`, never a silent replay of the wrong effect (§9).
+- A same-key replay returns the case **without re-applying** the command and is
+  `200`, not `201`.
+- A replayed command returns the case as it stands now. The original response body
+  is not stored, so a later command may mean the replayed view is newer than the
+  original reply. The guarantee is "not applied twice", which is the one that
+  matters.
+- Response-reference is stored in `idempotency_record.response_reference` (§10):
+  B25a is the first keyed operation that produces a case rather than an
+  operational request, and `request_id` is FK-bound to `operational_request`.
+- Retention: `expires_at` is `null`. No institutional window is agreed
+  (decision register D11/D15), and inventing one would risk re-claiming a key
+  that still describes a completed effect (§20/§21).
+
+---
+
+## 8. Audit evidence
+
+Every mutation writes one append-only `audit_event` **inside the same
+transaction** as the case change
+(`docs/07-Database/11-Audit_Data_Model.md` §41):
+
+| Command | Action |
+| --- | --- |
+| create | `case.created` |
+| assign | `case.assigned` |
+| any other transition | `case.status_changed` |
+| resolve | `case.resolved` |
+| close | `case.closed` |
+| reopen | `case.reopened` |
+
+Each event records the tenant, the actor (`Principal.subject`), the case as
+`resource_type = CASE`, the before/after status and assignee, and the
+reassignment flag. If the audit write fails, the case mutation fails with it.
+
+Reads are not self-audited by B25a. "Sensitive access" (PRD §25) is a separate
+decision that belongs with the data-access auditing follow-up (B10).
+
+---
+
+## 9. Concurrency
+
+Every case carries a `version`. A command must send `expected_version`; the store
+updates with `WHERE version = expected_version` and increments on success. A
+stale caller gets `409 BANKOS_RESOURCE_VERSION_CONFLICT` and must reload. The
+transaction then rolls back, so the losing attempt leaves no audit event.
+
+The pure state machine deliberately cannot provide this guarantee; it is storage's
+job (the same split as B13a/B13b).
+
+---
+
+## 10. Errors
+
+| Code | Status | Meaning |
+| --- | --- | --- |
+| `BANKOS_VALIDATION_ERROR` | 400 | Field, body or query shape |
+| `BANKOS_IDEMPOTENCY_KEY_REQUIRED` | 400 | Missing header |
+| `BANKOS_IDEMPOTENCY_KEY_INVALID` | 400 | Key outside 8–255 characters |
+| `BANKOS_AUTH_INVALID_TOKEN` | 401 | No or invalid token |
+| `BANKOS_AUTH_PERMISSION_DENIED` | 403 | Missing capability, wrong tenant, or no staff record |
+| `BANKOS_CASE_NOT_FOUND` | 404 | No such case in the caller's tenant |
+| `BANKOS_REQUEST_NOT_FOUND` | 404 | The request to link does not exist |
+| `BANKOS_RESOURCE_VERSION_CONFLICT` | 409 | Stale `expected_version` |
+| `BANKOS_INVALID_STATE` | 409 | Illegal transition, reopen of a non-closed case, in-progress or unknown keyed request |
+| `BANKOS_CASE_RESOLUTION_REQUIRED` | 409 | Resolving without a note |
+| `BANKOS_IDEMPOTENCY_KEY_REUSED` | 409 | Same key, different payload |
+| `BANKOS_IDEMPOTENCY_RECORD_EXPIRED` | 409 | Key past its retention window |
+
+---
+
+## 11. Implementation notes
+
+- Domain: `apps/api/src/domain/case.ts` (pure; no I/O, no clock).
+- Store and transaction control: `apps/api/src/persistence/case-store.ts`.
+- Routes: `apps/api/src/http/case-routes.ts`, mounted by `createApp` only when a
+  case service is supplied.
+- Schema: `db/migrations/0007_case_lifecycle.sql` and
+  `db/migrations/0008_idempotency_response_reference.sql`.
+- Contract: `schemas/openapi/mvp-read-and-status.openapi.json` (`0.5.0-draft`).
+- The domain works in identity-provider subjects; the store translates to
+  `staff_user` rows. A subject with no staff row cannot open a case
+  (`unknown_actor`), because `case_record.opened_by` references one.
+
+---
+
+## 12. Known gaps and follow-ups
+
+1. **No customer-facing comments** — B25b; sending also needs B27.
+2. **No evidence** — B25b, append-only references to governed document storage.
+3. **No case-type catalogue** — `case_type` is shape-validated free text.
+4. **No team/queue assignment** — one staff subject only.
+5. **No `PENDING_APPROVAL` or resolution approval** — needs the Workflow module
+   and a reviewed closure policy (BANKOS-CASE-220).
+6. **No severity, escalation, warning or pause** — needs policy and a control
+   design (BANKOS-CASE-152).
+7. **No general association model** — request links use the existing FK.
+8. **No case timeline** — project it from `audit_event` rather than duplicate it.
+9. **No idempotency retention window** — decision D11/D15; `expires_at` is null.
+10. **Replay returns current state, not the original response body** — recorded
+    above; revisit if a client needs byte-identical replay.
+11. **Read access is not audited** — B10 data-access auditing.
+12. **New capability `case.update`** is added to the provisional role matrix and
+    must be reviewed with the institution like the rest of it.
+
+---
+
+## 13. Acceptance criteria
+
+- [x] Illegal transitions are refused; status is not settable.
+- [x] Concurrent writers cannot both decide; the stale one conflicts and leaves
+      no evidence.
+- [x] Every mutation writes its audit event in the same transaction.
+- [x] Closing a case cannot change a CBA operation's `UNKNOWN`.
+- [x] `npm test` and `npm run test:db` pass locally (recorded in the PR).
+
+---
+
+## 14. Reviewed decisions (2026-10-19)
+
+Reviewed before implementation; all five recommendations were accepted.
+
+1. **Lifecycle** — adopt the PRD vocabulary, defer `PENDING_APPROVAL` and
+   per-type configuration.
+2. **Assignment** — one `assignee_subject`, defer teams/queues.
+3. **Comments** — internal only, in B25b.
+4. **Evidence** — append-only references, in B25b.
+5. **Delivery** — B25a (spine) then B25b (annotations).

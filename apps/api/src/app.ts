@@ -12,6 +12,8 @@ import express from "express";
 import type { Express, NextFunction, Request, RequestHandler, Response } from "express";
 import { mountAuditRoutes } from "./http/audit-routes.js";
 import type { AuditRoutesOptions } from "./http/audit-routes.js";
+import { mountCaseRoutes } from "./http/case-routes.js";
+import type { CaseRoutesOptions } from "./http/case-routes.js";
 import { correlationIdOf, requestContext, requestIdOf } from "./http/correlation.js";
 import { normalizeError, notFoundError, toEnvelope } from "./http/errors.js";
 import { createLogger } from "./http/logging.js";
@@ -35,6 +37,12 @@ export interface AppOptions {
    * route that cannot authorize or persist.
    */
   audit?: AuditRoutesOptions;
+  /**
+   * B25a. The case routes are mounted only when a case service is supplied — the
+   * same honest default as `audit`: without an identity provider and a database
+   * (B08b) a mounted route could neither authorize nor persist.
+   */
+  cases?: CaseRoutesOptions;
 }
 
 /** Exported so route modules and tests can build apps with the same envelope. */
@@ -93,6 +101,10 @@ export function createApp(options: AppOptions = {}): Express {
 
   if (options.audit !== undefined) {
     mountAuditRoutes(app, options.audit);
+  }
+
+  if (options.cases !== undefined) {
+    mountCaseRoutes(app, options.cases);
   }
 
   app.use((_req, _res, next) => {

@@ -1,0 +1,548 @@
+// Case lifecycle (ticket B25a).
+//
+// Grounded in docs/03-Modules/Case_and_Complaint_Management_PRD.md:
+//   * BANKOS-CASE-110 lists a configurable lifecycle. Its MVP vocabulary is
+//     adopted here as a closed enum, with PENDING_APPROVAL deferred because
+//     closure approval uses the shared Workflow module (BANKOS-CASE-220) and no
+//     path exists to enter that state contractually.
+//   * BANKOS-CASE-111 — "Case transitions shall follow configured rules. Users
+//     shall not arbitrarily overwrite status." Hence an explicit transition
+//     table, not a settable status field.
+//   * BANKOS-CASE-131 — reassignment is auditable (done by the store, not here).
+//   * BANKOS-CASE-230/240/241 — closure and reopen, with prior closure history
+//     preserved (the append-only audit trail keeps it).
+//
+// Pure and deterministic: no I/O and no clock. Callers supply `at` and `now`, so
+// the same inputs always produce the same result and the same rules can run in
+// the worker as at the API boundary (AGENTS.md).
+//
+// Two layers, one entry point, mirroring the request workflow (B13a):
+//   authorizeCaseAction()  — may this principal act on this case at all?
+//   applyCaseCommand()     — is the transition legal?
+//   handleCaseCommand()    — composes both, in that order, so authorization can
+//                            never be skipped and a denial never leaks state.
+
+import { authorize } from "../auth/authorize.js";
+import type { AuthorizationDecision } from "../auth/authorize.js";
+import type { Permission, Principal } from "../auth/model.js";
+
+/** bankos-case-110 MVP vocabulary. PENDING_APPROVAL is deliberately absent. */
+export const CASE_STATUSES = [
+  "NEW",
+  "ASSIGNED",
+  "IN_PROGRESS",
+  "PENDING_EXTERNAL_INPUT",
+  "RESOLVED",
+  "CLOSED"
+] as const;
+export type CaseStatus = (typeof CASE_STATUSES)[number];
+
+export const CASE_PRIORITIES = ["LOW", "NORMAL", "HIGH"] as const;
+export type CasePriority = (typeof CASE_PRIORITIES)[number];
+
+/**
+ * BANKOS-CASE-151 names On track / Warning / Breached / Paused / Completed.
+ * Only three are derivable without a policy threshold: Warning needs a warning
+ * window and Paused needs a pause rule, so neither is invented here.
+ */
+export const CASE_SLA_STATES = ["ON_TRACK", "BREACHED", "COMPLETED"] as const;
+export type CaseSlaState = (typeof CASE_SLA_STATES)[number];
+
+/**
+ * The legal transitions. Every state's entry lists what it may become, so the
+ * graph is readable in one place and a new edge is a visible edit here rather
+ * than a condition buried in a handler.
+ *
+ *   NEW                       → ASSIGNED, IN_PROGRESS, RESOLVED
+ *   ASSIGNED                  → IN_PROGRESS, RESOLVED
+ *   IN_PROGRESS               → PENDING_EXTERNAL_INPUT, RESOLVED
+ *   PENDING_EXTERNAL_INPUT    → IN_PROGRESS, RESOLVED
+ *   RESOLVED                  → CLOSED, IN_PROGRESS   (un-resolve before closing)
+ *   CLOSED                    → IN_PROGRESS           (reopen, BANKOS-CASE-240)
+ *
+ * `ASSIGNED` is reached by the assign command, not by a status transition; it is
+ * a legal target here as well so a reassignment of a self-started case is
+ * expressible without a second rule.
+ */
+export const CASE_TRANSITIONS: Record<CaseStatus, readonly CaseStatus[]> = {
+  NEW: ["ASSIGNED", "IN_PROGRESS", "RESOLVED"],
+  ASSIGNED: ["IN_PROGRESS", "RESOLVED"],
+  IN_PROGRESS: ["PENDING_EXTERNAL_INPUT", "RESOLVED"],
+  PENDING_EXTERNAL_INPUT: ["IN_PROGRESS", "RESOLVED"],
+  RESOLVED: ["CLOSED", "IN_PROGRESS"],
+  CLOSED: ["IN_PROGRESS"]
+};
+
+const CASE_TYPE = /^[A-Z][A-Z0-9_]{1,63}$/;
+const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
+
+export function isCaseStatus(value: string): value is CaseStatus {
+  return (CASE_STATUSES as readonly string[]).includes(value);
+}
+
+export function isCasePriority(value: string): value is CasePriority {
+  return (CASE_PRIORITIES as readonly string[]).includes(value);
+}
+
+/** Case types are governed codes (`CUSTOMER_COMPLAINT`), not free text. */
+export function isCaseType(value: string): boolean {
+  return CASE_TYPE.test(value);
+}
+
+export function isIsoTimestamp(value: string): boolean {
+  return ISO_UTC.test(value) && !Number.isNaN(Date.parse(value));
+}
+
+export function canTransition(from: CaseStatus, to: CaseStatus): boolean {
+  return CASE_TRANSITIONS[from].includes(to);
+}
+
+export function isTerminalCase(status: CaseStatus): boolean {
+  return status === "CLOSED";
+}
+
+export interface CaseState {
+  caseId: string;
+  tenantId: string;
+  caseType: string;
+  status: CaseStatus;
+  priority: CasePriority;
+  summary: string;
+  /** Identity-provider subject of the assignee, or null when unassigned. */
+  assigneeSubject: string | null;
+  /** CBA-side customer reference, never authoritative (Data_Ownership_Model §3). */
+  customerReference: string | null;
+  /** Required while RESOLVED or CLOSED; cleared when the case leaves resolution. */
+  resolutionNote: string | null;
+  /** Authenticated subject that opened the case. */
+  openedBySubject: string;
+  openedAt: string;
+  updatedAt: string;
+  /** Policy-supplied. Null means no SLA policy applied to this case. */
+  slaDueAt: string | null;
+  resolvedAt: string | null;
+  closedAt: string | null;
+  /** Optimistic lock. Every successful command increments this by exactly one. */
+  version: number;
+}
+
+export interface CreateCaseInput {
+  caseId: string;
+  tenantId: string;
+  caseType: string;
+  summary: string;
+  priority?: CasePriority;
+  customerReference?: string | null;
+  /** Policy-supplied. The platform never defaults a due time. */
+  slaDueAt?: string | null;
+  openedBySubject: string;
+  at: string;
+}
+
+/**
+ * A new case. The boundary validates field shapes; this function enforces the
+ * invariants without which the state would be internally inconsistent. It throws
+ * rather than returning an error because a caller that reaches here with a
+ * malformed value has a defect, not a user error.
+ */
+export function createCase(input: CreateCaseInput): CaseState {
+  if (!isCaseType(input.caseType)) {
+    throw new RangeError("caseType must be an uppercase code such as CUSTOMER_COMPLAINT");
+  }
+  if (input.summary.trim() === "") {
+    throw new RangeError("summary must not be blank");
+  }
+  if (input.priority !== undefined && !isCasePriority(input.priority)) {
+    throw new RangeError(`priority must be one of: ${CASE_PRIORITIES.join(", ")}`);
+  }
+  if (input.slaDueAt != null && !isIsoTimestamp(input.slaDueAt)) {
+    throw new RangeError("slaDueAt must be an ISO-8601 UTC timestamp");
+  }
+  if (!isIsoTimestamp(input.at)) {
+    throw new RangeError("at must be an ISO-8601 UTC timestamp");
+  }
+
+  return {
+    caseId: input.caseId,
+    tenantId: input.tenantId,
+    caseType: input.caseType,
+    status: "NEW",
+    priority: input.priority ?? "NORMAL",
+    summary: input.summary,
+    assigneeSubject: null,
+    customerReference: input.customerReference ?? null,
+    resolutionNote: null,
+    openedBySubject: input.openedBySubject,
+    openedAt: input.at,
+    updatedAt: input.at,
+    slaDueAt: input.slaDueAt ?? null,
+    resolvedAt: null,
+    closedAt: null,
+    version: 0
+  };
+}
+
+export interface AssignCaseCommand {
+  type: "assign";
+  actor: string;
+  assigneeSubject: string;
+  expectedVersion: number;
+  at: string;
+}
+
+export interface TransitionCaseCommand {
+  type: "transition";
+  actor: string;
+  targetStatus: CaseStatus;
+  expectedVersion: number;
+  at: string;
+  /** Required when targetStatus is RESOLVED; ignored otherwise. */
+  note?: string;
+}
+
+export type CaseCommand = AssignCaseCommand | TransitionCaseCommand;
+export type CaseAction = CaseCommand["type"];
+
+export type CaseErrorCode =
+  // authorization (checked first, so a denial never leaks state)
+  | "missing_permission"
+  | "tenant_mismatch"
+  | "out_of_scope_branch"
+  // state rules
+  | "version_conflict"
+  | "invalid_transition"
+  | "resolution_note_required"
+  | "assignee_required"
+  | "already_closed";
+
+export interface CaseError {
+  code: CaseErrorCode;
+  message: string;
+}
+
+/**
+ * Error codes a caller that has to *find* the case first, or resolve an identity,
+ * can produce outside the pure rules. Kept separate so this module's contract
+ * stays narrow (the same split as the request workflow's service errors).
+ */
+export type CaseServiceErrorCode =
+  | CaseErrorCode
+  | "not_found"
+  | "unknown_actor"
+  | "link_target_not_found"
+  // API idempotency outcomes (docs/06-API/05-Idempotency.md §9, §12, §16, §21)
+  | "idempotency_conflict"
+  | "idempotency_in_progress"
+  | "idempotency_expired"
+  | "unknown_outcome";
+
+export interface CaseServiceError {
+  code: CaseServiceErrorCode;
+  message: string;
+}
+
+export type CaseApplyResult = { ok: true; state: CaseState } | { ok: false; error: CaseError };
+export type CaseServiceResult = { ok: true; state: CaseState } | { ok: false; error: CaseServiceError };
+
+/**
+ * Capability per command. Closing and reopening are governed by `case.close`
+ * (BANKOS-CASE-120/230/240); every other transition and reassignment is
+ * `case.update`/`case.assign`. A reopen is recognised by the *current* status
+ * being CLOSED, because its target (IN_PROGRESS) is an ordinary transition.
+ */
+function permissionFor(state: CaseState, command: CaseCommand): Permission {
+  if (command.type === "assign") return "case.assign";
+  if (state.status === "CLOSED" || command.targetStatus === "CLOSED") return "case.close";
+  return "case.update";
+}
+
+/** May this principal open a case in this tenant? */
+export function authorizeCaseCreate(principal: Principal, tenantId: string): AuthorizationDecision {
+  return authorize(principal, { permission: "case.create", tenantId });
+}
+
+/** May this principal act on this case at all? */
+export function authorizeCaseAction(
+  principal: Principal,
+  state: CaseState,
+  command: CaseCommand
+): AuthorizationDecision {
+  return authorize(principal, { permission: permissionFor(state, command), tenantId: state.tenantId });
+}
+
+const DENIAL_MESSAGE: Record<string, string> = {
+  missing_permission: "You do not have permission to perform this action.",
+  tenant_mismatch: "The requested resource belongs to another tenant.",
+  out_of_scope_branch: "The requested resource is outside your branch scope."
+};
+
+/** Authorization first, so a denial is a denial and not a state disclosure. */
+export function handleCaseCommand(
+  principal: Principal,
+  state: CaseState,
+  command: CaseCommand
+): CaseApplyResult {
+  const decision = authorizeCaseAction(principal, state, command);
+  if (!decision.allowed) {
+    return {
+      ok: false,
+      error: { code: decision.reason, message: DENIAL_MESSAGE[decision.reason] ?? "Not authorized." }
+    };
+  }
+  return applyCaseCommand(state, command);
+}
+
+function isBlank(value: string | undefined): boolean {
+  return value === undefined || value.trim() === "";
+}
+
+/**
+ * Apply a command. Ordering is deliberate:
+ *   1. optimistic lock, 2. assignment rules, 3. transition rules.
+ * A stale command therefore fails on the lock even if it would also be illegal.
+ */
+export function applyCaseCommand(state: CaseState, command: CaseCommand): CaseApplyResult {
+  if (command.expectedVersion !== state.version) {
+    return {
+      ok: false,
+      error: {
+        code: "version_conflict",
+        message: `Case ${state.caseId} has moved on (expected version ${command.expectedVersion}, current ${state.version}).`
+      }
+    };
+  }
+
+  if (command.type === "assign") {
+    return applyAssign(state, command);
+  }
+  return applyTransition(state, command);
+}
+
+function applyAssign(state: CaseState, command: AssignCaseCommand): CaseApplyResult {
+  if (isBlank(command.assigneeSubject)) {
+    return { ok: false, error: { code: "assignee_required", message: "An assignee is required." } };
+  }
+  // Assignment is a pre-resolution activity. Reassigning a resolved or closed
+  // case would suggest work is expected on it, which the lifecycle denies.
+  if (state.status === "RESOLVED" || state.status === "CLOSED") {
+    return {
+      ok: false,
+      error: {
+        code: "invalid_transition",
+        message: `A ${state.status} case cannot be reassigned.`
+      }
+    };
+  }
+  return {
+    ok: true,
+    state: {
+      ...state,
+      assigneeSubject: command.assigneeSubject,
+      // A new case becomes ASSIGNED; an in-flight case keeps its status.
+      status: state.status === "NEW" ? "ASSIGNED" : state.status,
+      version: state.version + 1,
+      updatedAt: command.at
+    }
+  };
+}
+
+function applyTransition(state: CaseState, command: TransitionCaseCommand): CaseApplyResult {
+  if (!isCaseStatus(command.targetStatus)) {
+    return {
+      ok: false,
+      error: { code: "invalid_transition", message: "targetStatus is not a known case status." }
+    };
+  }
+
+  if (!canTransition(state.status, command.targetStatus)) {
+    // A reopen of an already-open case is the most common mistake, so it gets a
+    // clearer message than a generic illegal transition.
+    if (state.status !== "CLOSED" && command.targetStatus === state.status) {
+      return {
+        ok: false,
+        error: { code: "invalid_transition", message: `Case is already ${state.status}.` }
+      };
+    }
+    return {
+      ok: false,
+      error: {
+        code: "invalid_transition",
+        message: `A ${state.status} case cannot move to ${command.targetStatus}.`
+      }
+    };
+  }
+
+  if (command.targetStatus === "RESOLVED" && isBlank(command.note)) {
+    return {
+      ok: false,
+      error: { code: "resolution_note_required", message: "A resolution note is required to resolve a case." }
+    };
+  }
+
+  const target = command.targetStatus;
+  const resolving = target === "RESOLVED";
+  const closing = target === "CLOSED";
+
+  return {
+    ok: true,
+    state: {
+      ...state,
+      status: target,
+      version: state.version + 1,
+      updatedAt: command.at,
+      // The timestamps follow the status exactly, so they cannot drift from it
+      // (the migration enforces the same invariant in the database).
+      resolvedAt: resolving || closing ? state.resolvedAt ?? command.at : null,
+      closedAt: closing ? command.at : null,
+      resolutionNote: resolving ? (command.note as string) : closing ? state.resolutionNote : null
+    }
+  };
+}
+
+/**
+ * BANKOS-CASE-151, restricted to what is derivable without inventing a policy
+ * threshold. Returns null when no SLA policy applied. Informational only: a
+ * breach flags and reports; nothing is auto-escalated (BANKOS-CASE-152 needs a
+ * control design of its own).
+ */
+export function caseSlaState(state: CaseState, now: string): CaseSlaState | null {
+  if (state.slaDueAt === null) return null;
+  if (state.status === "RESOLVED" || state.status === "CLOSED") return "COMPLETED";
+  return Date.parse(now) >= Date.parse(state.slaDueAt) ? "BREACHED" : "ON_TRACK";
+}
+
+/** Milliseconds since the case was opened. Never negative on a sane clock. */
+export function caseAgeMs(state: CaseState, now: string): number {
+  return Date.parse(now) - Date.parse(state.openedAt);
+}
+
+// ── List cursors (§44: keyset pagination, never offset) ──────────────────────
+
+export interface CaseCursor {
+  openedAt: string;
+  id: string;
+}
+
+/**
+ * Cursors are opaque to clients and carry no secret — just the sort key of the
+ * last row. They are not signed: forging one can only move a caller within the
+ * tenant-scoped result set it is already authorized to read.
+ */
+export function encodeCaseCursor(cursor: CaseCursor): string {
+  return Buffer.from(JSON.stringify({ t: cursor.openedAt, i: cursor.id }), "utf8").toString("base64url");
+}
+
+const CURSOR_RAW = /^[A-Za-z0-9_-]{1,1024}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function decodeCaseCursor(raw: string): CaseCursor | null {
+  if (!CURSOR_RAW.test(raw)) return null;
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(Buffer.from(raw, "base64url").toString("utf8"));
+  } catch {
+    return null;
+  }
+
+  if (parsed === null || typeof parsed !== "object") return null;
+  const { t, i } = parsed as { t?: unknown; i?: unknown };
+  if (typeof t !== "string" || typeof i !== "string") return null;
+  if (!isIsoTimestamp(t) || !UUID.test(i)) return null;
+
+  return { openedAt: t, id: i };
+}
+
+export const CASE_PAGE_LIMIT_DEFAULT = 50;
+export const CASE_PAGE_LIMIT_MAX = 200;
+
+export interface CaseQuery {
+  tenantId: string;
+  status?: CaseStatus;
+  caseType?: string;
+  assigneeSubject?: string;
+  limit: number;
+  cursor?: CaseCursor | null;
+}
+
+export interface CasePage {
+  cases: CaseState[];
+  /** The raw sort key of the last returned row, or null on the last page. */
+  nextCursor: CaseCursor | null;
+}
+
+// ── Service seam ─────────────────────────────────────────────────────────────
+// The HTTP route depends on this interface, not on PostgreSQL, so the boundary
+// can be tested with a fake exactly as the audit route is. The durable
+// implementation lives in persistence/case-store.ts.
+
+export interface CreateCaseRequest {
+  caseType: string;
+  summary: string;
+  priority?: CasePriority;
+  customerReference?: string | null;
+  /** Policy-supplied. The platform never defaults a due time. */
+  slaDueAt?: string | null;
+  /**
+   * Optional TOVARYN request to link at creation (PRD §8 / LMD §25). The link is
+   * stored on `operational_request.case_id`, which already exists, rather than a
+   * new association table; a general association model is deferred.
+   */
+  requestId?: string | null;
+}
+
+/** A case plus the derived references the API returns with it. */
+export interface CaseView {
+  state: CaseState;
+  linkedRequestIds: string[];
+}
+
+export interface CaseViewPage {
+  cases: CaseView[];
+  nextCursor: CaseCursor | null;
+}
+
+export type CaseViewOutcome =
+  | {
+      ok: true;
+      view: CaseView;
+      /**
+       * True when this response is the replay of an earlier keyed request. The
+       * effect was not applied again; the view is the case as it stands now.
+       */
+      replayed?: boolean;
+    }
+  | { ok: false; error: CaseServiceError };
+
+/**
+ * The caller-supplied part of an idempotency claim. The store derives the tenant,
+ * the §7 scope (the authenticated client) and the retention window, so a route
+ * cannot accidentally widen or forget them.
+ */
+export interface CaseIdempotency {
+  key: string;
+  /** Stable operation name, e.g. `case.assign`. */
+  operation: string;
+  /** From `requestFingerprint()` over the tenant, target and payload. */
+  fingerprint: string;
+  /** Caller-supplied clock, so idempotency decisions are deterministic. */
+  at: string;
+}
+
+export interface CaseService {
+  create(
+    principal: Principal,
+    tenantId: string,
+    request: CreateCaseRequest,
+    idempotency?: CaseIdempotency
+  ): Promise<CaseViewOutcome>;
+  get(tenantId: string, caseId: string): Promise<CaseView | null>;
+  list(query: CaseQuery): Promise<CaseViewPage>;
+  command(
+    principal: Principal,
+    tenantId: string,
+    caseId: string,
+    command: CaseCommand,
+    idempotency?: CaseIdempotency
+  ): Promise<CaseViewOutcome>;
+}

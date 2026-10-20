@@ -217,6 +217,22 @@ export function requestNotFoundError(): ApiError {
   return new ApiError("BANKOS_REQUEST_NOT_FOUND", "not_found", 404, "The requested request was not found.");
 }
 
+/** A referenced case does not exist (B25a). Same convention and example code. */
+export function caseNotFoundError(): ApiError {
+  return new ApiError("BANKOS_CASE_NOT_FOUND", "not_found", 404, "The requested case was not found.");
+}
+
+/** Resolving a case requires a note (BANKOS-CASE-210). Absent is a business rejection. */
+export function caseResolutionRequiredError(): ApiError {
+  return new ApiError(
+    "BANKOS_CASE_RESOLUTION_REQUIRED",
+    "business_rejection",
+    409,
+    "A resolution note is required to resolve a case.",
+    [{ field: "note", code: "required", message: "Supply a resolution note." }]
+  );
+}
+
 /**
  * The caller authenticated, but their subject has no provisioned staff record in
  * this tenant. Distinguished from a missing permission by an error detail; no new

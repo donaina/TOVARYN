@@ -432,6 +432,22 @@ Case
 - closed_at
 ```
 
+## 24.1 Implemented reference-MVP subset (B25a)
+
+The reference MVP implements one table, `case_record`, not the full conceptual
+entity. The mapping is deliberate and recorded here so the difference is not
+mistaken for the intended end state:
+
+| Conceptual | MVP implementation | Note |
+| --- | --- | --- |
+| `customer_id` | `customer_reference` | A CBA-side reference, not an authoritative key (`02-Data_Ownership_Model.md` §3). |
+| `owner_type` / `owner_id` | `assignee_subject` | One identity-provider subject. Team/queue ownership needs a directory that does not exist yet. |
+| status | `status` | Closed MVP vocabulary; see `docs/06-API/16-Case_Management.md` §3. |
+| priority | `priority` | `LOW`/`NORMAL`/`HIGH`. |
+| — | `sla_due_at`, `resolved_at`, `updated_at`, `version` | Policy-supplied SLA, resolution time and the optimistic lock. |
+| `CaseAssignment` | *(not modelled)* | Reassignment is an audited field change, not a separate entity, in B25a. |
+| `CaseComment`, `CaseTask`, `CaseTimelineEntry`, `CaseAssociation`, `ComplaintDetails`, `CaseResolution` | *(not modelled)* | B25b and later. Request links use the existing `operational_request.case_id`; a general association model is deferred. |
+
 ---
 
 # 25. Case Associations

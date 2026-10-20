@@ -1,5 +1,38 @@
 # TOVARYN Database Changelog
 
+## v1.5.0-draft — 2026-10-19
+
+Completed the MVP case record and generalised the idempotency response reference
+(ticket B25a).
+
+`0007_case_lifecycle.sql`:
+
+- Replaces the 0001 three-state check with the PRD vocabulary
+  `NEW`/`ASSIGNED`/`IN_PROGRESS`/`PENDING_EXTERNAL_INPUT`/`RESOLVED`/`CLOSED`,
+  migrating `OPEN → NEW` and `PENDING → IN_PROGRESS`.
+- Adds `priority` (`LOW`/`NORMAL`/`HIGH`), `assignee_subject` (identity-provider
+  subject, no FK), `customer_reference` (CBA-side, not authoritative),
+  `resolution_note`, `sla_due_at`, `resolved_at`, `updated_at` and the `version`
+  optimistic lock.
+- Backfills `resolved_at` and `closed_at` for pre-existing `CLOSED` rows from
+  `opened_at`, so the new consistency check holds on populated databases.
+- Adds invariants: `resolved_at` exactly for `RESOLVED`/`CLOSED`, `closed_at`
+  exactly for `CLOSED`, and a non-negative `version`. The resolution-note
+  requirement is enforced by the case command, not a column check, because it
+  belongs to the transition rather than to the stored shape.
+- Adds queue (`status`, `priority`, `opened_at`), type and assignee indexes.
+
+`0008_idempotency_response_reference.sql`:
+
+- Adds the `docs/06-API/05` §10 generic `response_reference`. 0004 reused
+  `request_id` because the only keyed operation produced an operational request;
+  B25a produces a case, and `request_id` is FK-bound to `operational_request`.
+- Backfills existing rows from `request_id` (exact, not a guess) and requires a
+  `COMPLETED` record to name what it produced.
+
+No table is dropped and no existing column is removed. `scripts/db.sh`'s
+expected-table list is unchanged.
+
 ## v1.4.1-draft — 2026-10-19
 
 Documentation only; no schema change (ticket B12.1).

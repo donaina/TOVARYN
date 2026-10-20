@@ -47,8 +47,14 @@ export interface IdempotencyClaim {
   key: string;
   /** From `requestFingerprint()`. §10 `request_hash`. */
   fingerprint: string;
-  /** §20: retention is a policy, so the caller supplies the window. */
-  expiresAt: string;
+  /**
+   * §20: retention is a policy, so the caller supplies the window. `null` means
+   * no window has been agreed yet: the record is retained and never treated as
+   * expired. That is the safe direction — an expired record that still describes a
+   * completed effect would invite the duplicate the header exists to prevent.
+   * The institutional duration is unresolved (decision register D11/D15).
+   */
+  expiresAt: string | null;
   /** Caller-supplied "now", so decisions are deterministic and testable. */
   at: string;
 }
@@ -58,12 +64,21 @@ export interface IdempotencyClaim {
  * client it is given — anything written through another connection is outside the
  * atomicity §32 requires.
  */
-export type IdempotencyWork = (client: PoolClient) => Promise<{ requestId: string }>;
+export type IdempotencyWork = (client: PoolClient) => Promise<{
+  /**
+   * §10 `response_reference`: the record this key produced. A replay returns it,
+   * so the effect is never re-derived from mutable state.
+   */
+  responseReference: string;
+  /** Set only when the produced record is an operational request. */
+  requestId?: string | null;
+}>;
 
 export interface IdempotencyRecordRow {
   id: string;
   request_fingerprint: string;
   request_id: string | null;
+  response_reference: string | null;
   status: IdempotencyStatus;
   expires_at: Date | null;
 }
@@ -78,7 +93,7 @@ RETURNING id`;
 // FOR UPDATE so that two concurrent losers cannot both act on the same row: the
 // second waits for the first to commit and then re-reads the committed version.
 const SELECT_SQL = `
-SELECT id, request_fingerprint, request_id, status, expires_at
+SELECT id, request_fingerprint, request_id, response_reference, status, expires_at
   FROM idempotency_record
  WHERE tenant_id = $1
    AND scope = $2
@@ -89,7 +104,8 @@ SELECT id, request_fingerprint, request_id, status, expires_at
 const COMPLETE_SQL = `
 UPDATE idempotency_record
    SET status = 'COMPLETED',
-       request_id = $2
+       request_id = $2,
+       response_reference = $3
  WHERE id = $1`;
 
 type ClaimAttempt =
@@ -105,7 +121,7 @@ async function claimOrLoad(client: PoolClient, claim: IdempotencyClaim): Promise
     claim.operation,
     claim.key,
     claim.fingerprint,
-    new Date(claim.expiresAt)
+    claim.expiresAt === null ? null : new Date(claim.expiresAt)
   ]);
 
   if (inserted.rows.length === 1) {
@@ -183,10 +199,19 @@ export async function withIdempotency(
     const attempt = await settleClaim(client, claim);
 
     if (attempt.kind === "claimed") {
-      const { requestId } = await work(client);
-      await client.query(COMPLETE_SQL, [attempt.recordId, requestId]);
+      const produced = await work(client);
+      await client.query(COMPLETE_SQL, [
+        attempt.recordId,
+        produced.requestId ?? null,
+        produced.responseReference
+      ]);
       await client.query("COMMIT");
-      return { outcome: "created", recordId: attempt.recordId, requestId };
+      return {
+        outcome: "created",
+        recordId: attempt.recordId,
+        requestId: produced.requestId ?? null,
+        responseReference: produced.responseReference
+      };
     }
 
     const row = attempt.row;
@@ -207,7 +232,11 @@ export async function withIdempotency(
       return { outcome: "expired" };
     }
 
-    const reference = { recordId: row.id, requestId: row.request_id };
+    const reference = {
+      recordId: row.id,
+      requestId: row.request_id,
+      responseReference: row.response_reference
+    };
 
     switch (row.status) {
       case "COMPLETED":
