@@ -408,7 +408,8 @@ has barely started *building*. Judge progress by verified evidence in
 
 ### 2026-10-21 — B27a: notification core (sandbox)
 - **Issue #41**, branch `feat/B27a-notification-core`, based on `main`
-  `9f21350`. Draft PR opened after the first gate; not self-merged.
+  `9f21350`; draft PR [#42](https://github.com/donaina/TOVARYN/pull/42) opened,
+  not self-merged.
 - **Reviewed decisions (2026-10-20):** split B27a/B27b; email sandbox first;
   no customer contact for a `PROVISIONAL` outcome; seeded governed templates;
   B27a excludes business-event wiring, worker loop, template admin, preferences,
