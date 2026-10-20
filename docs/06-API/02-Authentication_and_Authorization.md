@@ -293,6 +293,8 @@ Examples:
 ```text id="authapi4"
 case.view
 case.assign
+case.comment
+case.evidence
 case.close
 workflow.approve
 partner.suspend

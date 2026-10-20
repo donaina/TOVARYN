@@ -96,7 +96,8 @@ describe("migrations applied to a database that already has data", { skip: !hasD
       "0005_outbox_envelope_and_inbox.sql",
       "0006_audit_event.sql",
       "0007_case_lifecycle.sql",
-      "0008_idempotency_response_reference.sql"
+      "0008_idempotency_response_reference.sql",
+      "0009_case_annotations.sql"
     ]);
   });
 
@@ -443,6 +444,77 @@ describe("migrations applied to a database that already has data", { skip: !hasD
         [TENANT]
       ),
       /idempotency_record_response_reference_check/
+    );
+  });
+
+  // ── 0009: internal comments and evidence references ────────────────────────
+
+  it("0009 adds the annotation tables without disturbing existing cases", async () => {
+    const tables = await pool.query(
+      `SELECT table_name FROM information_schema.tables
+        WHERE table_schema = 'public' AND table_name IN ('case_comment', 'case_evidence')
+        ORDER BY table_name`
+    );
+    assert.deepEqual(
+      tables.rows.map((row) => row.table_name),
+      ["case_comment", "case_evidence"]
+    );
+
+    const cases = await pool.query(
+      `SELECT count(*)::int AS n FROM case_record
+        WHERE id IN (
+          'dddddddd-0000-0000-0000-000000000001',
+          'dddddddd-0000-0000-0000-000000000002',
+          'dddddddd-0000-0000-0000-000000000003'
+        )`
+    );
+    assert.equal(cases.rows[0].n, 3);
+  });
+
+  it("0009 keeps customer-facing comments impossible until B27", async () => {
+    await assert.rejects(
+      pool.query(
+        `INSERT INTO case_comment (id, tenant_id, case_id, author_id, visibility, body)
+         VALUES ('ffffffff-0000-0000-0000-000000000001', $1, 'dddddddd-0000-0000-0000-000000000001', $2, 'CUSTOMER', 'hello')`,
+        [TENANT, MAKER]
+      ),
+      /case_comment_visibility_check/
+    );
+  });
+
+  it("0009 makes both annotation tables append-only at the database", async () => {
+    const { rows } = await pool.query(
+      `SELECT tgname FROM pg_trigger
+        WHERE tgrelid IN ('case_comment'::regclass, 'case_evidence'::regclass) AND NOT tgisinternal
+        ORDER BY tgname`
+    );
+    assert.deepEqual(
+      rows.map((row) => row.tgname),
+      [
+        "case_comment_no_delete",
+        "case_comment_no_truncate",
+        "case_comment_no_update",
+        "case_evidence_no_delete",
+        "case_evidence_no_truncate",
+        "case_evidence_no_update"
+      ]
+    );
+  });
+
+  it("0009 refuses the same document twice within one case", async () => {
+    await pool.query(
+      `INSERT INTO case_evidence (id, tenant_id, case_id, document_reference, title, added_by)
+       VALUES ('ffffffff-0000-0000-0000-000000000002', $1, 'dddddddd-0000-0000-0000-000000000001', 'DOC-MIG-1', 'First', $2)`,
+      [TENANT, MAKER]
+    );
+
+    await assert.rejects(
+      pool.query(
+        `INSERT INTO case_evidence (id, tenant_id, case_id, document_reference, title, added_by)
+         VALUES ('ffffffff-0000-0000-0000-000000000003', $1, 'dddddddd-0000-0000-0000-000000000001', 'DOC-MIG-1', 'Second', $2)`,
+        [TENANT, MAKER]
+      ),
+      /case_evidence_document_unique/
     );
   });
 });

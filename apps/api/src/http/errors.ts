@@ -234,6 +234,21 @@ export function caseResolutionRequiredError(): ApiError {
 }
 
 /**
+ * The same document is already attached to this case (B25b, BANKOS-CASE-181).
+ * Evidence is not versioned in place; the document platform mints a new
+ * reference for a new version.
+ */
+export function caseEvidenceDuplicateError(): ApiError {
+  return new ApiError(
+    "BANKOS_CASE_EVIDENCE_DUPLICATE",
+    "business_rejection",
+    409,
+    "This document is already attached to the case.",
+    [{ field: "document_reference", code: "duplicate", message: "Use the document platform's new version reference." }]
+  );
+}
+
+/**
  * The caller authenticated, but their subject has no provisioned staff record in
  * this tenant. Distinguished from a missing permission by an error detail; no new
  * BANKOS_* code is introduced.

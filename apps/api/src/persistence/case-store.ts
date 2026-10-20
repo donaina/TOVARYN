@@ -47,12 +47,16 @@ import {
   type CreateCaseRequest
 } from "../domain/case.js";
 import { appendAuditEvent } from "./audit-store.js";
-import { withIdempotency, type IdempotencyClaim } from "./idempotency-store.js";
-
-/** The minimal database surface the reader needs, so a pool and client both fit. */
-export interface CaseQueryable {
-  query(text: string, values?: unknown[]): Promise<{ rows: unknown[]; rowCount?: number | null }>;
-}
+import { createCaseAnnotationMethods } from "./case-annotation-store.js";
+import {
+  CaseRuleError,
+  claimFor,
+  idempotencyFailure,
+  runInTransaction,
+  staffIdFor,
+  type CaseQueryable
+} from "./case-support.js";
+import { withIdempotency } from "./idempotency-store.js";
 
 const CASE_COLUMNS = `
   c.id, c.tenant_id, c.case_type, c.status, c.priority, c.summary,
@@ -91,8 +95,6 @@ SELECT ${CASE_COLUMNS}
   FROM case_record c
   JOIN staff_user opener ON opener.id = c.opened_by
  WHERE c.tenant_id = $1`;
-
-const STAFF_SQL = `SELECT id FROM staff_user WHERE tenant_id = $1 AND external_subject = $2`;
 
 const INSERT_SQL = `
 INSERT INTO case_record
@@ -204,43 +206,6 @@ function actionForTransition(from: CaseStatus, to: CaseStatus): string {
 }
 
 /**
- * A domain refusal, carried as an exception so every transaction boundary —
- * plain or idempotency-owned — rolls back before it is turned into a response.
- * Returning a result instead would let a caller commit an empty transaction,
- * which is harmless but hides the intent.
- */
-class CaseRuleError extends Error {
-  constructor(readonly detail: CaseServiceError) {
-    super(detail.message);
-    this.name = "CaseRuleError";
-  }
-}
-
-/** ROLLBACK can itself fail on a dead connection; the original error matters more. */
-async function safeRollback(client: PoolClient): Promise<void> {
-  try {
-    await client.query("ROLLBACK");
-  } catch {
-    // Ignored: the connection is already unusable and the caller sees the cause.
-  }
-}
-
-async function runInTransaction<T>(pool: Pool, work: (client: PoolClient) => Promise<T>): Promise<T> {
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    const result = await work(client);
-    await client.query("COMMIT");
-    return result;
-  } catch (error) {
-    await safeRollback(client);
-    throw error;
-  } finally {
-    client.release();
-  }
-}
-
-/**
  * Create inside an open transaction. Kept separate from transaction control so
  * the same effect can run under `withIdempotency`'s claim (§32) or under a plain
  * transaction for a worker.
@@ -261,13 +226,7 @@ async function createInClient(
   }
 
   // The opener must have a staff row: `case_record.opened_by` references one.
-  const staffRow = await client.query(STAFF_SQL, [tenantId, principal.subject]);
-  if ((staffRow.rowCount ?? 0) === 0) {
-    throw new CaseRuleError({
-      code: "unknown_actor",
-      message: "The authenticated subject has no staff record in this tenant."
-    });
-  }
+  await staffIdFor(client, tenantId, principal.subject);
 
   const state = buildCase({
     caseId: randomUUID(),
@@ -391,56 +350,6 @@ async function commandInClient(
   });
 
   return { state: next, linkedRequestIds: await linkedRequestIds(client, tenantId, caseId) };
-}
-
-function claimFor(
-  principal: Principal,
-  tenantId: string,
-  idempotency: CaseIdempotency
-): IdempotencyClaim {
-  return {
-    tenantId,
-    // §7 scope: the client, not the user. When the token carries no `azp`, the
-    // subject is a safe narrower partition — two callers can never collide.
-    scope: principal.clientId ?? principal.subject,
-    operation: idempotency.operation,
-    key: idempotency.key,
-    fingerprint: idempotency.fingerprint,
-    // §20: no institutional window is agreed yet (D11/D15), so the record is
-    // retained rather than given an invented expiry.
-    expiresAt: null,
-    at: idempotency.at
-  };
-}
-
-/** Translate an idempotency outcome that did not produce a fresh effect. */
-function idempotencyFailure(
-  outcome: Exclude<Awaited<ReturnType<typeof withIdempotency>>["outcome"], "created">
-): CaseServiceError {
-  switch (outcome) {
-    case "conflict":
-      return {
-        code: "idempotency_conflict",
-        message: "This Idempotency-Key was already used for a different request."
-      };
-    case "expired":
-      return {
-        code: "idempotency_expired",
-        message: "This Idempotency-Key is past its retention window. Generate a new key."
-      };
-    case "in_progress":
-      return {
-        code: "idempotency_in_progress",
-        message: "A request with this Idempotency-Key is still in progress."
-      };
-    case "unknown_outcome":
-      return {
-        code: "unknown_outcome",
-        message: "The original request's outcome is unknown; resolve it by enquiry before retrying."
-      };
-    default:
-      return { code: "unknown_outcome", message: "The idempotency outcome could not be determined." };
-  }
 }
 
 export function createCaseService(pool: Pool): CaseService {
@@ -597,6 +506,10 @@ export function createCaseService(pool: Pool): CaseService {
         cases: states.map((state) => ({ state, linkedRequestIds: links.get(state.caseId) ?? [] })),
         nextCursor: hasMore && last !== undefined ? { openedAt: last.openedAt, id: last.caseId } : null
       };
-    }
+    },
+
+    // B25b. Kept in a sibling module so the lifecycle store does not grow a
+    // second concern, but exposed through the same `CaseService` seam.
+    ...createCaseAnnotationMethods(pool)
   };
 }

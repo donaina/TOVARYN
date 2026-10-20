@@ -1,12 +1,12 @@
 ---
 id: BOS-API-CASE-001
 title: Case Management API
-version: 1.0.0-draft
+version: 1.0.1-draft
 status: Draft
 owner: API Platform & Architecture
 category: API
 parent: TOVARYN API Documentation
-last_updated: 2026-10-19
+last_updated: 2026-10-20
 ---
 
 # TOVARYN Case Management API
@@ -18,9 +18,10 @@ the API surface for the MVP part of
 `docs/03-Modules/Case_and_Complaint_Management_PRD.md` §5–§11 and §25, over the
 storage defined in `docs/07-Database/03-Logical_Data_Model.md` §23–§25.
 
-It does **not** define complaints, comments, evidence, tasks, queues, resolution
-approval, reporting or escalation. Those remain in the PRD and are delivered by
-later tickets (B25b and beyond).
+It does **not** define complaints, tasks, queues, resolution approval, reporting
+or escalation. Internal comments and evidence references are implemented by B25b
+and defined in `17-Case_Annotations.md`; customer-facing communication remains
+behind B27.
 
 ---
 
@@ -43,7 +44,7 @@ Deliberately absent, with the reason:
 | `PENDING_APPROVAL` | Closure approval uses the shared Workflow module (BANKOS-CASE-220). No path exists yet to enter the state contractually. |
 | Per-type lifecycle configuration | BANKOS-CASE-110 says the lifecycle is configurable; configuration is a product feature of its own. The MVP uses one fixed graph. |
 | Team/queue assignment | §9/§10 need a team directory that does not exist yet. Assignment is to one identity-provider subject. |
-| Comments and evidence | B25b. Customer-facing communication also needs the governed send path in B27. |
+| Customer-facing comments | Internal comments and evidence references are implemented by B25b (`17-Case_Annotations.md`). The governed send path is B27 (BANKOS-CASE-161). |
 | Severity and escalation | BANKOS-CASE-152 needs a control design. Only `priority` is recorded. |
 | SLA warning and pause | Warning needs a policy threshold and pause needs a pause rule. Only On track / Breached / Completed are derived. |
 | General case associations | The request link uses the existing `operational_request.case_id`; a general association model is deferred. |
@@ -122,6 +123,9 @@ boundary:
 
 The store re-runs these checks against the loaded case, so a worker applying the
 same command gets the same decision.
+
+Annotations have their own capabilities (`case.comment`, `case.evidence`) and a
+closure gate; see `17-Case_Annotations.md` §4 and §7.
 
 ---
 
@@ -311,6 +315,7 @@ job (the same split as B13a/B13b).
 | `BANKOS_RESOURCE_VERSION_CONFLICT` | 409 | Stale `expected_version` |
 | `BANKOS_INVALID_STATE` | 409 | Illegal transition, reopen of a non-closed case, in-progress or unknown keyed request |
 | `BANKOS_CASE_RESOLUTION_REQUIRED` | 409 | Resolving without a note |
+| `BANKOS_CASE_EVIDENCE_DUPLICATE` | 409 | The document is already attached to this case (B25b) |
 | `BANKOS_IDEMPOTENCY_KEY_REUSED` | 409 | Same key, different payload |
 | `BANKOS_IDEMPOTENCY_RECORD_EXPIRED` | 409 | Key past its retention window |
 
@@ -319,12 +324,16 @@ job (the same split as B13a/B13b).
 ## 11. Implementation notes
 
 - Domain: `apps/api/src/domain/case.ts` (pure; no I/O, no clock).
-- Store and transaction control: `apps/api/src/persistence/case-store.ts`.
+- Store and transaction control: `apps/api/src/persistence/case-store.ts`, with
+  shared plumbing in `case-support.ts`.
+- Annotation rules and store: `apps/api/src/domain/case-annotations.ts` and
+  `apps/api/src/persistence/case-annotation-store.ts` (B25b).
 - Routes: `apps/api/src/http/case-routes.ts`, mounted by `createApp` only when a
   case service is supplied.
-- Schema: `db/migrations/0007_case_lifecycle.sql` and
-  `db/migrations/0008_idempotency_response_reference.sql`.
-- Contract: `schemas/openapi/mvp-read-and-status.openapi.json` (`0.5.0-draft`).
+- Schema: `db/migrations/0007_case_lifecycle.sql`,
+  `db/migrations/0008_idempotency_response_reference.sql` and
+  `db/migrations/0009_case_annotations.sql`.
+- Contract: `schemas/openapi/mvp-read-and-status.openapi.json` (`0.6.0-draft`).
 - The domain works in identity-provider subjects; the store translates to
   `staff_user` rows. A subject with no staff row cannot open a case
   (`unknown_actor`), because `case_record.opened_by` references one.
@@ -333,8 +342,10 @@ job (the same split as B13a/B13b).
 
 ## 12. Known gaps and follow-ups
 
-1. **No customer-facing comments** — B25b; sending also needs B27.
-2. **No evidence** — B25b, append-only references to governed document storage.
+1. **No customer-facing comments** — B27; B25b implements internal comments only
+   (`17-Case_Annotations.md`).
+2. **No document upload or verification** — B25b stores governed references; the
+   Enterprise Document platform owns bytes and integrity.
 3. **No case-type catalogue** — `case_type` is shape-validated free text.
 4. **No team/queue assignment** — one staff subject only.
 5. **No `PENDING_APPROVAL` or resolution approval** — needs the Workflow module

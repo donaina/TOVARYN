@@ -1,4 +1,4 @@
-# Build status — 2026-10-19
+# Build status — 2026-10-20
 
 Local verification only. GitHub Actions cannot start for this repository (account
 minutes/billing), so **no run below is a CI pass and no release gate has been
@@ -9,7 +9,7 @@ production banking operation is enabled.
 
 - **B01** repository scaffold, workspace packages, lint/typecheck/test/build.
 - **B05a/B06** CBA-independent PostgreSQL baseline, migration runner and
-  verification (`0001` baseline; migrations through `0008`).
+  verification (`0001` baseline; migrations through `0009`).
 - **B07** API foundation: request/correlation ids, boundary handling, standard
   error envelope, redacted access logs, health/readiness.
 - **B08a** authorization core: pluggable token verifier, deny-by-default
@@ -26,10 +26,12 @@ production banking operation is enabled.
 - **B12.1** audit query window/filter echo.
 - **B25a** minimal case spine: lifecycle, assignment, SLA/age, idempotent
   mutations and same-transaction audit.
+- **B25b** case annotations: internal comments and append-only evidence
+  references, idempotent and audited; customer-facing send remains B27.
 
-Current local evidence: `npm run verify` passes lint, typecheck, 218/218 pure
-tests and the build; `npm run test:db` passes 129/129 against a disposable
-PostgreSQL; `npm run db:verify` rebuilds all eight migrations from empty.
+Current local evidence: `npm run verify` passes lint, typecheck, 247/247 pure
+tests and the build; `npm run test:db` passes 150/150 against a disposable
+PostgreSQL; `npm run db:verify` rebuilds all nine migrations from empty.
 
 ## Blocked
 
@@ -38,9 +40,9 @@ PostgreSQL; `npm run db:verify` rebuilds all eight migrations from empty.
   human shell with environment access; Docker is unavailable here.
 - **B08b** Keycloak realm and OIDC session: needs a running identity provider.
 - **B05b/B09/B10/B11/B15** and the remaining CBA-derived work: gated on B03.
-- **B25b** internal comments and append-only evidence; customer-facing send stays
-  behind B27.
-- **B27, B28 subset** are the next CBA-independent slices after B25b.
+- **B12.2** audit retention enforcement: decision register D15 must be answered
+  before a duration or deletion job is enabled.
+- **B27, B28 subset** are the next CBA-independent slices.
 
 ## Boundaries
 

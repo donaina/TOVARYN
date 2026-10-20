@@ -25,6 +25,15 @@
 import { authorize } from "../auth/authorize.js";
 import type { AuthorizationDecision } from "../auth/authorize.js";
 import type { Permission, Principal } from "../auth/model.js";
+import type {
+  AddCaseCommentRequest,
+  AddCaseEvidenceRequest,
+  AnnotationQuery,
+  CaseCommentOutcome,
+  CaseCommentPage,
+  CaseEvidenceOutcome,
+  CaseEvidencePage
+} from "./case-annotations.js";
 
 /** bankos-case-110 MVP vocabulary. PENDING_APPROVAL is deliberately absent. */
 export const CASE_STATUSES = [
@@ -230,6 +239,13 @@ export type CaseServiceErrorCode =
   | "not_found"
   | "unknown_actor"
   | "link_target_not_found"
+  // B25b annotations (internal comments and evidence references)
+  | "case_closed"
+  | "comment_body_invalid"
+  | "evidence_reference_invalid"
+  | "evidence_title_invalid"
+  | "evidence_note_invalid"
+  | "evidence_duplicate"
   // API idempotency outcomes (docs/06-API/05-Idempotency.md §9, §12, §16, §21)
   | "idempotency_conflict"
   | "idempotency_in_progress"
@@ -545,4 +561,26 @@ export interface CaseService {
     command: CaseCommand,
     idempotency?: CaseIdempotency
   ): Promise<CaseViewOutcome>;
+
+  // B25b annotations. The types live in case-annotations.ts so the pure
+  // annotation rules stay separate from the lifecycle rules; this import is
+  // type-only, so there is no runtime cycle.
+  addComment(
+    principal: Principal,
+    tenantId: string,
+    caseId: string,
+    request: AddCaseCommentRequest,
+    idempotency?: CaseIdempotency
+  ): Promise<CaseCommentOutcome>;
+  /** `null` when the case does not exist in the tenant. */
+  listComments(query: AnnotationQuery): Promise<CaseCommentPage | null>;
+  addEvidence(
+    principal: Principal,
+    tenantId: string,
+    caseId: string,
+    request: AddCaseEvidenceRequest,
+    idempotency?: CaseIdempotency
+  ): Promise<CaseEvidenceOutcome>;
+  /** `null` when the case does not exist in the tenant. */
+  listEvidence(query: AnnotationQuery): Promise<CaseEvidencePage | null>;
 }

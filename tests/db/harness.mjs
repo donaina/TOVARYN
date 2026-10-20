@@ -89,16 +89,27 @@ export function migrationFiles() {
  *
  * `tables` is a fixed, test-authored list; the pattern check keeps it that way.
  */
+/**
+ * Append-only tables whose mutation triggers would otherwise block a test reset.
+ * `ALTER TABLE IF EXISTS` keeps this working when a test stops before the table
+ * has been created (the migration test runs subsets of the migrations).
+ */
+const APPEND_ONLY_TABLES = ["audit_event", "case_comment", "case_evidence"];
+
 export async function truncateAll(pool, tables) {
   if (!/^[a-z_]+(\s*,\s*[a-z_]+)*$/.test(tables)) {
     throw new Error(`refusing to truncate an unexpected table list: ${tables}`);
   }
 
-  await pool.query("ALTER TABLE audit_event DISABLE TRIGGER USER");
+  for (const table of APPEND_ONLY_TABLES) {
+    await pool.query(`ALTER TABLE IF EXISTS ${table} DISABLE TRIGGER USER`);
+  }
   try {
     await pool.query(`TRUNCATE ${tables} CASCADE`);
   } finally {
-    await pool.query("ALTER TABLE audit_event ENABLE TRIGGER USER");
+    for (const table of APPEND_ONLY_TABLES) {
+      await pool.query(`ALTER TABLE IF EXISTS ${table} ENABLE TRIGGER USER`);
+    }
   }
 }
 

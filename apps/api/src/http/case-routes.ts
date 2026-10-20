@@ -19,6 +19,21 @@ import type { Express, Request, RequestHandler } from "express";
 import { principalOf, protect } from "../auth/middleware.js";
 import type { TokenVerifier } from "../auth/verify.js";
 import {
+  ANNOTATION_PAGE_LIMIT_DEFAULT,
+  ANNOTATION_PAGE_LIMIT_MAX,
+  COMMENT_BODY_MAX_LENGTH,
+  EVIDENCE_NOTE_MAX_LENGTH,
+  EVIDENCE_REFERENCE_MAX_LENGTH,
+  EVIDENCE_TITLE_MAX_LENGTH,
+  decodeAnnotationCursor,
+  encodeAnnotationCursor,
+  type AddCaseCommentRequest,
+  type AddCaseEvidenceRequest,
+  type AnnotationCursor,
+  type CaseComment,
+  type CaseEvidence
+} from "../domain/case-annotations.js";
+import {
   CASE_PAGE_LIMIT_DEFAULT,
   CASE_PAGE_LIMIT_MAX,
   CASE_PRIORITIES,
@@ -41,6 +56,7 @@ import {
 } from "../domain/case.js";
 import {
   branchScopeDeniedError,
+  caseEvidenceDuplicateError,
   caseNotFoundError,
   caseResolutionRequiredError,
   idempotencyKeyInvalidError,
@@ -269,6 +285,98 @@ function parseCommandBody(req: Request, kind: CommandKind): ParsedCommand | Erro
   };
 }
 
+// ── Annotation parsing (B25b) ────────────────────────────────────────────────
+
+const COMMENT_FIELDS = ["body"];
+const COMMENT_RULES: readonly FieldRule[] = [
+  { field: "body", required: true, type: "string", maxLength: COMMENT_BODY_MAX_LENGTH }
+];
+
+function parseCommentBody(req: Request): AddCaseCommentRequest | ErrorDetail[] {
+  const body: unknown = req.body ?? {};
+  const errors = [...unknownKeys(body, COMMENT_FIELDS), ...validateObject(body, COMMENT_RULES)];
+  if (errors.length > 0) return errors;
+
+  const source = body as Record<string, unknown>;
+  return { body: source.body as string };
+}
+
+const EVIDENCE_FIELDS = ["document_reference", "title", "note"];
+const EVIDENCE_RULES: readonly FieldRule[] = [
+  {
+    field: "document_reference",
+    required: true,
+    type: "string",
+    maxLength: EVIDENCE_REFERENCE_MAX_LENGTH
+  },
+  { field: "title", required: true, type: "string", maxLength: EVIDENCE_TITLE_MAX_LENGTH },
+  { field: "note", type: "string", maxLength: EVIDENCE_NOTE_MAX_LENGTH }
+];
+
+function parseEvidenceBody(req: Request): AddCaseEvidenceRequest | ErrorDetail[] {
+  const body: unknown = req.body ?? {};
+  const errors = [...unknownKeys(body, EVIDENCE_FIELDS), ...validateObject(body, EVIDENCE_RULES)];
+  if (errors.length > 0) return errors;
+
+  const source = body as Record<string, unknown>;
+  return {
+    documentReference: source.document_reference as string,
+    title: source.title as string,
+    ...(source.note === undefined ? {} : { note: source.note as string })
+  };
+}
+
+const ANNOTATION_QUERY_FIELDS = new Set(["limit", "cursor"]);
+
+interface ParsedAnnotationQuery {
+  limit: number;
+  cursor: AnnotationCursor | null;
+}
+
+function parseAnnotationQuery(req: Request): ParsedAnnotationQuery | ErrorDetail[] {
+  const details: ErrorDetail[] = [];
+  const source = req.query as Record<string, unknown>;
+
+  for (const key of Object.keys(source)) {
+    if (!ANNOTATION_QUERY_FIELDS.has(key)) {
+      details.push({
+        field: key,
+        code: "unknown_parameter",
+        message: `${key} is not a supported query parameter.`
+      });
+    }
+  }
+
+  const limitRaw = singleValue(source, "limit", details);
+  let limit = ANNOTATION_PAGE_LIMIT_DEFAULT;
+  if (limitRaw !== undefined) {
+    if (!/^\d{1,4}$/.test(limitRaw)) {
+      details.push({ field: "limit", code: "invalid", message: "limit must be an integer." });
+    } else {
+      limit = Number(limitRaw);
+      if (limit < 1 || limit > ANNOTATION_PAGE_LIMIT_MAX) {
+        details.push({
+          field: "limit",
+          code: "out_of_range",
+          message: `limit must be between 1 and ${ANNOTATION_PAGE_LIMIT_MAX}.`
+        });
+      }
+    }
+  }
+
+  const cursorRaw = singleValue(source, "cursor", details);
+  let cursor: AnnotationCursor | null = null;
+  if (cursorRaw !== undefined) {
+    cursor = decodeAnnotationCursor(cursorRaw);
+    if (cursor === null) {
+      details.push({ field: "cursor", code: "invalid", message: "cursor is not a valid page cursor." });
+    }
+  }
+
+  if (details.length > 0) return details;
+  return { limit, cursor };
+}
+
 // ── Idempotency ──────────────────────────────────────────────────────────────
 
 type IdempotencyRead = { ok: true; value: CaseIdempotency; at: string } | { ok: false; error: ApiError };
@@ -335,6 +443,31 @@ function toWire(view: CaseView, now: string): Record<string, unknown> {
   };
 }
 
+function commentToWire(comment: CaseComment): Record<string, unknown> {
+  return {
+    id: comment.commentId,
+    tenant_id: comment.tenantId,
+    case_id: comment.caseId,
+    visibility: comment.visibility,
+    body: comment.body,
+    author_subject: comment.authorSubject,
+    created_at: comment.createdAt
+  };
+}
+
+function evidenceToWire(evidence: CaseEvidence): Record<string, unknown> {
+  return {
+    id: evidence.evidenceId,
+    tenant_id: evidence.tenantId,
+    case_id: evidence.caseId,
+    document_reference: evidence.documentReference,
+    title: evidence.title,
+    note: evidence.note,
+    added_by_subject: evidence.addedBySubject,
+    added_at: evidence.addedAt
+  };
+}
+
 // ── Error mapping ────────────────────────────────────────────────────────────
 
 function toApiError(error: CaseServiceError): ApiError {
@@ -359,6 +492,20 @@ function toApiError(error: CaseServiceError): ApiError {
       return unprovisionedActorError();
     case "link_target_not_found":
       return requestNotFoundError();
+    case "case_closed":
+      return invalidStateError(error.message);
+    case "comment_body_invalid":
+      return validationError([{ field: "body", code: "invalid", message: error.message }]);
+    case "evidence_reference_invalid":
+      return validationError([
+        { field: "document_reference", code: "invalid", message: error.message }
+      ]);
+    case "evidence_title_invalid":
+      return validationError([{ field: "title", code: "invalid", message: error.message }]);
+    case "evidence_note_invalid":
+      return validationError([{ field: "note", code: "invalid", message: error.message }]);
+    case "evidence_duplicate":
+      return caseEvidenceDuplicateError();
     case "idempotency_conflict":
       return idempotencyKeyReusedError();
     case "idempotency_expired":
@@ -504,6 +651,126 @@ export function mountCaseRoutes(app: Express, options: CaseRoutesOptions): void 
     })().catch(next);
   };
 
+  const annotationKind = (kind: "comments" | "evidence"): RequestHandler => (req, res, next) => {
+    void (async () => {
+      const caseId = requireCaseId(req);
+      if (caseId === null) {
+        next(validationError([...CASE_ID_INVALID]));
+        return;
+      }
+
+      const parsed = parseAnnotationQuery(req);
+      if (Array.isArray(parsed)) {
+        next(validationError(parsed));
+        return;
+      }
+
+      const tenantId = req.params.tenantId as string;
+      const query = { tenantId, caseId, limit: parsed.limit, cursor: parsed.cursor };
+
+      if (kind === "comments") {
+        const page = await service.listComments(query);
+        if (page === null) {
+          next(caseNotFoundError());
+          return;
+        }
+        res.json({
+          data: page.comments.map(commentToWire),
+          page: {
+            limit: query.limit,
+            next_cursor: page.nextCursor === null ? null : encodeAnnotationCursor(page.nextCursor),
+            has_more: page.nextCursor !== null
+          }
+        });
+        return;
+      }
+
+      const page = await service.listEvidence(query);
+      if (page === null) {
+        next(caseNotFoundError());
+        return;
+      }
+      res.json({
+        data: page.evidence.map(evidenceToWire),
+        page: {
+          limit: query.limit,
+          next_cursor: page.nextCursor === null ? null : encodeAnnotationCursor(page.nextCursor),
+          has_more: page.nextCursor !== null
+        }
+      });
+    })().catch(next);
+  };
+
+  const addComment: RequestHandler = (req, res, next) => {
+    void (async () => {
+      const caseId = requireCaseId(req);
+      if (caseId === null) {
+        next(validationError([...CASE_ID_INVALID]));
+        return;
+      }
+      const parsed = parseCommentBody(req);
+      if (Array.isArray(parsed)) {
+        next(validationError(parsed));
+        return;
+      }
+      const principal = principalOf(res);
+      if (principal === null) throw new Error("case route reached without a principal");
+
+      const tenantId = req.params.tenantId as string;
+      const idem = readIdempotency(req, "case.comment", {
+        tenant_id: tenantId,
+        case_id: caseId,
+        body: req.body ?? {}
+      });
+      if (!idem.ok) {
+        next(idem.error);
+        return;
+      }
+
+      const result = await service.addComment(principal, tenantId, caseId, parsed, idem.value);
+      if (!result.ok) {
+        next(toApiError(result.error));
+        return;
+      }
+      res.status(result.replayed === true ? 200 : 201).json(commentToWire(result.comment));
+    })().catch(next);
+  };
+
+  const addEvidence: RequestHandler = (req, res, next) => {
+    void (async () => {
+      const caseId = requireCaseId(req);
+      if (caseId === null) {
+        next(validationError([...CASE_ID_INVALID]));
+        return;
+      }
+      const parsed = parseEvidenceBody(req);
+      if (Array.isArray(parsed)) {
+        next(validationError(parsed));
+        return;
+      }
+      const principal = principalOf(res);
+      if (principal === null) throw new Error("case route reached without a principal");
+
+      const tenantId = req.params.tenantId as string;
+      const idem = readIdempotency(req, "case.evidence", {
+        tenant_id: tenantId,
+        case_id: caseId,
+        body: req.body ?? {}
+      });
+      if (!idem.ok) {
+        next(idem.error);
+        return;
+      }
+
+      const result = await service.addEvidence(principal, tenantId, caseId, parsed, idem.value);
+      if (!result.ok) {
+        next(toApiError(result.error));
+        return;
+      }
+      res.status(result.replayed === true ? 200 : 201).json(evidenceToWire(result.evidence));
+    })().catch(next);
+  };
+
   app.post(base, ...protect(verifier, "case.create", { tenantParam: "tenantId" }), create);
   app.get(base, ...protect(verifier, "case.view", { tenantParam: "tenantId" }), readList);
   app.get(`${base}/:caseId`, ...protect(verifier, "case.view", { tenantParam: "tenantId" }), readOne);
@@ -511,4 +778,8 @@ export function mountCaseRoutes(app: Express, options: CaseRoutesOptions): void 
   app.post(`${base}/:caseId/status`, ...protect(verifier, "case.update", { tenantParam: "tenantId" }), command("status"));
   app.post(`${base}/:caseId/close`, ...protect(verifier, "case.close", { tenantParam: "tenantId" }), command("close"));
   app.post(`${base}/:caseId/reopen`, ...protect(verifier, "case.close", { tenantParam: "tenantId" }), command("reopen"));
+  app.get(`${base}/:caseId/comments`, ...protect(verifier, "case.view", { tenantParam: "tenantId" }), annotationKind("comments"));
+  app.post(`${base}/:caseId/comments`, ...protect(verifier, "case.comment", { tenantParam: "tenantId" }), addComment);
+  app.get(`${base}/:caseId/evidence`, ...protect(verifier, "case.view", { tenantParam: "tenantId" }), annotationKind("evidence"));
+  app.post(`${base}/:caseId/evidence`, ...protect(verifier, "case.evidence", { tenantParam: "tenantId" }), addEvidence);
 }
