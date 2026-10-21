@@ -532,3 +532,12 @@ worker backlog/failure snapshot with optional threshold exits. It is the
 buildable B28 subset and does not claim dashboards, alert routing,
 unknown-outcome, auth-denial or Fineract health metrics. Full B28 remains blocked
 on B17/B26 and a CBA health source.
+
+## 1.8.0 — 2026-10-21
+
+Recorded **B13c** in the CBA-independent build sequence: the durable request
+workflow now writes an append-only audit event and a transactional outbox event
+in the same transaction as each `assign`, `approve`, `reject` or `withdraw`. A
+failed evidence write rolls the transition back. The missing HTTP command path,
+the operation lifecycle (B15) and **D16** recipient/consent policy still block
+B27b.2; the producer gap no longer does.

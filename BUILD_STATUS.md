@@ -1,4 +1,4 @@
-# Build status — 2026-10-21
+# Build status — 2026-10-22
 
 Local verification only. GitHub Actions cannot start for this repository (account
 minutes/billing), so **no run below is a CI pass and no release gate has been
@@ -20,6 +20,11 @@ production banking operation is enabled.
   query and self-audit.
 - **B13a/B13a.1/B13b** request/approval state machine, withdrawal, durable
   compare-and-swap store.
+- **B13c** workflow evidence: every durable `assign`, `approve`, `reject` and
+  `withdraw` writes the state change, an append-only audit event and a
+  transactional outbox event in one transaction. Evidence failure rolls the
+  transition back; concurrent decisions produce one evidence pair. The HTTP
+  command path is still absent.
 - **B14a** durable idempotency records.
 - **B14b/B14b.1** transactional outbox, publisher lease/claim, consumer inbox,
   and the reviewed envelope extension.
@@ -44,7 +49,7 @@ production banking operation is enabled.
   variables, template body or error message. Full B28 remains blocked.
 
 Current local evidence: `npm run verify` passes lint, typecheck, 293/293 pure
-tests and the build; `npm run test:db` passes 171/171 against a disposable
+tests and the build; `npm run test:db` passes 175/175 against a disposable
 PostgreSQL and applies all ten migrations from empty in its scratch databases.
 `npm run db:verify` could not be rerun in this shell because `psql` is not
 installed; that is a missing local tool, not a passing gate.
@@ -59,8 +64,9 @@ installed; that is a missing local tool, not a passing gate.
 - **B12.2** audit retention enforcement: decision register D15 must be answered
   before a duration or deletion job is enabled.
 - **B27b.2** business-event triggers and known-vs-provisional timing: the
-  request/operation outcomes have no event producer, the operation lifecycle is
-  behind B15, and recipient/consent policy is **D16**.
+  request workflow now emits audit/outbox events (B13c), but there is still no
+  HTTP command path, no operation lifecycle (B15), and recipient/consent policy
+  is **D16**.
 - **B28b / full B28** metrics, dashboards, alert routing, unknown-outcome and
   auth-denial signals and Fineract health: B17/B26 are not built and there is no
   CBA health source. B28a only provides a one-shot notification-worker snapshot.
