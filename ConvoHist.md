@@ -406,6 +406,32 @@ has barely started *building*. Judge progress by verified evidence in
 > Append newest entries at the **top** of this section. Format:
 > `### YYYY-MM-DD — <short title>` then bullet facts (state, changes, blockers, next).
 
+### 2026-10-21 — B27a merged; B27b.1 notification worker loop
+- **B27a merged:** PR [#42](https://github.com/donaina/TOVARYN/pull/42) merged as
+  `3b09867`; issue #41 closed; files verified on `origin/main`; local `main`
+  fast-forwarded and the feature branch deleted.
+- **B27b split after inspecting its dependencies.** The trigger half cannot be
+  built honestly: the request workflow has no HTTP command path and its store
+  emits no audit/outbox event; there is no operation lifecycle (B15); and
+  recipient/consent policy is **D16**. A customer notification also needs a
+  contact record the platform does not have. B27b.2 stays blocked rather than
+  inventing events, recipients or consent.
+- **B27b.1** delivered the deployable worker loop: strict environment
+  configuration, non-overlapping polling, only
+  `notification.request.created` claims, bounded lease/retry policy, graceful
+  `SIGINT`/`SIGTERM`, one-shot smoke mode and structured logs that omit error
+  messages and contact data. The process is started by
+  `npm run start:notification-worker`; it binds no port.
+- **Issue #43**; branch `feat/B27b1-notification-worker-loop`; draft PR pending,
+  not self-merged.
+- **Evidence:** `npm run verify` PASS (lint, typecheck, 284/284, build);
+  `npm run test:db` 169/169; `npm run db:verify` rebuilt ten migrations from
+  empty. All local; GitHub Actions still cannot start.
+- **Open policy:** D16 (channels, consent, recipient, provisional wording,
+  provider), D15 (retention). B27b.2 remains blocked.
+- **Next:** review/merge B27b.1, then either B27b.2 once its producers exist or
+  the B28 subset against the worker backlog/failures.
+
 ### 2026-10-21 — B27a: notification core (sandbox)
 - **Issue #41**, branch `feat/B27a-notification-core`, based on `main`
   `9f21350`; draft PR [#42](https://github.com/donaina/TOVARYN/pull/42) opened,

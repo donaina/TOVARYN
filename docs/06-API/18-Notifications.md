@@ -13,8 +13,8 @@ last_updated: 2026-10-21
 
 ## 1. Purpose
 
-This document defines the notification contract delivered by ticket B27a. It
-implements the reference-sandbox parts of
+This document defines the notification contract delivered by tickets B27a and
+B27b.1. It implements the reference-sandbox parts of
 `docs/03-Modules/Notification_Platform_PRD.md`:
 
 - **BANKOS-NOT-101/102** — modules submit a notification intent; every
@@ -36,7 +36,7 @@ recipients are synthetic addresses under `example.test`.
 
 ## 2. Scope
 
-Implemented by B27a:
+Implemented by B27a and B27b.1:
 
 - submit a notification intent (`POST`);
 - read one notification with its immutable delivery attempts and latest receipt
@@ -47,14 +47,15 @@ Implemented by B27a:
 - bounded retries through the existing outbox publisher;
 - a provider seam and a deterministic sandbox email adapter;
 - a staff-only path for provisional/unknown outcomes;
-- an internal receipt seam proving acceptance is not delivery.
+- an internal receipt seam proving acceptance is not delivery;
+- the deployable worker process loop, strict policy configuration and graceful
+  shutdown (B27b.1).
 
 Deliberately absent, with the reason:
 
 | Absent | Reason |
 | --- | --- |
-| Business-event wiring (request approved/rejected, operation succeeded/failed/unknown) | B27b. The request workflow has no HTTP command path yet, so there is nothing stable to subscribe to. |
-| Worker process wiring | The dispatcher is implemented and tested; the deployable worker loop is B27b. |
+| Business-event wiring (request approved/rejected, operation succeeded/failed/unknown) | **B27b.2**, still blocked. The request workflow has no HTTP command path and emits no audit/outbox event; there is no operation lifecycle; and recipient/consent policy is **D16**. None of those facts is invented here. |
 | Template administration | B27a seeds governed reference templates by migration. Runtime authoring needs a separate governed contract. |
 | Preferences, opt-out and mandatory-notification policy | **D16** owns consent and eligibility. B27a must not invent a preference model. |
 | In-app, SMS, push, bulk, localization and provider failover | **D16** and later slices. BANKOS-NOT-110 permits them; B27a does not claim them. |
@@ -69,8 +70,8 @@ Deliberately absent, with the reason:
 
 ## 3. Reviewed decisions (2026-10-20)
 
-1. **Split B27a/B27b.** B27a is the notification core; B27b owns business-event
-   triggers and the known-vs-provisional timing.
+1. **Split B27a/B27b.** B27a is the notification core; B27b owns the deployable
+   worker loop, business-event triggers and the known-vs-provisional timing.
 2. **Email sandbox first.** The adapter is deterministic, has no network client
    and no credentials, and accepts only `@example.test`.
 3. **No customer contact for a provisional outcome.** A `PROVISIONAL` request
@@ -79,6 +80,10 @@ Deliberately absent, with the reason:
    message is only for a `KNOWN` outcome.
 4. **Seeded templates.** The five reference templates are inserted by migration
    and versioned. There is no runtime template editor in B27a.
+5. **Split B27b again.** B27b.1 is the deployable worker loop. B27b.2 is the
+   business-event wiring and remains blocked on producers, recipient/consent
+   policy (**D16**) and the operation lifecycle. B27b.1 does not manufacture
+   those facts to make a trigger test pass.
 
 Implementation decisions recorded for institutional review:
 
@@ -284,6 +289,59 @@ The sandbox provider is deterministic and does not simulate transient failures.
 The retry, permanent-failure and attempt-bound paths are proven with a scripted
 provider in the database tests.
 
+### 8.1 Worker process (B27b.1)
+
+The dispatcher runs in a separate process, never inside the API listener:
+
+```bash
+npm run build
+DATABASE_URL='postgres://user@127.0.0.1:5432/tovaryn_test' \
+  npm run start:notification-worker
+```
+
+For local development, `npm run dev:notification-worker` uses the TypeScript
+source. The process binds no port and exposes no public endpoint.
+
+| Variable | Default | Bound / rule |
+| --- | --- | --- |
+| `DATABASE_URL` | required | `postgres://` or `postgresql://` |
+| `NOTIFICATION_WORKER_ID` | `notification-<host>-<pid>` | 1–128 safe characters |
+| `NOTIFICATION_WORKER_POLL_MS` | `5000` | 100–300000 |
+| `NOTIFICATION_WORKER_BATCH` | `50` | 1–200 |
+| `NOTIFICATION_WORKER_LEASE_MS` | `30000` | 1000–3600000 |
+| `NOTIFICATION_WORKER_MAX_ATTEMPTS` | `5` | 1–20 |
+| `NOTIFICATION_WORKER_STALE_SENDING_MS` | `300000` | ≥ lease, ≤ 3600000 |
+| `NOTIFICATION_WORKER_RETRY_BASE_MS` | `1000` | 100–600000 |
+| `NOTIFICATION_WORKER_RETRY_FACTOR` | `2` | 1–10 |
+| `NOTIFICATION_WORKER_RETRY_MAX_MS` | `60000` | ≥ base, ≤ 3600000 |
+| `NOTIFICATION_WORKER_DB_POOL_MAX` | `4` | 1–20 |
+| `NOTIFICATION_WORKER_ONCE` | `false` | one controlled batch, then exit |
+
+Behaviour:
+
+- Configuration is validated before a pool is created. An invalid value refuses
+  to start rather than running with an unintended retry or lease policy.
+- Ticks never overlap. A second caller during a batch receives the same
+  in-flight result; it does not start a second provider attempt.
+- Only batches that claimed or recovered an event are logged. Failure logs carry
+  the worker id, timestamp, duration, error name and a bounded driver code, never
+  the error message, recipient, variables, template body or connection string.
+- `SIGINT`/`SIGTERM` stop scheduling, wait for the in-flight batch to record its
+  outcome, then close the pool. A signal does not forcibly abandon a provider
+  call that may already have been accepted.
+- `NOTIFICATION_WORKER_ONCE=true` runs one tick and exits. A failed tick exits
+  non-zero, so a smoke test cannot look successful when the batch could not run.
+  It is a smoke-test aid, not a scheduling mode.
+- The loop claims only `notification.request.created`; an unrelated business
+  event remains `PENDING` for its own consumer.
+- At-least-once remains the guarantee. A crash after provider acceptance and
+  before the state update can duplicate the provider call.
+
+**Not wired:** B27b.2 must add the business-event producers and the governed
+recipient/consent path before request or operation outcomes can create a
+notification. The worker loop does not inspect `operational_request` or
+`operation` and does not infer a recipient.
+
 ---
 
 ## 9. Idempotency
@@ -381,6 +439,12 @@ The contract is covered by:
   no contact data in events or audit, keyed replay and rollback, template
   version pinning, dispatch, acceptance vs delivery, retries, permanent failure,
   expiry, duplicate-event safety, append-only guards and the event-type filter.
+- `tests/api/notification-worker.test.mjs` — configuration bounds, immediate and
+  interval scheduling, concurrent tick sharing, idle-log suppression, failure
+  logging without the message, and shutdown during a batch.
+- `tests/db/notification-worker.test.mjs` — the loop drives the real dispatcher,
+  accepts through the sandbox provider, and leaves an unrelated business event
+  `PENDING`.
 - `tests/contract/openapi.test.mjs` — enum drift, operation ids, keyed create and
   the absence of raw contact fields from the response schema.
 

@@ -1,5 +1,38 @@
 # TOVARYN API Changelog
 
+## v1.7.0-draft — 2026-10-21
+
+Added the deployable notification worker process (ticket B27b.1), documented in
+`18-Notifications.md` §8.1.
+
+Added:
+
+- `npm run dev:notification-worker` and `npm run start:notification-worker` —
+  a separate process that drains only `notification.request.created` through the
+  B27a dispatcher.
+- Strict worker configuration (`DATABASE_URL` plus bounded poll, batch, lease,
+  attempt, backoff, stale-`SENDING` and pool settings). Invalid values refuse to
+  start.
+- Non-overlapping ticks, graceful `SIGINT`/`SIGTERM` shutdown and an optional
+  one-shot smoke mode.
+- Structured batch/failure/shutdown logs that omit the error message and all
+  contact data.
+
+Behaviour:
+
+- A failed batch is logged by error name and bounded driver code, and the next
+  tick is still scheduled. The outbox attempt accounting remains the retry bound.
+- Shutdown stops scheduling, lets the in-flight batch record its outcome, then
+  closes the pool.
+- An unrelated business event remains `PENDING`; the notification worker does not
+  claim it.
+- At-least-once remains the guarantee; exactly-once provider calls are not
+  claimed.
+
+Not included: business-event triggers and known-vs-provisional trigger timing
+(B27b.2). They remain blocked on request/operation event producers, a governed
+recipient/consent model (**D16**) and the operation lifecycle (B15).
+
 ## v1.6.0-draft — 2026-10-21
 
 Added the notification core (ticket B27a), documented in `18-Notifications.md`

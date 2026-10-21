@@ -19,6 +19,8 @@
     "build": "npm run build --workspace @tovaryn/contracts && npm run build --workspace @tovaryn/adapter-fineract && npm run build --workspace @tovaryn/api && npm run build --workspace @tovaryn/worker && npm run build --workspace @tovaryn/web",
     "dev:api": "npm run dev --workspace @tovaryn/api",
     "dev:web": "npm run dev --workspace @tovaryn/web",
+    "dev:notification-worker": "npm run dev:notification-worker --workspace @tovaryn/api",
+    "start:notification-worker": "npm run start:notification-worker --workspace @tovaryn/api",
     "probe:fineract": "node scripts/fineract-probe.mjs",
     "inventory:vps": "bash scripts/vps-inventory.sh",
     "db:up": "bash scripts/db.sh up",
