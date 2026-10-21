@@ -16,7 +16,7 @@
 > Do not delete prior log entries. Keep it factual; never record secrets, real
 > customer data, credentials, or unredacted probe output here.
 
-Last full review: **2026-10-18**; state updated **2026-10-21**.
+Last full review: **2026-10-18**; state updated **2026-10-22**.
 
 ---
 
@@ -405,6 +405,41 @@ has barely started *building*. Judge progress by verified evidence in
 
 > Append newest entries at the **top** of this section. Format:
 > `### YYYY-MM-DD — <short title>` then bullet facts (state, changes, blockers, next).
+
+### 2026-10-22 — B28a merged; B13c request-workflow evidence
+- **B28a merged:** PR [#46](https://github.com/donaina/TOVARYN/pull/46) merged
+  as `d29b486`; issue #45 closed; local `main` fast-forwarded; local and remote
+  feature branch deleted. The read-only worker status snapshot is now on
+  `origin/main`.
+- **B13c is the next dependent slice.** The B13 durable store wrote a decision
+  with no audit or outbox event. That producer gap was one reason B27b.2 was
+  blocked.
+- **Issue #47**, branch `feat/B13c-workflow-audit-outbox`, draft PR
+  [#48](https://github.com/donaina/TOVARYN/pull/48) opened, not self-merged.
+- **Built:** the compare-and-swap update, one append-only audit event and one
+  transactional outbox event now share one transaction for `assign`, `approve`,
+  `reject` and `withdraw`. Evidence failure rolls the state change back.
+- **Pilot names:** audit actions `request.assigned/approved/rejected/withdrawn`;
+  events `workflow.instance.assigned/approved/rejected/withdrawn`. Commands
+  accept an optional correlation id and fall back to the request id.
+- **Privacy/scope:** outbox payload is limited to request id, status, version and
+  outcome status. No decision note, phone value, recipient, CBA call, HTTP command
+  path or operation lifecycle was added. `workflow_instance_id` stays null rather
+  than inventing a row.
+- **Evidence:** `npm run verify` PASS (lint, typecheck, 293/293, build);
+  `npm run test:db` 175/175. DB tests cover all four actions, correlation, no
+  decision note in the event, one evidence pair under concurrent approval, no
+  evidence on denial/stale/unknown actor, and rollback on forced evidence
+  failure.
+- **Gate caveat:** `npm run db:verify` could not be rerun because this shell has
+  no `psql`. The DB suite applies all ten migrations from empty. GitHub Actions
+  still cannot start; no CI pass is claimed.
+- **B27b.2:** the request producer gap is closed, but it still needs an HTTP
+  command path, the operation lifecycle (B15) and **D16** recipient/consent
+  policy. **D15** retention remains open.
+- **Next:** review/merge B13c. Then either the request/approval HTTP command path
+  or another unblocked CBA-independent slice; do not invent operation or
+  notification policy.
 
 ### 2026-10-21 — B27b.1 merged; B28a notification worker status snapshot
 - **B27b.1 merged:** PR [#44](https://github.com/donaina/TOVARYN/pull/44) merged
