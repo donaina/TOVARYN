@@ -524,3 +524,11 @@ known-vs-provisional timing) remains blocked because the request workflow emits
 no command/outbox event, no operation lifecycle exists, and recipient/consent
 policy is D16. The split prevents a worker loop from being mistaken for trigger
 delivery.
+
+## 1.7.0 — 2026-10-21
+
+Recorded **B28a** in the CBA-independent build sequence: a read-only notification
+worker backlog/failure snapshot with optional threshold exits. It is the
+buildable B28 subset and does not claim dashboards, alert routing,
+unknown-outcome, auth-denial or Fineract health metrics. Full B28 remains blocked
+on B17/B26 and a CBA health source.

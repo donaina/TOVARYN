@@ -44,6 +44,7 @@ a vendor-neutral mechanism from the configured or deployed thing that uses it:
 | **B14** | **B14a** — durable API idempotency (key scope, fingerprint, atomic claim, retention); **B14b** — transactional outbox, publisher lease/claim and crash recovery, consumer-inbox deduplication | *(nothing deferred)* |
 | **B25** | **B25a** — the case spine: record, lifecycle, assignment, SLA/age, authorized API, idempotent mutations and same-transaction audit | **B25b** — internal comments, append-only evidence and the annotation surface; customer-facing send stays behind B27 |
 | **B27** | **B27a** — notification core: governed templates, tenant-scoped intent, sandbox provider, dispatch, bounded retries and separate delivery/receipt evidence; **B27b.1** — deployable worker loop and policy configuration | **B27b.2** — business-event triggers and known-vs-provisional timing |
+| **B28** | **B28a** — read-only notification worker backlog/failure snapshot with optional threshold exits | **B28b** — full metrics, dashboards, alert routing, unknown-outcome/auth-denial signals and Fineract health; blocked on B17/B26 and a CBA health source |
 
 The B14 halves are both CBA-independent; splitting them kept each change reviewable
 and let B14a's migration land before B14b depended on it. They are recorded here
@@ -55,7 +56,7 @@ B14), and no new ticket IDs are invented by splitting it.
 **CBA-independent spine — buildable with no core:**
 
 ```
-B05a → B06 → B07 → B08 → B12 → B13 → B14 → B25 → B27 → (B28 subset)
+B05a → B06 → B07 → B08 → B12 → B13 → B14 → B25 → B27 → (B28a)
 ```
 
 **Still gated on a deployed core (B00 → B02 → B03):**
@@ -83,7 +84,8 @@ prototyped against the CBA-independent state machine but not released.
 | B27a (notification core) | Implemented: governed templates, intent + outbox + audit in one transaction, sandbox email adapter, bounded retries, append-only attempts and separate receipts. Production channels, consent and provisional customer wording remain D16. |
 | B27b.1 (notification worker loop) | Implemented: strict configuration, non-overlapping polling, bounded retry/lease policy, graceful shutdown, one-shot smoke mode and structured logs. Claims only `notification.request.created`. |
 | B27b.2 (notification triggers) | Blocked. Request/operation outcomes have no event producer; the workflow store emits no audit/outbox event, there is no operation lifecycle (B15), and recipient/consent policy is **D16**. |
-| B28 subset | After B27b.2, or against the B27b.1 worker for backlog/error observability. |
+| B28a (worker status snapshot) | Implemented: read-only `REPEATABLE READ` snapshot of notification outbox/request backlog, stale `SENDING`, retrying and bounded recent failures; optional thresholds exit `1`. No address, variables, template body, error message or port. |
+| B28b / full B28 | Blocked. Unknown-outcome operator signals need B17/B15, operations queues/dashboards need B26, and there is no Fineract health source. |
 | B08b | Gated on a Keycloak realm; the Docker engine is unavailable here. |
 
 **Sequencing note.** The first pass built B13 and B14 before B12, despite the order

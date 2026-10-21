@@ -21,6 +21,7 @@
     "dev:web": "npm run dev --workspace @tovaryn/web",
     "dev:notification-worker": "npm run dev:notification-worker --workspace @tovaryn/api",
     "start:notification-worker": "npm run start:notification-worker --workspace @tovaryn/api",
+    "notification-worker:status": "node apps/api/dist/worker/notification-worker-status-cli.js",
     "probe:fineract": "node scripts/fineract-probe.mjs",
     "inventory:vps": "bash scripts/vps-inventory.sh",
     "db:up": "bash scripts/db.sh up",

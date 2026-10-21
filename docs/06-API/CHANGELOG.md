@@ -1,5 +1,35 @@
 # TOVARYN API Changelog
 
+## v1.8.0-draft — 2026-10-21
+
+Added the B28a read-only notification worker status snapshot, documented in
+`18-Notifications.md` §8.2.
+
+Added:
+
+- `npm run notification-worker:status` — a read-only backlog/failure snapshot for
+  `notification.request.created`.
+- Human-readable and `--json` output.
+- Optional thresholds for pending count, oldest pending age, stale `SENDING` and
+  recent failures; a breach exits `1`, while usage/configuration/query failures
+  exit `2`.
+- `NOTIFICATION_STATUS_STALE_SENDING_SECONDS` and
+  `NOTIFICATION_STATUS_RECENT_HOURS` operating defaults.
+
+Behaviour:
+
+- The snapshot runs in a `REPEATABLE READ READ ONLY` transaction and writes
+  nothing.
+- Counts cover outbox status, notification status, retrying, stale `SENDING`,
+  recent delivery/receipt failures and failed outbox rows.
+- No recipient, variables, template body, error message or connection string is
+  selected.
+- The command is not a metrics endpoint, dashboard, alert router or worker
+  liveness signal.
+
+Not included: full B28. Unknown-outcome, auth-denial and Fineract health metrics
+remain blocked on B17/B26 and a CBA health source.
+
 ## v1.7.0-draft — 2026-10-21
 
 Added the deployable notification worker process (ticket B27b.1), documented in

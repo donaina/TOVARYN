@@ -38,10 +38,16 @@ production banking operation is enabled.
   non-overlapping polling, only `notification.request.created` claims, bounded
   lease/retry policy, graceful shutdown, one-shot smoke mode and structured logs
   that omit contact data. Business-event triggers remain B27b.2.
+- **B28a** read-only notification worker status snapshot: outbox/request backlog,
+  oldest pending/claimed age, stale `SENDING`, retrying and bounded recent
+  failures; optional thresholds exit `1`. It opens no port and selects no address,
+  variables, template body or error message. Full B28 remains blocked.
 
-Current local evidence: `npm run verify` passes lint, typecheck, 284/284 pure
-tests and the build; `npm run test:db` passes 169/169 against a disposable
-PostgreSQL; `npm run db:verify` rebuilds all ten migrations from empty.
+Current local evidence: `npm run verify` passes lint, typecheck, 293/293 pure
+tests and the build; `npm run test:db` passes 171/171 against a disposable
+PostgreSQL and applies all ten migrations from empty in its scratch databases.
+`npm run db:verify` could not be rerun in this shell because `psql` is not
+installed; that is a missing local tool, not a passing gate.
 
 ## Blocked
 
@@ -54,8 +60,10 @@ PostgreSQL; `npm run db:verify` rebuilds all ten migrations from empty.
   before a duration or deletion job is enabled.
 - **B27b.2** business-event triggers and known-vs-provisional timing: the
   request/operation outcomes have no event producer, the operation lifecycle is
-  behind B15, and recipient/consent policy is **D16**. The B28 subset can still
-  observe the B27b.1 worker backlog and failures.
+  behind B15, and recipient/consent policy is **D16**.
+- **B28b / full B28** metrics, dashboards, alert routing, unknown-outcome and
+  auth-denial signals and Fineract health: B17/B26 are not built and there is no
+  CBA health source. B28a only provides a one-shot notification-worker snapshot.
 
 ## Boundaries
 

@@ -1,9 +1,10 @@
 # Notification worker runbook
 
-Scope: the B27b.1 notification dispatcher process. It drains
-`notification.request.created` events through the B27a sandbox email adapter. It
-does **not** create notifications from request or operation outcomes; that is
-B27b.2 and is still blocked (see `docs/06-API/18-Notifications.md` §8.1).
+Scope: the B27b.1 notification dispatcher process and the B28a read-only status
+snapshot. The worker drains `notification.request.created` events through the
+B27a sandbox email adapter. It does **not** create notifications from request or
+operation outcomes; that is B27b.2 and is still blocked (see
+`docs/06-API/18-Notifications.md` §8.1).
 
 This runbook is for a controlled, synthetic-data environment. No production
 provider, consent policy or customer contact is enabled (**D16**).
@@ -63,6 +64,57 @@ DATABASE_URL='...' NOTIFICATION_WORKER_ONCE=true \
 This runs one batch and exits. It is useful after a deployment or migration. It
 is not a scheduler.
 
+## Status snapshot (B28a)
+
+The status command is read-only and does not need the worker process to be
+reachable:
+
+```bash
+npm run build
+DATABASE_URL='postgres://user@127.0.0.1:5432/tovaryn_test' \
+  npm run notification-worker:status
+```
+
+Add `-- --json` for a machine-readable snapshot. It opens a
+`REPEATABLE READ READ ONLY` transaction and selects counts and ages only. It does
+not select a recipient, variables, template content, error message or connection
+string.
+
+It reports:
+
+- outbox counts for `notification.request.created` and the oldest `PENDING` /
+  `CLAIMED` age;
+- notification counts by status and the retrying count
+  (`QUEUED` with `attempt_count > 0`);
+- `SENDING` rows older than the stale threshold;
+- accepted/failed attempts and delivered/failed receipts, plus failed outbox
+  rows, in a bounded recent window.
+
+Local defaults are `NOTIFICATION_STATUS_STALE_SENDING_SECONDS=300` and
+`NOTIFICATION_STATUS_RECENT_HOURS=24`. They are operating defaults, not an
+institutional SLA.
+
+For a scheduled check, use thresholds:
+
+```bash
+DATABASE_URL='...' npm run notification-worker:status -- \
+  --fail-if-pending-over=100 \
+  --fail-if-oldest-pending-seconds-over=900 \
+  --fail-if-stale-sending-over=0 \
+  --fail-if-recent-failures-over=5
+```
+
+Exit codes:
+
+| Code | Meaning |
+| --- | --- |
+| 0 | snapshot read; no requested threshold breached |
+| 1 | snapshot read; at least one requested threshold breached |
+| 2 | usage, configuration or query failure |
+
+This is a snapshot command, not a Prometheus endpoint, dashboard or alert router.
+Full B28 remains blocked on B17/B26 and a CBA health source.
+
 ## Logs and triage
 
 Structured JSON on stdout. Relevant events:
@@ -110,6 +162,7 @@ incident channel or an AI prompt.
 - It does not send real email, SMS or push messages.
 - It does not provide a public receipt callback.
 - It does not delete or anonymise notification history (**D15**).
-- It does not expose metrics or a health endpoint (B28).
+- It does not expose metrics, dashboards, alert routing or a health endpoint. The
+  B28a status command is a one-shot snapshot only; full B28 is still blocked.
 
 If a notification is not being created, check the producer path, not this worker.
