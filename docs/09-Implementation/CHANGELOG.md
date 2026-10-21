@@ -514,3 +514,13 @@ bounded retries, append-only attempts and separate receipts). B27b is the next
 slice for business-event triggers, known-vs-provisional timing and worker wiring.
 Production channels, consent, provisional customer wording and provider selection
 remain decision register D16.
+
+## 1.6.0 — 2026-10-21
+
+Recorded **B27b.1** in the CBA-independent build sequence: the notification
+worker loop, strict configuration, graceful shutdown and one-shot smoke mode are
+implemented and locally verified. **B27b.2** (business-event triggers and
+known-vs-provisional timing) remains blocked because the request workflow emits
+no command/outbox event, no operation lifecycle exists, and recipient/consent
+policy is D16. The split prevents a worker loop from being mistaken for trigger
+delivery.

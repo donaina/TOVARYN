@@ -34,9 +34,13 @@ production banking operation is enabled.
   audit event commit together; acceptance is not reported as delivery.
   Production channels, consent, provisional customer wording and provider
   selection remain **D16**.
+- **B27b.1** notification worker process: strict environment validation,
+  non-overlapping polling, only `notification.request.created` claims, bounded
+  lease/retry policy, graceful shutdown, one-shot smoke mode and structured logs
+  that omit contact data. Business-event triggers remain B27b.2.
 
-Current local evidence: `npm run verify` passes lint, typecheck, 273/273 pure
-tests and the build; `npm run test:db` passes 168/168 against a disposable
+Current local evidence: `npm run verify` passes lint, typecheck, 284/284 pure
+tests and the build; `npm run test:db` passes 169/169 against a disposable
 PostgreSQL; `npm run db:verify` rebuilds all ten migrations from empty.
 
 ## Blocked
@@ -48,8 +52,10 @@ PostgreSQL; `npm run db:verify` rebuilds all ten migrations from empty.
 - **B05b/B09/B10/B11/B15** and the remaining CBA-derived work: gated on B03.
 - **B12.2** audit retention enforcement: decision register D15 must be answered
   before a duration or deletion job is enabled.
-- **B27b** (business-event triggers, known-vs-provisional timing and worker
-  wiring) and the **B28 subset** are the next CBA-independent slices.
+- **B27b.2** business-event triggers and known-vs-provisional timing: the
+  request/operation outcomes have no event producer, the operation lifecycle is
+  behind B15, and recipient/consent policy is **D16**. The B28 subset can still
+  observe the B27b.1 worker backlog and failures.
 
 ## Boundaries
 
