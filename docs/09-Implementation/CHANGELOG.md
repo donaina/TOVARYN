@@ -1,12 +1,12 @@
 ---
 id: BOS-IMPL-CHANGELOG-001
 title: Implementation Documentation Changelog
-version: 1.0.0
+version: 1.5.0
 status: Active
 owner: Engineering Architecture
 category: Implementation
 parent: TOVARYN Implementation Documentation
-last_updated: 2026-09-25
+last_updated: 2026-10-21
 ---
 
 # TOVARYN Implementation Documentation Changelog
@@ -505,3 +505,12 @@ Added W0–W15 full platform build program, 32-module engineering catalog, requi
 ## 1.4.0 — 2026-09-29
 
 Added explicit issue-linked GitHub PR workflow and templates for feature/fix tracking and stage gates.
+
+## 1.5.0 — 2026-10-21
+
+Recorded ticket B27a in the CBA-independent build sequence: the notification core
+is implemented as a sandbox (governed templates, tenant-scoped intent, dispatch,
+bounded retries, append-only attempts and separate receipts). B27b is the next
+slice for business-event triggers, known-vs-provisional timing and worker wiring.
+Production channels, consent, provisional customer wording and provider selection
+remain decision register D16.

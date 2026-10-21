@@ -27,7 +27,9 @@ PGDATABASE="tovaryn_test"
 EXPECTED_TABLES="tenant staff_user case_record case_comment case_evidence
 workflow_instance workflow_task
 workflow_approval operational_request operation idempotency_record outbox_event
-processed_event audit_event profile_config schema_migrations"
+processed_event audit_event profile_config schema_migrations
+notification_template notification_template_version notification_request
+notification_delivery notification_receipt"
 
 # Two modes:
 #   * default        — the disposable container (docker compose), no host psql needed

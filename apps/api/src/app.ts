@@ -14,6 +14,8 @@ import { mountAuditRoutes } from "./http/audit-routes.js";
 import type { AuditRoutesOptions } from "./http/audit-routes.js";
 import { mountCaseRoutes } from "./http/case-routes.js";
 import type { CaseRoutesOptions } from "./http/case-routes.js";
+import { mountNotificationRoutes } from "./http/notification-routes.js";
+import type { NotificationRoutesOptions } from "./http/notification-routes.js";
 import { correlationIdOf, requestContext, requestIdOf } from "./http/correlation.js";
 import { normalizeError, notFoundError, toEnvelope } from "./http/errors.js";
 import { createLogger } from "./http/logging.js";
@@ -43,6 +45,13 @@ export interface AppOptions {
    * (B08b) a mounted route could neither authorize nor persist.
    */
   cases?: CaseRoutesOptions;
+  /**
+   * B27a. The notification routes are mounted only when a notification service
+   * is supplied, for the same reason as audit and cases: without an identity
+   * provider and a database (B08b) a mounted route could neither authorize nor
+   * persist.
+   */
+  notifications?: NotificationRoutesOptions;
 }
 
 /** Exported so route modules and tests can build apps with the same envelope. */
@@ -105,6 +114,10 @@ export function createApp(options: AppOptions = {}): Express {
 
   if (options.cases !== undefined) {
     mountCaseRoutes(app, options.cases);
+  }
+
+  if (options.notifications !== undefined) {
+    mountNotificationRoutes(app, options.notifications);
   }
 
   app.use((_req, _res, next) => {

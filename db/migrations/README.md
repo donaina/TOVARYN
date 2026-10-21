@@ -109,6 +109,13 @@ Migrations after the baseline:
   platform, with a per-case document uniqueness rule and `UPDATE`/`DELETE`/
   `TRUNCATE` guards on both tables (ticket B25b). TOVARYN stores no document
   bytes.
+- `0010_notification_core.sql` — governed notification templates and versions,
+  tenant-scoped notification requests with a pinned template version, immutable
+  delivery attempts, and separate provider receipts so acceptance is not
+  delivery (BANKOS-NOT-171). Seeds five reference templates for the email
+  sandbox; D16 remains open, so the wording is not institution-approved. Template
+  content is immutable and history rows reject `UPDATE`/`DELETE`/`TRUNCATE`
+  (ticket B27a).
 
 `external_links` and CBA-owned field mapping are deliberately **absent** — they are
 CBA-derived (B05b) and wait for the B03 contract probes. See

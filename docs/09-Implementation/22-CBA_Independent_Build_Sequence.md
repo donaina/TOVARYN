@@ -43,6 +43,7 @@ vendor-neutral mechanism from the configured or deployed thing that uses it:
 | **B13** | **B13a** — the pure request/approval state machine and its rules | **B13b** — the durable PostgreSQL store with optimistic compare-and-swap |
 | **B14** | **B14a** — durable API idempotency (key scope, fingerprint, atomic claim, retention); **B14b** — transactional outbox, publisher lease/claim and crash recovery, consumer-inbox deduplication | *(nothing deferred)* |
 | **B25** | **B25a** — the case spine: record, lifecycle, assignment, SLA/age, authorized API, idempotent mutations and same-transaction audit | **B25b** — internal comments, append-only evidence and the annotation surface; customer-facing send stays behind B27 |
+| **B27** | **B27a** — notification core: governed templates, tenant-scoped intent, sandbox provider, dispatch, bounded retries and separate delivery/receipt evidence | **B27b** — business-event triggers, known-vs-provisional timing and the deployable worker loop |
 
 The B14 halves are both CBA-independent; splitting them kept each change reviewable
 and let B14a's migration land before B14b depended on it. They are recorded here
@@ -67,7 +68,7 @@ B17 (unknown-outcome operator path) and B16 depend on a CBA write (B15), so they
 stay gated even though their UI/workflow halves are neutral; their screens may be
 prototyped against the CBA-independent state machine but not released.
 
-## Status (2026-10-20)
+## Status (2026-10-21)
 
 | Ticket | State |
 |---|---|
@@ -79,7 +80,9 @@ prototyped against the CBA-independent state machine but not released.
 | B12.1 | Implemented: the query echoes its effective window. |
 | B25a (case spine) | Implemented: lifecycle, assignment, SLA/age, idempotent mutations, same-transaction audit. |
 | B25b (case annotations) | Implemented: internal comments and append-only evidence references; customer-facing send stays behind B27. |
-| B27, B28 subset | Next, in that order. |
+| B27a (notification core) | Implemented: governed templates, intent + outbox + audit in one transaction, sandbox email adapter, bounded retries, append-only attempts and separate receipts. Production channels, consent and provisional customer wording remain D16. |
+| B27b (notification triggers) | Next: wire request/operation outcomes to notifications, settle known-vs-provisional timing, and add the deployable worker loop. |
+| B28 subset | After B27b. |
 | B08b | Gated on a Keycloak realm; the Docker engine is unavailable here. |
 
 **Sequencing note.** The first pass built B13 and B14 before B12, despite the order

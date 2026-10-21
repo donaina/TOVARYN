@@ -248,6 +248,68 @@ export function caseEvidenceDuplicateError(): ApiError {
   );
 }
 
+/** A referenced notification does not exist (B27a). */
+export function notificationNotFoundError(): ApiError {
+  return new ApiError(
+    "BANKOS_NOTIFICATION_NOT_FOUND",
+    "not_found",
+    404,
+    "The requested notification was not found."
+  );
+}
+
+/** No published template matches the requested intent (B27a). */
+export function notificationTemplateNotFoundError(): ApiError {
+  return new ApiError(
+    "BANKOS_NOTIFICATION_TEMPLATE_NOT_FOUND",
+    "validation",
+    400,
+    "No published template matches the requested notification.",
+    [{ field: "template_key", code: "not_found", message: "Use a published template key." }]
+  );
+}
+
+/** A stored template is structurally invalid. This is a configuration defect. */
+export function notificationTemplateInvalidError(message: string): ApiError {
+  return new ApiError(
+    "BANKOS_NOTIFICATION_TEMPLATE_INVALID",
+    "business_rejection",
+    409,
+    message
+  );
+}
+
+/**
+ * D16 is open, so the reference sandbox can only contact synthetic addresses.
+ * This is a policy refusal, not a malformed field.
+ */
+export function notificationRecipientBlockedError(message: string): ApiError {
+  return new ApiError(
+    "BANKOS_NOTIFICATION_RECIPIENT_BLOCKED",
+    "business_rejection",
+    409,
+    message,
+    [{ field: "recipient_reference", code: "blocked", message }]
+  );
+}
+
+/** A provisional outcome must not contact a customer (reviewed B27a decision). */
+export function notificationProvisionalContactRefusedError(): ApiError {
+  return new ApiError(
+    "BANKOS_NOTIFICATION_PROVISIONAL_CONTACT_REFUSED",
+    "business_rejection",
+    409,
+    "A provisional or unknown outcome must not contact a customer.",
+    [
+      {
+        field: "outcome_basis",
+        code: "provisional_contact_refused",
+        message: "Use a staff notification until D16 defines the customer wording and consent basis."
+      }
+    ]
+  );
+}
+
 /**
  * The caller authenticated, but their subject has no provisioned staff record in
  * this tenant. Distinguished from a missing permission by an error detail; no new
