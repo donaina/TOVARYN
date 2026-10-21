@@ -1,12 +1,12 @@
 ---
 id: BOS-API-WF-001
 title: TOVARYN Request Approval Workflow State Machine
-version: 1.0.0
+version: 1.1.0
 status: Accepted
 owner: API Platform & Architecture
 category: API
 parent: TOVARYN MVP Contract Baseline
-last_updated: 2026-10-18
+last_updated: 2026-10-21
 ---
 
 # Request Approval Workflow State Machine
@@ -183,7 +183,54 @@ who decided (`unknown_actor`).
 
 - The public rejection endpoint (the contract leaves it unspecified; the state
   exists so the governed workflow service can demonstrate rejection internally).
+- The HTTP request/approval command path and list queues.
 - Execution and outcome transitions (`outcome_status`, operation lifecycle) —
   B15, and blocked on CBA contract probes.
-- Idempotency and the outbox — B14.
-- Audit emission — B12.
+- Notification triggers, recipient selection and consent — B27b.2 and **D16**.
+- Retention of audit or outbox evidence — **D15**.
+
+The original B13 scope also excluded audit and outbox emission. **B13c** adds
+them to the existing durable transitions; it does not add the missing HTTP
+command path.
+
+## 10. Audit and event emission (B13c)
+
+`createRequestWorkflowRepository().commit()` now writes the compare-and-swap
+update, one append-only audit event and one transactional outbox event in **one
+database transaction**. If either evidence write fails, the decision rolls back.
+The outbox row is intent only; publication is the existing B14b publisher's job.
+
+| Command | Audit action | Outbox event type |
+|---|---|---|
+| `assign` | `request.assigned` | `workflow.instance.assigned` |
+| `approve` | `request.approved` | `workflow.instance.approved` |
+| `reject` | `request.rejected` | `workflow.instance.rejected` |
+| `withdraw` | `request.withdrawn` | `workflow.instance.withdrawn` |
+
+The names follow the documented `<domain>.<entity>.<past-tense-action>` pattern
+and the documented `request.approved` audit example. They are a **pilot
+contract**, not a statement of production banking policy.
+
+Audit details:
+
+- tenant scope, `BUSINESS_CONTROL`, outcome `SUCCEEDED`;
+- actor is the authenticated command actor, stored as a subject;
+- resource type `OPERATIONAL_REQUEST`, resource id = request id;
+- before/after state is limited to status, version, assignee and outcome status;
+- `reason` carries the decision note for a decision or withdrawal;
+- `request_id` is the request id; correlation falls back to it when the command
+  supplies none;
+- `workflow_instance_id` is null because this pilot model has no
+  `workflow_instance` row for an `operational_request`.
+
+Outbox details:
+
+- aggregate type `OPERATIONAL_REQUEST`, aggregate id = request id;
+- event version `1.0`, producer `tovaryn-api`;
+- payload is limited to `request_id`, `status`, `version` and `outcome_status`;
+- the decision note, phone values and recipient data are not in the payload.
+
+Assignment is audited because it is a material workflow change even though the
+workflow status stays `PENDING_APPROVAL`. A concurrent approval race writes
+exactly one state transition, one audit event and one outbox event; the loser
+writes none.

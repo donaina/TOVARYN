@@ -149,6 +149,8 @@ export interface AssignCommand {
   assigneeSubject: string;
   expectedVersion: number;
   at: string;
+  /** Optional trace id; the durable store falls back to the request id. */
+  correlationId?: string | null;
 }
 
 export interface DecisionCommand {
@@ -158,6 +160,8 @@ export interface DecisionCommand {
   at: string;
   /** Checker justification. Required, and never a phone value or evidence text. */
   decisionNote: string;
+  /** Optional trace id; the durable store falls back to the request id. */
+  correlationId?: string | null;
 }
 
 export interface WithdrawCommand {
@@ -167,6 +171,8 @@ export interface WithdrawCommand {
   at: string;
   /** Optional justification, recorded in `decisionNote`. */
   reason?: string;
+  /** Optional trace id; the durable store falls back to the request id. */
+  correlationId?: string | null;
 }
 
 export type RequestWorkflowCommand = AssignCommand | DecisionCommand | WithdrawCommand;

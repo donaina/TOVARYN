@@ -1,4 +1,4 @@
-// Durable request/approval workflow store (ticket B13b).
+// Durable request/approval workflow store (ticket B13b; audit/outbox in B13c).
 //
 // B13a decided the rules and they are pure. Purity is the point — but it also
 // means the rules cannot stop two checkers deciding the same request, because
@@ -13,6 +13,11 @@
 // reports BANKOS_RESOURCE_VERSION_CONFLICT rather than silently overwriting a
 // decision someone else already made. That is the whole reason this module
 // exists; everything else here is mapping.
+//
+// B13c adds the evidence that was missing: the state change, its append-only
+// audit event and its transactional outbox event are written in ONE transaction.
+// If either evidence write fails, the decision rolls back. The event payload is
+// deliberately minimal and never carries the decision note.
 //
 // The domain works in identity-provider subjects; the schema works in
 // `staff_user` rows (`decided_by uuid REFERENCES staff_user`, matching
@@ -29,23 +34,38 @@ import {
   type OutcomeStatus,
   type RequestWorkflowStatus,
   type ServiceResult,
+  type WorkflowAction,
   type WorkflowServiceError
 } from "../domain/request-workflow.js";
-
-/** The minimal database surface this store needs. Keeps it easy to fake. */
-export interface Queryable {
-  query(text: string, values?: unknown[]): Promise<{ rows: unknown[]; rowCount: number | null }>;
-}
+import { appendAuditEvent } from "./audit-store.js";
+import { enqueueEvent } from "./outbox-store.js";
 
 export type CommitResult = { ok: true; state: RequestWorkflowState } | { ok: false; reason: "version_conflict" };
+
+/**
+ * The caller's account of the command that produced `next`. The store cannot
+ * infer the assigner from the resulting state: `assign` changes the assignee,
+ * not the actor. It also cannot infer the correlation id. Both are evidence
+ * inputs, so they are explicit rather than reconstructed.
+ */
+export interface WorkflowCommitContext {
+  action: WorkflowAction;
+  actorSubject: string;
+  correlationId?: string | null;
+}
 
 export interface RequestWorkflowRepository {
   load(tenantId: string, requestId: string): Promise<RequestWorkflowState | null>;
   /**
    * Write `next` only if the stored version still equals `expectedVersion`.
-   * The stored version becomes `expectedVersion + 1`.
+   * The stored version becomes `expectedVersion + 1`. The audit and outbox rows
+   * are written in the same transaction.
    */
-  commit(next: RequestWorkflowState, expectedVersion: number): Promise<CommitResult>;
+  commit(
+    next: RequestWorkflowState,
+    expectedVersion: number,
+    context: WorkflowCommitContext
+  ): Promise<CommitResult>;
 }
 
 interface RequestRow {
@@ -63,6 +83,13 @@ interface RequestRow {
   decision_note: string | null;
   maker_subject: string;
   decided_by_subject: string | null;
+}
+
+interface LockedRequestRow {
+  status: string;
+  version: number;
+  assignee_subject: string | null;
+  outcome_status: string;
 }
 
 const LOAD_SQL = `
@@ -106,7 +133,30 @@ UPDATE operational_request r
    AND r.version = $3
 RETURNING r.version`;
 
+// Lock the exact row before writing evidence, so the audit `before_state` is the
+// version the update actually replaces rather than the caller's stale view.
+const LOCK_SQL = `
+SELECT status, version, assignee_subject, outcome_status
+  FROM operational_request
+ WHERE id = $1
+   AND tenant_id = $2
+ FOR UPDATE`;
+
 const STAFF_SQL = `SELECT id FROM staff_user WHERE tenant_id = $1 AND external_subject = $2`;
+
+const AUDIT_ACTION: Record<WorkflowAction, string> = {
+  assign: "request.assigned",
+  approve: "request.approved",
+  reject: "request.rejected",
+  withdraw: "request.withdrawn"
+};
+
+const EVENT_TYPE: Record<WorkflowAction, string> = {
+  assign: "workflow.instance.assigned",
+  approve: "workflow.instance.approved",
+  reject: "workflow.instance.rejected",
+  withdraw: "workflow.instance.withdrawn"
+};
 
 function iso(value: Date | null): string | null {
   return value === null ? null : value.toISOString();
@@ -131,44 +181,129 @@ function toState(row: RequestRow): RequestWorkflowState {
   };
 }
 
-export function createRequestWorkflowRepository(db: Queryable | Pool): RequestWorkflowRepository {
+function unknownActor(): UnknownActorError {
+  const error: WorkflowServiceError = {
+    code: "unknown_actor",
+    message: "The authenticated subject has no staff record in this tenant."
+  };
+  return new UnknownActorError(error);
+}
+
+export function createRequestWorkflowRepository(pool: Pool): RequestWorkflowRepository {
   return {
     async load(tenantId, requestId) {
-      const { rows } = await db.query(LOAD_SQL, [requestId, tenantId]);
+      const { rows } = await pool.query(LOAD_SQL, [requestId, tenantId]);
       const row = rows[0] as RequestRow | undefined;
       return row === undefined ? null : toState(row);
     },
 
-    async commit(next, expectedVersion) {
-      // Fail loudly rather than silently dropping the checker's identity: an
-      // unprovisioned subject would otherwise write `decided_by = NULL` and lose
-      // the audit trail of who decided.
-      if (next.decidedBy !== null) {
-        const { rows } = await db.query(STAFF_SQL, [next.tenantId, next.decidedBy]);
-        if (rows.length === 0) {
-          const error: WorkflowServiceError = {
-            code: "unknown_actor",
-            message: "The authenticated subject has no staff record in this tenant."
-          };
-          throw new UnknownActorError(error);
+    async commit(next, expectedVersion, context) {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+
+        // Fail loudly rather than silently dropping a decision-maker's identity:
+        // an unprovisioned subject would otherwise write `decided_by = NULL` and
+        // lose the audit trail of who decided. The audit actor is checked too,
+        // so an assignment cannot be recorded under a subject with no staff row.
+        const subjects = new Set<string>([context.actorSubject]);
+        if (next.decidedBy !== null) subjects.add(next.decidedBy);
+        for (const subject of subjects) {
+          const { rows } = await client.query(STAFF_SQL, [next.tenantId, subject]);
+          if (rows.length === 0) throw unknownActor();
         }
+
+        const locked = await client.query<LockedRequestRow>(LOCK_SQL, [
+          next.requestId,
+          next.tenantId
+        ]);
+        const before = locked.rows[0];
+        if (before === undefined || before.version !== expectedVersion) {
+          await client.query("ROLLBACK");
+          return { ok: false, reason: "version_conflict" };
+        }
+
+        const { rows } = await client.query(COMMIT_SQL, [
+          next.requestId,
+          next.tenantId,
+          expectedVersion,
+          next.status,
+          next.outcomeStatus,
+          new Date(next.updatedAt).toISOString(),
+          next.assigneeSubject,
+          isoDate(next.decidedAt),
+          next.decisionNote,
+          next.decidedBy
+        ]);
+
+        if (rows.length === 0) {
+          await client.query("ROLLBACK");
+          return { ok: false, reason: "version_conflict" };
+        }
+
+        const committed: RequestWorkflowState = { ...next, version: expectedVersion + 1 };
+        const correlationId =
+          context.correlationId !== undefined &&
+          context.correlationId !== null &&
+          context.correlationId.trim() !== ""
+            ? context.correlationId
+            : next.requestId;
+
+        await appendAuditEvent(client, {
+          scope: "TENANT",
+          tenantId: next.tenantId,
+          eventType: "BUSINESS_CONTROL",
+          action: AUDIT_ACTION[context.action],
+          outcome: "SUCCEEDED",
+          actor: { type: "USER", id: context.actorSubject },
+          resourceType: "OPERATIONAL_REQUEST",
+          resourceId: next.requestId,
+          sourceModule: "tovaryn-api",
+          occurredAt: next.updatedAt,
+          correlationId,
+          requestId: next.requestId,
+          reason: context.action === "assign" ? null : next.decisionNote,
+          beforeState: {
+            status: before.status,
+            version: before.version,
+            assignee_subject: before.assignee_subject,
+            outcome_status: before.outcome_status
+          },
+          afterState: {
+            status: committed.status,
+            version: committed.version,
+            assignee_subject: committed.assigneeSubject,
+            outcome_status: committed.outcomeStatus
+          },
+          metadata: { action: context.action }
+        });
+
+        await enqueueEvent(client, {
+          tenantId: next.tenantId,
+          aggregateType: "OPERATIONAL_REQUEST",
+          aggregateId: next.requestId,
+          eventType: EVENT_TYPE[context.action],
+          eventVersion: "1.0",
+          producer: "tovaryn-api",
+          occurredAt: next.updatedAt,
+          correlationId,
+          causationId: null,
+          payload: {
+            request_id: next.requestId,
+            status: committed.status,
+            version: committed.version,
+            outcome_status: committed.outcomeStatus
+          }
+        });
+
+        await client.query("COMMIT");
+        return { ok: true, state: committed };
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => undefined);
+        throw error;
+      } finally {
+        client.release();
       }
-
-      const { rows } = await db.query(COMMIT_SQL, [
-        next.requestId,
-        next.tenantId,
-        expectedVersion,
-        next.status,
-        next.outcomeStatus,
-        new Date(next.updatedAt).toISOString(),
-        next.assigneeSubject,
-        isoDate(next.decidedAt),
-        next.decisionNote,
-        next.decidedBy
-      ]);
-
-      if (rows.length === 0) return { ok: false, reason: "version_conflict" };
-      return { ok: true, state: { ...next, version: expectedVersion + 1 } };
     }
   };
 }
@@ -213,7 +348,11 @@ export async function applyDurably(
 
   let committed: CommitResult;
   try {
-    committed = await repository.commit(decided.state, state.version);
+    committed = await repository.commit(decided.state, state.version, {
+      action: command.type,
+      actorSubject: command.actor,
+      correlationId: command.correlationId ?? null
+    });
   } catch (error) {
     if (error instanceof UnknownActorError) return { ok: false, error: error.workflowError };
     throw error;

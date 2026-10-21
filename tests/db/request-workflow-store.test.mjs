@@ -57,6 +57,44 @@ const approve = (overrides = {}) => ({
   ...overrides
 });
 
+const reject = (overrides = {}) => ({
+  type: "reject",
+  actor: CHECKER_SUBJECT,
+  expectedVersion: 0,
+  at: "2026-10-18T10:00:00.000Z",
+  decisionNote: "The evidence does not match the request.",
+  ...overrides
+});
+
+const assign = (overrides = {}) => ({
+  type: "assign",
+  actor: CHECKER_SUBJECT,
+  assigneeSubject: CHECKER2_SUBJECT,
+  expectedVersion: 0,
+  at: "2026-10-18T10:00:00.000Z",
+  ...overrides
+});
+
+async function auditRows(pool) {
+  const { rows } = await pool.query(
+    `SELECT action, actor_id, resource_type, resource_id, correlation_id,
+            before_state, after_state, reason, source_module
+       FROM audit_event
+      ORDER BY occurred_at, id`
+  );
+  return rows;
+}
+
+async function outboxRows(pool) {
+  const { rows } = await pool.query(
+    `SELECT event_type, aggregate_type, aggregate_id, correlation_id, producer,
+            event_version, payload
+       FROM outbox_event
+      ORDER BY occurred_at, id`
+  );
+  return rows;
+}
+
 describe("request workflow store (PostgreSQL)", { skip: !hasDatabase }, () => {
   let pool;
   let repository;
@@ -76,7 +114,7 @@ describe("request workflow store (PostgreSQL)", { skip: !hasDatabase }, () => {
     // Fresh synthetic fixtures per test; never real data.
     await truncateAll(
       pool,
-      `operational_request, operation, workflow_approval, workflow_task,
+      `audit_event, outbox_event, operational_request, operation, workflow_approval, workflow_task,
        workflow_instance, case_record, staff_user, tenant`
     );
     await pool.query(
@@ -152,6 +190,44 @@ describe("request workflow store (PostgreSQL)", { skip: !hasDatabase }, () => {
       outcome_status: "NOT_ATTEMPTED",
       decided_by: CHECKER_SUBJECT
     });
+
+    const audits = await auditRows(pool);
+    assert.equal(audits.length, 1);
+    assert.equal(audits[0].action, "request.approved");
+    assert.equal(audits[0].actor_id, CHECKER_SUBJECT);
+    assert.equal(audits[0].resource_type, "OPERATIONAL_REQUEST");
+    assert.equal(audits[0].resource_id, REQ);
+    assert.equal(audits[0].correlation_id, REQ);
+    assert.equal(audits[0].source_module, "tovaryn-api");
+    assert.deepEqual(audits[0].before_state, {
+      status: "PENDING_APPROVAL",
+      version: 0,
+      assignee_subject: null,
+      outcome_status: "NOT_ATTEMPTED"
+    });
+    assert.deepEqual(audits[0].after_state, {
+      status: "APPROVED",
+      version: 1,
+      assignee_subject: null,
+      outcome_status: "NOT_ATTEMPTED"
+    });
+    assert.equal(audits[0].reason, "Verified with the customer.");
+
+    const events = await outboxRows(pool);
+    assert.equal(events.length, 1);
+    assert.equal(events[0].event_type, "workflow.instance.approved");
+    assert.equal(events[0].aggregate_type, "OPERATIONAL_REQUEST");
+    assert.equal(events[0].aggregate_id, REQ);
+    assert.equal(events[0].correlation_id, REQ);
+    assert.equal(events[0].producer, "tovaryn-api");
+    assert.equal(events[0].event_version, "1.0");
+    assert.deepEqual(events[0].payload, {
+      request_id: REQ,
+      status: "APPROVED",
+      version: 1,
+      outcome_status: "NOT_ATTEMPTED"
+    });
+    assert.equal(JSON.stringify(events[0].payload).includes("Verified with the customer."), false);
   });
 
   it("persists a withdrawal as CANCELLED", async () => {
@@ -170,6 +246,119 @@ describe("request workflow store (PostgreSQL)", { skip: !hasDatabase }, () => {
       [REQ]
     );
     assert.deepEqual(rows[0], { status: "CANCELLED", decision_note: "Wrong customer.", version: 1 });
+
+    const audits = await auditRows(pool);
+    assert.equal(audits.length, 1);
+    assert.equal(audits[0].action, "request.withdrawn");
+    assert.equal(audits[0].actor_id, MAKER_SUBJECT);
+    assert.equal(audits[0].reason, "Wrong customer.");
+    assert.equal(audits[0].after_state.status, "CANCELLED");
+
+    const events = await outboxRows(pool);
+    assert.equal(events.length, 1);
+    assert.equal(events[0].event_type, "workflow.instance.withdrawn");
+    assert.deepEqual(events[0].payload, {
+      request_id: REQ,
+      status: "CANCELLED",
+      version: 1,
+      outcome_status: "NOT_ATTEMPTED"
+    });
+  });
+
+  it("records a rejection separately from an execution failure", async () => {
+    const result = await applyDurably(repository, principal(), TENANT, REQ, reject());
+    assert.equal(result.ok, true);
+    assert.equal(result.state.status, "REJECTED");
+    assert.equal(result.state.outcomeStatus, "NOT_ATTEMPTED");
+
+    const audits = await auditRows(pool);
+    assert.equal(audits.length, 1);
+    assert.equal(audits[0].action, "request.rejected");
+    assert.equal(audits[0].after_state.status, "REJECTED");
+    assert.equal(audits[0].after_state.outcome_status, "NOT_ATTEMPTED");
+
+    const events = await outboxRows(pool);
+    assert.equal(events.length, 1);
+    assert.equal(events[0].event_type, "workflow.instance.rejected");
+    assert.deepEqual(events[0].payload, {
+      request_id: REQ,
+      status: "REJECTED",
+      version: 1,
+      outcome_status: "NOT_ATTEMPTED"
+    });
+  });
+
+  it("records an assignment without changing the workflow status", async () => {
+    const result = await applyDurably(repository, principal(), TENANT, REQ, assign());
+    assert.equal(result.ok, true);
+    assert.equal(result.state.status, "PENDING_APPROVAL");
+    assert.equal(result.state.assigneeSubject, CHECKER2_SUBJECT);
+    assert.equal(result.state.version, 1);
+
+    const audits = await auditRows(pool);
+    assert.equal(audits.length, 1);
+    assert.equal(audits[0].action, "request.assigned");
+    assert.equal(audits[0].actor_id, CHECKER_SUBJECT);
+    assert.equal(audits[0].before_state.assignee_subject, null);
+    assert.equal(audits[0].after_state.assignee_subject, CHECKER2_SUBJECT);
+    assert.equal(audits[0].reason, null);
+
+    const events = await outboxRows(pool);
+    assert.equal(events.length, 1);
+    assert.equal(events[0].event_type, "workflow.instance.assigned");
+    assert.deepEqual(events[0].payload, {
+      request_id: REQ,
+      status: "PENDING_APPROVAL",
+      version: 1,
+      outcome_status: "NOT_ATTEMPTED"
+    });
+  });
+
+  it("uses a supplied correlation id in both evidence rows", async () => {
+    const result = await applyDurably(
+      repository,
+      principal(),
+      TENANT,
+      REQ,
+      approve({ correlationId: "corr-b13c-1" })
+    );
+    assert.equal(result.ok, true);
+
+    const audits = await auditRows(pool);
+    assert.equal(audits.length, 1);
+    assert.equal(audits[0].correlation_id, "corr-b13c-1");
+
+    const events = await outboxRows(pool);
+    assert.equal(events.length, 1);
+    assert.equal(events[0].correlation_id, "corr-b13c-1");
+  });
+
+  it("rolls back the state change when evidence cannot be written", async () => {
+    const state = await repository.load(TENANT, REQ);
+    await assert.rejects(
+      repository.commit(
+        {
+          ...state,
+          status: "APPROVED",
+          version: 1,
+          decidedAt: "2026-10-18T10:00:00.000Z",
+          decidedBy: CHECKER_SUBJECT,
+          decisionNote: "Verified with the customer.",
+          updatedAt: "2026-10-18T10:00:00.000Z"
+        },
+        0,
+        // Deliberate invalid action: forces audit validation to fail after the
+        // UPDATE, proving the transaction does not persist a decision without
+        // its evidence.
+        { action: "not_a_command", actorSubject: CHECKER_SUBJECT }
+      ),
+      /action/
+    );
+
+    const { rows } = await pool.query(`SELECT status, version FROM operational_request WHERE id = $1`, [REQ]);
+    assert.deepEqual(rows[0], { status: "PENDING_APPROVAL", version: 0 });
+    assert.equal((await auditRows(pool)).length, 0);
+    assert.equal((await outboxRows(pool)).length, 0);
   });
 
   // ── optimistic locking: the reason this module exists ─────────────────────
@@ -203,6 +392,8 @@ describe("request workflow store (PostgreSQL)", { skip: !hasDatabase }, () => {
       decided_by: CHECKER_SUBJECT,
       decision_note: "Verified with the customer."
     });
+    assert.equal((await auditRows(pool)).length, 1);
+    assert.equal((await outboxRows(pool)).length, 1);
   });
 
   it("reports version_conflict for a stale expectedVersion", async () => {
@@ -232,14 +423,21 @@ describe("request workflow store (PostgreSQL)", { skip: !hasDatabase }, () => {
       [REQ]
     );
     assert.deepEqual(rows[0], { status: "APPROVED", version: 1, approved: 1 });
+    assert.equal((await auditRows(pool)).length, 1);
+    assert.equal((await outboxRows(pool)).length, 1);
   });
 
   it("commit() itself refuses a write against a stale version", async () => {
     const state = await repository.load(TENANT, REQ);
     const next = { ...state, status: "APPROVED", version: 1, decidedBy: CHECKER_SUBJECT };
     // Wrong expected version: someone else already moved it.
-    const result = await repository.commit({ ...next, version: 1 }, 5);
+    const result = await repository.commit({ ...next, version: 1 }, 5, {
+      action: "approve",
+      actorSubject: CHECKER_SUBJECT
+    });
     assert.deepEqual(result, { ok: false, reason: "version_conflict" });
+    assert.equal((await auditRows(pool)).length, 0);
+    assert.equal((await outboxRows(pool)).length, 0);
   });
 
   // ── authorization re-checked against the durable state ────────────────────
@@ -256,6 +454,8 @@ describe("request workflow store (PostgreSQL)", { skip: !hasDatabase }, () => {
     assert.equal(result.error.code, "self_approval_forbidden");
     const { rows } = await pool.query(`SELECT status, version FROM operational_request WHERE id = $1`, [REQ]);
     assert.deepEqual(rows[0], { status: "PENDING_APPROVAL", version: 0 });
+    assert.equal((await auditRows(pool)).length, 0);
+    assert.equal((await outboxRows(pool)).length, 0);
   });
 
   it("refuses a caller from another tenant", async () => {
@@ -324,18 +524,25 @@ describe("request workflow store (PostgreSQL)", { skip: !hasDatabase }, () => {
 
     const { rows } = await pool.query(`SELECT status, version FROM operational_request WHERE id = $1`, [REQ]);
     assert.deepEqual(rows[0], { status: "PENDING_APPROVAL", version: 0 });
+    assert.equal((await auditRows(pool)).length, 0);
+    assert.equal((await outboxRows(pool)).length, 0);
   });
 
   it("exposes UnknownActorError for direct commit callers", async () => {
     const state = await repository.load(TENANT, REQ);
     await assert.rejects(
-      repository.commit({ ...state, status: "APPROVED", decidedBy: "user:ghost" }, 0),
+      repository.commit({ ...state, status: "APPROVED", decidedBy: "user:ghost" }, 0, {
+        action: "approve",
+        actorSubject: "user:ghost"
+      }),
       (error) => {
         assert.ok(error instanceof UnknownActorError);
         assert.equal(error.workflowError.code, "unknown_actor");
         return true;
       }
     );
+    assert.equal((await auditRows(pool)).length, 0);
+    assert.equal((await outboxRows(pool)).length, 0);
   });
 
   it("keeps the schema vocabulary as a backstop behind the domain rules", async () => {

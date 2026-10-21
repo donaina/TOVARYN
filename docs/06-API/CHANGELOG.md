@@ -1,5 +1,36 @@
 # TOVARYN API Changelog
 
+## v1.9.0-draft — 2026-10-21
+
+Added audit and outbox emission to the durable request workflow transitions
+(ticket B13c), documented in `14-Request_Workflow_State_Machine.md` §10.
+
+Added:
+
+- One append-only audit event and one transactional outbox event for each
+  successful `assign`, `approve`, `reject` and `withdraw`, written in the same
+  transaction as the compare-and-swap state change.
+- Audit actions `request.assigned`, `request.approved`, `request.rejected` and
+  `request.withdrawn`; event types `workflow.instance.assigned`,
+  `workflow.instance.approved`, `workflow.instance.rejected` and
+  `workflow.instance.withdrawn`.
+- Optional `correlationId` on workflow commands; the store falls back to the
+  request id.
+
+Behaviour:
+
+- If the audit or outbox insert fails, the transition rolls back.
+- Concurrent decisions produce exactly one state transition and one evidence
+  pair.
+- The outbox payload contains only `request_id`, `status`, `version` and
+  `outcome_status`; it never carries the decision note, phone values or recipient
+  data.
+- Assignment is audited without changing the workflow status.
+
+Not included: the HTTP request/approval command path, operation lifecycle or
+notification triggers. B27b.2 still needs the operation lifecycle and **D16**
+recipient/consent policy.
+
 ## v1.8.0-draft — 2026-10-21
 
 Added the B28a read-only notification worker status snapshot, documented in
