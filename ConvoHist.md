@@ -406,6 +406,36 @@ has barely started *building*. Judge progress by verified evidence in
 > Append newest entries at the **top** of this section. Format:
 > `### YYYY-MM-DD — <short title>` then bullet facts (state, changes, blockers, next).
 
+### 2026-10-21 — B27b.1 merged; B28a notification worker status snapshot
+- **B27b.1 merged:** PR [#44](https://github.com/donaina/TOVARYN/pull/44) merged
+  as `d91dd25`; issue #43 closed; local `main` fast-forwarded; local and remote
+  feature branch deleted.
+- **B28a is the buildable B28 subset.** Full B28 remains blocked: no B17
+  unknown-outcome path, no B26 operations queues/dashboards, and no Fineract
+  health source. The status command is deliberately a read-only snapshot, not a
+  metrics endpoint or dashboard.
+- **Issue #45**, branch `feat/B28a-notification-worker-status`, draft PR
+  [#46](https://github.com/donaina/TOVARYN/pull/46) opened, not self-merged.
+- **Built:** `npm run notification-worker:status` with human/`--json` output;
+  outbox counts and oldest pending/claimed ages for
+  `notification.request.created`; notification status counts; retrying and stale
+  `SENDING`; bounded recent attempt/receipt/outbox failures; optional thresholds
+  exit `1` and usage/configuration/query failures exit `2`.
+- **Safety:** `REPEATABLE READ READ ONLY`, no port, no row locks, no writes and no
+  recipient/variables/template/error/connection text in the output. The worker
+  config's database URL parser was shared rather than duplicated.
+- **Evidence:** `npm run verify` PASS (lint, typecheck, 293/293, build);
+  `npm run test:db` 171/171; empty snapshot exit 0; a seeded pending row with
+  `--fail-if-pending-over=0` printed `PENDING 1` and exited 1; missing
+  `DATABASE_URL` exited 2; `--help` exited 0 without a database.
+- **Gate caveat:** `npm run db:verify` could not be rerun because this shell has
+  no `psql`. The DB suite's scratch databases apply all ten migrations from
+  empty. GitHub Actions still cannot start; no CI pass is claimed.
+- **Open policy:** D15 (retention) and D16 (channels, consent, recipient,
+  provisional wording, provider) remain open.
+- **Next:** review/merge B28a. B27b.2 still needs request/operation event
+  producers and a governed recipient/consent model; full B28 needs B17/B26.
+
 ### 2026-10-21 — B27a merged; B27b.1 notification worker loop
 - **B27a merged:** PR [#42](https://github.com/donaina/TOVARYN/pull/42) merged as
   `3b09867`; issue #41 closed; files verified on `origin/main`; local `main`
