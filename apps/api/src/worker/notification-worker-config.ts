@@ -81,11 +81,11 @@ function readBoolean(env: NodeJS.ProcessEnv, name: string, fallback: boolean): b
   throw new NotificationWorkerConfigError(`${name} must be true or false.`);
 }
 
-function readDatabaseUrl(env: NodeJS.ProcessEnv): string {
+export function parseNotificationWorkerDatabaseUrl(env: NodeJS.ProcessEnv): string {
   const raw = env.DATABASE_URL;
   if (raw === undefined || raw.trim() === "") {
     throw new NotificationWorkerConfigError(
-      "DATABASE_URL is required. The worker will not start without a database."
+      "DATABASE_URL is required."
     );
   }
 
@@ -129,7 +129,7 @@ export function parseNotificationWorkerConfig(
   env: NodeJS.ProcessEnv,
   runtime: NotificationWorkerRuntimeDefaults = {}
 ): NotificationWorkerConfig {
-  const databaseUrl = readDatabaseUrl(env);
+  const databaseUrl = parseNotificationWorkerDatabaseUrl(env);
   const workerId = readWorkerId(env, runtime);
 
   const pollIntervalMs = readInteger(

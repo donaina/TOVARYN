@@ -1,7 +1,7 @@
 ---
 id: BOS-API-NOTIFICATION-001
 title: Notification API
-version: 1.0.0-draft
+version: 1.1.0-draft
 status: Draft
 owner: API Platform & Architecture
 category: API
@@ -13,8 +13,8 @@ last_updated: 2026-10-21
 
 ## 1. Purpose
 
-This document defines the notification contract delivered by tickets B27a and
-B27b.1. It implements the reference-sandbox parts of
+This document defines the notification contract delivered by tickets B27a,
+B27b.1 and B28a. It implements the reference-sandbox parts of
 `docs/03-Modules/Notification_Platform_PRD.md`:
 
 - **BANKOS-NOT-101/102** — modules submit a notification intent; every
@@ -36,7 +36,7 @@ recipients are synthetic addresses under `example.test`.
 
 ## 2. Scope
 
-Implemented by B27a and B27b.1:
+Implemented by B27a, B27b.1 and B28a:
 
 - submit a notification intent (`POST`);
 - read one notification with its immutable delivery attempts and latest receipt
@@ -49,7 +49,9 @@ Implemented by B27a and B27b.1:
 - a staff-only path for provisional/unknown outcomes;
 - an internal receipt seam proving acceptance is not delivery;
 - the deployable worker process loop, strict policy configuration and graceful
-  shutdown (B27b.1).
+  shutdown (B27b.1);
+- a read-only backlog/failure status snapshot with optional threshold exits
+  (B28a).
 
 Deliberately absent, with the reason:
 
@@ -65,6 +67,7 @@ Deliberately absent, with the reason:
 | Retention and deletion | **D15**. No duration is invented; idempotency records and notification history are retained. |
 | Scheduled delivery | BANKOS-NOT-240 is deferred. `scheduled_at` exists in the table but the API rejects it. |
 | Cancel endpoint | `CANCELLED` is in the vocabulary and state machine, but no command is exposed in B27a. |
+| Metrics endpoint, dashboards, alert routing, worker-liveness storage, auth-denial/unknown-outcome signals and Fineract health | **B28b**, blocked on B17/B26 and a CBA health source. B28a is a one-shot read-only snapshot, not those systems. |
 
 ---
 
@@ -336,11 +339,58 @@ Behaviour:
   event remains `PENDING` for its own consumer.
 - At-least-once remains the guarantee. A crash after provider acceptance and
   before the state update can duplicate the provider call.
+- A separate read-only status command (§8.2) reports backlog and failures without
+  requiring the worker process to be reachable.
 
 **Not wired:** B27b.2 must add the business-event producers and the governed
 recipient/consent path before request or operation outcomes can create a
 notification. The worker loop does not inspect `operational_request` or
 `operation` and does not infer a recipient.
+
+### 8.2 Worker status snapshot (B28a)
+
+The worker has a read-only status command for backlog and failure triage:
+
+```bash
+npm run build
+DATABASE_URL='postgres://user@127.0.0.1:5432/tovaryn_test' \
+  npm run notification-worker:status -- --json
+```
+
+It opens a `REPEATABLE READ READ ONLY` transaction, selects counts and ages only,
+writes nothing and binds no port. It is not a metrics endpoint or a dashboard.
+
+The snapshot reports:
+
+- `notification.request.created` outbox counts by `PENDING`, `CLAIMED`,
+  `PUBLISHED` and `FAILED`, plus the oldest pending/claimed age (pending age is
+  measured from `created_at`, claimed age from `claimed_at`);
+- notification request counts by status and the retrying count
+  (`QUEUED` with `attempt_count > 0`);
+- `SENDING` requests older than the stale threshold;
+- accepted/failed delivery attempts and delivered/failed receipts in a bounded
+  recent window;
+- failed outbox events in the same window.
+
+Optional thresholds produce exit code `1`:
+
+```bash
+npm run notification-worker:status -- \
+  --fail-if-pending-over=100 \
+  --fail-if-oldest-pending-seconds-over=900 \
+  --fail-if-stale-sending-over=0 \
+  --fail-if-recent-failures-over=5
+```
+
+The human output is a compact summary; `--json` is for a scheduled check or
+external monitor. Exit code `2` means usage, configuration or query failure.
+The command never selects a recipient, variables, template body, error message
+or connection string.
+
+The stale threshold must be at least the worker's stale-`SENDING` interval if the
+snapshot is meant to match dispatch recovery. The status defaults are local
+operating defaults, not an institutional SLA, and full B28 alert routing remains
+blocked on B17/B26 and a CBA health source.
 
 ---
 
@@ -445,6 +495,11 @@ The contract is covered by:
 - `tests/db/notification-worker.test.mjs` — the loop drives the real dispatcher,
   accepts through the sandbox provider, and leaves an unrelated business event
   `PENDING`.
+- `tests/api/notification-worker-status.test.mjs` — argument bounds, environment
+  defaults, help without a database, strict threshold evaluation and human output.
+- `tests/db/notification-worker-status.test.mjs` — zero and populated snapshots,
+  stale-`SENDING` thresholds, recent-window bounds, and the absence of recipient,
+  variable and error-message text.
 - `tests/contract/openapi.test.mjs` — enum drift, operation ids, keyed create and
   the absence of raw contact fields from the response schema.
 
