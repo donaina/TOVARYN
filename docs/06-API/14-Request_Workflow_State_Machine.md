@@ -175,9 +175,9 @@ else made. `command.expectedVersion` expresses the caller's view (rejecting a
 stale client); the `WHERE version` guard closes the window between the load and
 the write. Both are needed and neither replaces the other.
 
-The store also refuses to write a decision whose actor has no `staff_user` row,
-rather than silently persisting `decided_by = NULL` and losing the audit trail of
-who decided (`unknown_actor`).
+The store also refuses to write a decision or assignment whose actor has no
+`staff_user` row, rather than silently persisting `decided_by = NULL` and losing
+the audit trail of who acted (`unknown_actor`).
 
 ## 9. Deliberately out of scope
 
