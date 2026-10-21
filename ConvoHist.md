@@ -422,8 +422,8 @@ has barely started *building*. Judge progress by verified evidence in
   `SIGINT`/`SIGTERM`, one-shot smoke mode and structured logs that omit error
   messages and contact data. The process is started by
   `npm run start:notification-worker`; it binds no port.
-- **Issue #43**; branch `feat/B27b1-notification-worker-loop`; draft PR pending,
-  not self-merged.
+- **Issue #43**; branch `feat/B27b1-notification-worker-loop`; draft PR
+  [#44](https://github.com/donaina/TOVARYN/pull/44) opened, not self-merged.
 - **Evidence:** `npm run verify` PASS (lint, typecheck, 284/284, build);
   `npm run test:db` 169/169; `npm run db:verify` rebuilt ten migrations from
   empty. All local; GitHub Actions still cannot start.
