@@ -533,6 +533,14 @@ buildable B28 subset and does not claim dashboards, alert routing,
 unknown-outcome, auth-denial or Fineract health metrics. Full B28 remains blocked
 on B17/B26 and a CBA health source.
 
+## 1.9.0 — 2026-10-22
+
+Recorded **B04a** in the CBA-independent build sequence: the request contract now
+contains rejection, a tenant-scoped request/approval queue, optimistic-lock
+`expected_version`/`request_version`, and an explicit `request.assign`
+capability. No request/approval/rejection/queue route is mounted. Product and
+integration review of the contract remains required before implementation.
+
 ## 1.8.0 — 2026-10-21
 
 Recorded **B13c** in the CBA-independent build sequence: the durable request

@@ -12,6 +12,10 @@ production banking operation is enabled.
   verification (`0001` baseline; migrations through `0010`).
 - **B07** API foundation: request/correlation ids, boundary handling, standard
   error envelope, redacted access logs, health/readiness.
+- **B04a** request contract: rejection, tenant-scoped request/approval queue,
+  `expected_version`/`request_version`, and explicit `request.assign`
+  permission. Contract only; no request, approval, rejection or queue route is
+  mounted. Product/integration review remains required.
 - **B08a** authorization core: pluggable token verifier, deny-by-default
   permissions, tenant and branch scope, maker/checker distinction. Real claim
   mapping and Keycloak remain B08b.
@@ -48,11 +52,12 @@ production banking operation is enabled.
   failures; optional thresholds exit `1`. It opens no port and selects no address,
   variables, template body or error message. Full B28 remains blocked.
 
-Current local evidence: `npm run verify` passes lint, typecheck, 293/293 pure
+Current local evidence: `npm run verify` passes lint, typecheck, 298/298 pure
 tests and the build; `npm run test:db` passes 175/175 against a disposable
 PostgreSQL and applies all ten migrations from empty in its scratch databases.
-`npm run db:verify` could not be rerun in this shell because `psql` is not
-installed; that is a missing local tool, not a passing gate.
+`npm run db:verify` could not run because the Docker daemon is unavailable in
+this shell (`postgres:16-alpine` cannot be started); `psql` is also not installed.
+That is a missing local tool, not a passing gate.
 
 ## Blocked
 

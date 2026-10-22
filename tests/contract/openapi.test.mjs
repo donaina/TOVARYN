@@ -37,6 +37,7 @@ import {
   NOTIFICATION_RECEIPT_STATUSES,
   NOTIFICATION_STATUSES
 } from "../../apps/api/src/domain/notification.ts";
+import { PERMISSIONS } from "../../apps/api/src/auth/model.ts";
 
 const SPEC_PATH = fileURLToPath(
   new URL("../../schemas/openapi/mvp-read-and-status.openapi.json", import.meta.url)
@@ -387,4 +388,108 @@ test("the notification endpoints are keyed, tenant-scoped and do not return cont
   ]);
   assert.equal(createSchema.properties.variables.additionalProperties.type, "string");
   assert.equal(createSchema.properties.variables.maxProperties, 20);
+});
+
+test("B04a request operations declare a known capability, or explicit null for maker-only withdrawal", () => {
+  const requestOperations = operations().filter(
+    ({ path }) => path.includes("/operational-requests") || path.includes("/phone-change-requests")
+  );
+  assert.ok(requestOperations.length >= 5, "expected the request/approval operations");
+
+  for (const { path, method, op } of requestOperations) {
+    assert.ok(
+      Object.prototype.hasOwnProperty.call(op, "x-required-permission"),
+      `${method} ${path} has no x-required-permission`
+    );
+    const permission = op["x-required-permission"];
+    assert.ok(
+      permission === null || PERMISSIONS.includes(permission),
+      `${method} ${path} declares an unknown permission: ${permission}`
+    );
+  }
+
+  assert.equal(
+    spec.paths["/api/v1/operational-requests/{requestId}"].get["x-required-permission"],
+    "request.view"
+  );
+  assert.equal(
+    spec.paths["/api/v1/tenants/{tenantId}/operational-requests"].get["x-required-permission"],
+    "request.view"
+  );
+  assert.equal(
+    spec.paths["/api/v1/customers/{customerId}/phone-change-requests"].post["x-required-permission"],
+    "request.create"
+  );
+  assert.equal(
+    spec.paths["/api/v1/phone-change-requests/{requestId}/approve"].post["x-required-permission"],
+    "workflow.approve"
+  );
+  assert.equal(
+    spec.paths["/api/v1/phone-change-requests/{requestId}/reject"].post["x-required-permission"],
+    "workflow.approve"
+  );
+  assert.equal(
+    spec.paths["/api/v1/phone-change-requests/{requestId}/withdraw"].post["x-required-permission"],
+    null
+  );
+});
+
+test("B04a approval, rejection and withdrawal carry the optimistic-lock version", () => {
+  for (const name of ["PhoneChangeApproval", "PhoneChangeRejection", "PhoneChangeWithdrawal"]) {
+    const schema = spec.components.schemas[name];
+    assert.ok(schema.required.includes("expected_version"), `${name} does not require expected_version`);
+    assert.equal(schema.properties.expected_version.type, "integer");
+    assert.equal(schema.properties.expected_version.minimum, 0);
+  }
+
+  for (const name of [
+    "PhoneChangeApprovalReceipt",
+    "PhoneChangeRejectionReceipt",
+    "PhoneChangeWithdrawalReceipt"
+  ]) {
+    const schema = spec.components.schemas[name];
+    assert.ok(schema.required.includes("request_version"), `${name} does not return request_version`);
+    assert.equal(schema.properties.request_version.minimum, 1);
+  }
+});
+
+test("B04a rejection is synchronous and creates no operation", () => {
+  const reject = spec.paths["/api/v1/phone-change-requests/{requestId}/reject"].post;
+  assert.equal(reject.operationId, "rejectPhoneChangeRequest");
+  assert.ok(reject.responses["200"], "rejection must return the recorded state, not an operation");
+  assert.equal("202" in reject.responses, false);
+  assert.ok(
+    reject.parameters.some((parameter) => parameter.name === "Idempotency-Key"),
+    "rejection does not require an Idempotency-Key"
+  );
+
+  const receipt = spec.components.schemas.PhoneChangeRejectionReceipt;
+  assert.equal(receipt.properties.status.const, "REJECTED");
+  assert.equal("operation_id" in receipt.properties, false);
+  assert.equal("operation_id" in receipt.required, false);
+});
+
+test("B04a request queue is read-only, bounded and filter-compatible with the code", () => {
+  const path = "/api/v1/tenants/{tenantId}/operational-requests";
+  const list = spec.paths[path].get;
+  assert.equal(list.operationId, "listOperationalRequests");
+  assert.match(list.description, /Read-only/);
+  assert.match(list.description, /does not execute/);
+
+  const byName = Object.fromEntries(list.parameters.map((parameter) => [parameter.name, parameter]));
+  assert.deepEqual(byName.status.schema.enum, [...REQUEST_WORKFLOW_STATUSES]);
+  assert.equal(byName.limit.schema.minimum, 1);
+  assert.equal(byName.limit.schema.maximum, 100);
+  assert.equal(byName.limit.schema.default, 25);
+  assert.equal(byName.cursor.schema.type, "string");
+
+  const page = spec.components.schemas.OperationalRequestPage;
+  assert.deepEqual(page.required, ["items"]);
+  assert.equal(page.properties.items.items.$ref, "#/components/schemas/OperationalRequestQueueItem");
+  assert.deepEqual(page.properties.next_cursor.type, ["string", "null"]);
+
+  const item = spec.components.schemas.OperationalRequestQueueItem;
+  assert.equal(item.allOf[0].$ref, "#/components/schemas/OperationalRequest");
+  assert.deepEqual(item.allOf[1].required, ["request_type", "version"]);
+  assert.equal(item.allOf[1].properties.version.minimum, 0);
 });

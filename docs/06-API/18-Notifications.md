@@ -1,7 +1,7 @@
 ---
 id: BOS-API-NOTIFICATION-001
 title: Notification API
-version: 1.2.0-draft
+version: 1.3.0-draft
 status: Draft
 owner: API Platform & Architecture
 category: API
@@ -57,7 +57,7 @@ Deliberately absent, with the reason:
 
 | Absent | Reason |
 | --- | --- |
-| Business-event wiring (request approved/rejected, operation succeeded/failed/unknown) | **B27b.2**, still blocked. B13c now emits request workflow audit/outbox events, but there is no HTTP command path, no operation lifecycle, and recipient/consent policy is **D16**. None of those facts is invented here. |
+| Business-event wiring (request approved/rejected, operation succeeded/failed/unknown) | **B27b.2**, still blocked. B13c now emits request workflow audit/outbox events, and B04a specifies the request command/queue contract, but no HTTP command route is mounted, there is no operation lifecycle, and recipient/consent policy is **D16**. None of those facts is invented here. |
 | Template administration | B27a seeds governed reference templates by migration. Runtime authoring needs a separate governed contract. |
 | Preferences, opt-out and mandatory-notification policy | **D16** owns consent and eligibility. B27a must not invent a preference model. |
 | In-app, SMS, push, bulk, localization and provider failover | **D16** and later slices. BANKOS-NOT-110 permits them; B27a does not claim them. |
@@ -343,10 +343,11 @@ Behaviour:
   requiring the worker process to be reachable.
 
 **Not wired:** B13c now emits audit/outbox events from the durable request
-workflow, but there is still no HTTP command path and B27b.2 has not wired a
-consumer. Operation outcomes still have no producer (B15), and the
-recipient/consent path is **D16**. The worker loop does not inspect
-`operational_request` or `operation` and does not infer a recipient.
+workflow, and B04a specifies the request command/queue contract, but there is
+still no mounted HTTP command route and B27b.2 has not wired a consumer.
+Operation outcomes still have no producer (B15), and the recipient/consent path
+is **D16**. The worker loop does not inspect `operational_request` or `operation`
+and does not infer a recipient.
 
 ### 8.2 Worker status snapshot (B28a)
 

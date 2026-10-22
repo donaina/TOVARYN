@@ -18,6 +18,7 @@ test("a valid token yields a principal with role-derived permissions", async () 
   assert.equal(principal.kind, "staff");
   assert.ok(principal.permissions.includes("workflow.approve"));
   assert.ok(principal.permissions.includes("case.assign"));
+  assert.ok(principal.permissions.includes("request.assign"));
   assert.ok(typeof principal.expiresAt === "number");
 });
 

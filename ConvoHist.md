@@ -66,7 +66,7 @@ production deployment exist yet; all verification is local and synthetic.
 tovaryn/
 ├── AGENTS.md                 # Repo operating contract for agents (READ FIRST)
 ├── README.md                 # Project intro + code-foundation commands
-├── BUILD_STATUS.md           # Verified work + blockers (dated 2026-10-21)
+├── BUILD_STATUS.md           # Verified work + blockers (dated 2026-10-22)
 ├── CHANGELOG.md              # 0.3.0 → 0.13.0-draft history
 ├── CONTRIBUTING.md
 ├── package.json              # npm workspaces: apps/*, packages/*
@@ -405,6 +405,39 @@ has barely started *building*. Judge progress by verified evidence in
 
 > Append newest entries at the **top** of this section. Format:
 > `### YYYY-MM-DD — <short title>` then bullet facts (state, changes, blockers, next).
+
+### 2026-10-22 — B13c merged; B04a request contract
+- **B13c merged:** PR [#48](https://github.com/donaina/TOVARYN/pull/48) merged
+  as `de0999d`; issue #47 closed; local `main` fast-forwarded; local and remote
+  feature branch deleted. The request workflow now emits audit and outbox
+  evidence in the same transaction as its transitions.
+- **B04a is the next unblocked slice.** It is contract-only: the request
+  workflow still has no rejection/list-queue HTTP contract, and `assign` still
+  borrowed `case.assign`.
+- **Issue #49**, branch `feat/B04a-request-contract`, draft PR
+  [#50](https://github.com/donaina/TOVARYN/pull/50) opened, not self-merged.
+- **Contract:** added `rejectPhoneChangeRequest` (`200 REJECTED`, no operation),
+  `listOperationalRequests` (tenant-scoped, `request.view`, bounded limit and
+  opaque cursor), `expected_version` on approval/rejection/withdrawal, and
+  `request_version` on their receipts. Every request/phone-change operation
+  declares `x-required-permission`.
+- **Permission:** added `request.assign` to the catalog and the provisional
+  operations-manager role. Request assignment no longer borrows `case.assign`;
+  `case.assign` remains the case-domain capability.
+- **Scope:** no request/approval/rejection/queue route is mounted. No operation
+  lifecycle, CBA call, notification trigger or **D16** recipient policy was
+  added. B04b remains behind B03.
+- **Evidence:** `npm run verify` PASS (lint, typecheck, 298/298, build);
+  `npm run test:db` 175/175. New contract tests cover permissions,
+  `expected_version`/`request_version`, synchronous rejection with no operation
+  id, and queue bounds/filter parity with the code enum.
+- **Gate caveat:** `npm run db:verify` could not run because the Docker daemon is
+  unavailable in this shell; `psql` is also missing. That is not a `db:verify`
+  pass. GitHub Actions still cannot start; no CI pass is claimed.
+- **Review blockers:** product/integration review of the rejection and queue
+  contract is required before implementation. B27b.2 still needs the HTTP command
+  path, B15 operation lifecycle and **D16**. **D15** remains open.
+- **Next:** review/merge B04a. Do not implement the new routes or self-merge.
 
 ### 2026-10-22 — B28a merged; B13c request-workflow evidence
 - **B28a merged:** PR [#46](https://github.com/donaina/TOVARYN/pull/46) merged

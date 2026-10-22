@@ -32,8 +32,8 @@ function principal(overrides = {}) {
     tenantId: TENANT,
     branchIds: [],
     roles: [],
-    // `workflow.approve` decides, `case.assign` assigns.
-    permissions: ["workflow.approve", "case.assign"],
+    // `workflow.approve` decides, `request.assign` assigns a request.
+    permissions: ["workflow.approve", "request.assign"],
     expiresAt: 9_999_999_999,
     kind: "staff",
     ...overrides
@@ -468,6 +468,22 @@ test("assignment needs the assignment capability", () => {
     { type: "assign", actor: CHECKER, assigneeSubject: CHECKER, expectedVersion: 0, at: LATER }
   );
   assert.equal(expectFailure(result).code, "missing_permission");
+});
+
+test("request assignment needs request.assign, not case.assign", () => {
+  const requestAssigner = handleWorkflowCommand(
+    principal({ permissions: ["request.assign"] }),
+    pending(),
+    { type: "assign", actor: CHECKER, assigneeSubject: CHECKER, expectedVersion: 0, at: LATER }
+  );
+  assert.equal(requestAssigner.ok, true);
+
+  const caseAssigner = handleWorkflowCommand(
+    principal({ permissions: ["case.assign"] }),
+    pending(),
+    { type: "assign", actor: CHECKER, assigneeSubject: CHECKER, expectedVersion: 0, at: LATER }
+  );
+  assert.equal(expectFailure(caseAssigner).code, "missing_permission");
 });
 
 test("withdrawal needs no capability beyond being the maker in scope", () => {

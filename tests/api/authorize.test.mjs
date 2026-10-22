@@ -60,7 +60,9 @@ test("permission is checked before tenant and branch", () => {
 });
 
 test("roles expand into permissions", () => {
-  assert.ok(permissionsFromRoles(["staff.operations_manager"]).includes("workflow.approve"));
+  const manager = permissionsFromRoles(["staff.operations_manager"]);
+  assert.ok(manager.includes("workflow.approve"));
+  assert.ok(manager.includes("request.assign"));
   assert.deepEqual(permissionsFromRoles(["not.a.role"]), []);
 });
 

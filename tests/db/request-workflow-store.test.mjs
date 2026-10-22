@@ -41,7 +41,7 @@ function principal(overrides = {}) {
     tenantId: TENANT,
     branchIds: [],
     roles: [],
-    permissions: ["workflow.approve", "case.assign"],
+    permissions: ["workflow.approve", "request.assign"],
     expiresAt: 9_999_999_999,
     kind: "staff",
     ...overrides
