@@ -310,9 +310,12 @@ Still-open discrepancies to flag (confirm before relying):
     CBA"): the neutral `CbaAdapter` seam/guard and the neutral `probe:cba` runner
     are merged. Remaining: concrete adapter injection, capability method
     contracts (need B03 probes), and a second adapter target.
-  - **#54** `documentation` — restore the release manifest and build-pack
-    directory; draft PR [#55](https://github.com/donaina/TOVARYN/pull/55)
-    opened, not self-merged.
+  - **#54** `documentation` — **closed** by merge of PR
+    [#55](https://github.com/donaina/TOVARYN/pull/55) as `9719c05`: the release
+    manifest is reproducible and test-enforced, and `docs/11-Build-Packs/`
+    exists. No module pack is approved.
+  - **#56** `type:feature` — B04a.1 read-only request detail and queue routes;
+    branch `feat/56-request-read-routes`, draft PR pending.
   - **#34** `type:feature` — B12.2 audit retention enforcement, **blocked on
     decision register D15** (the bank must choose the period; no duration is
     invented).
@@ -332,7 +335,7 @@ Still-open discrepancies to flag (confirm before relying):
   check must have run successfully at least once, which cannot happen while
   Actions is deferred.
 - `docs/00-Governance/RELEASE_MANIFEST.json` is regenerated from `git ls-files`
-  at `0.14.0-draft` (346 tracked files) and test-enforced for paths, checksums
+  at `0.14.0-draft` (351 tracked files) and test-enforced for paths, checksums
   and version drift. Run `npm run manifest:release` after any tracked-file change.
 - `package.json` engines, README and `.nvmrc` are aligned on Node 22 (>=22.0.0).
 
@@ -412,6 +415,35 @@ has barely started *building*. Judge progress by verified evidence in
 
 > Append newest entries at the **top** of this section. Format:
 > `### YYYY-MM-DD — <short title>` then bullet facts (state, changes, blockers, next).
+
+### 2026-10-22 — B04a.1 read-only request routes
+- **Issue #56:** branch `feat/56-request-read-routes`, draft PR pending.
+- **Review clearance:** the owner cleared the read-only B04a route review on
+  2026-10-22. Approval, rejection, withdrawal and request-creation routes remain
+  unmounted; the mutation contract still needs review, and approval needs B15.
+- **Detail:** `GET /api/v1/operational-requests/{requestId}` requires
+  `request.view`, derives the tenant from the authenticated principal and returns
+  the merged `OperationalRequest` projection plus the latest operation's id and
+  CBA external reference. A tenant-less platform principal is refused because
+  the path cannot name the owner.
+- **Queue:** `GET /api/v1/tenants/{tenantId}/operational-requests` requires
+  `request.view`, enforces the URL/principal tenant match, filters by workflow
+  status / request type / assignee, limits 1–100 (default 25), and paginates
+  oldest-first with an opaque cursor.
+- **Projection:** queue SQL selects only id, request type, workflow status,
+  outcome status, version, assignee, timestamps and SLA due; customer/account,
+  operation, evidence and decision fields are not selected.
+- **Store:** `createRequestReadStore` adds tenant-scoped detail and queue SQL;
+  detail joins the latest operation deterministically.
+- **Tests:** 12 API boundary tests (auth, tenant isolation, validation, cursor,
+  wire shape) and 9 PostgreSQL read-store tests (detail join, ordering, filters,
+  pagination, tenant isolation).
+- **Evidence:** `npm ci` PASS (0 vulnerabilities); `npm run verify` PASS (lint,
+  typecheck, 325/325, build); `npm run test:db` 184/184.
+- **Open contract note:** the detail schema has no `version`; this slice follows
+  the merged contract and records the gap instead of inventing a field. Queue
+  items carry `version` for `expected_version`.
+- **Next:** open the draft PR and request review.
 
 ### 2026-10-22 — Release manifest restored; build-pack directory created
 - **Issue #54:** branch `chore/54-release-manifest`, draft PR

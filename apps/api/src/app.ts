@@ -16,6 +16,8 @@ import { mountCaseRoutes } from "./http/case-routes.js";
 import type { CaseRoutesOptions } from "./http/case-routes.js";
 import { mountNotificationRoutes } from "./http/notification-routes.js";
 import type { NotificationRoutesOptions } from "./http/notification-routes.js";
+import { mountRequestRoutes } from "./http/request-routes.js";
+import type { RequestRoutesOptions } from "./http/request-routes.js";
 import { correlationIdOf, requestContext, requestIdOf } from "./http/correlation.js";
 import { normalizeError, notFoundError, toEnvelope } from "./http/errors.js";
 import { createLogger } from "./http/logging.js";
@@ -52,6 +54,11 @@ export interface AppOptions {
    * persist.
    */
   notifications?: NotificationRoutesOptions;
+  /**
+   * B04a.1. The read-only request detail and queue routes are mounted only when
+   * a read store is supplied. No mutation route is mounted by this option.
+   */
+  requests?: RequestRoutesOptions;
 }
 
 /** Exported so route modules and tests can build apps with the same envelope. */
@@ -118,6 +125,10 @@ export function createApp(options: AppOptions = {}): Express {
 
   if (options.notifications !== undefined) {
     mountNotificationRoutes(app, options.notifications);
+  }
+
+  if (options.requests !== undefined) {
+    mountRequestRoutes(app, options.requests);
   }
 
   app.use((_req, _res, next) => {
