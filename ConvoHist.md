@@ -406,6 +406,38 @@ has barely started *building*. Judge progress by verified evidence in
 > Append newest entries at the **top** of this section. Format:
 > `### YYYY-MM-DD — <short title>` then bullet facts (state, changes, blockers, next).
 
+### 2026-10-22 — CBA adapter seam merged; neutral probe
+- **CBA adapter seam merged:** PR [#51](https://github.com/donaina/TOVARYN/pull/51)
+  merged as `64f04c1`; issue #6 stayed open as intended; local `main`
+  fast-forwarded; local and remote feature branch deleted.
+- **Neutral probe:** branch `feat/6-neutral-probe`, draft PR
+  [#52](https://github.com/donaina/TOVARYN/pull/52) opened, not self-merged.
+- **Runner:** `npm run probe:cba -- --adapter=<id>` loads
+  `@tovaryn/adapter-<id>/probe`, validates the adapter id, runs the probe, and
+  prints metadata only. It rejects unknown result fields so a response body or
+  credential cannot leak into the output. Failed calls exit 1; setup failures
+  exit 2.
+- **Adapter-owned probe:** all `FINERACT_*` configuration, paths, headers,
+  timeout and response handling moved to
+  `packages/adapter-fineract/src/probe.ts`; the package exposes `./probe`.
+  `npm run probe:fineract` is now a deprecated alias that delegates to the
+  neutral runner.
+- **Contracts/docs:** added `CbaProbeResult`/`CbaAdapterProbe`; updated
+  integration architecture, README, `.env.example`, build status and
+  implementation changelog. The vendor-name/direct-dependency guard still
+  passes.
+- **Evidence:** `npm run verify` PASS (lint, typecheck, 309/309, build);
+  `npm run test:db` 175/175. End-to-end synthetic loopback server: neutral
+  probe and alias each exited 0 with three 200 metadata results and no
+  authorization header or body in the output. No CBA was contacted. No CI pass
+  is claimed. `npm run db:verify` still cannot run because Docker is
+  unavailable; `psql` is missing.
+- **Scope caveat:** no real CBA call, concrete adapter injection, capability
+  method contracts or second adapter. `RELEASE_MANIFEST.json` remains stale and
+  was not regenerated.
+- **Next:** review/merge PR #52. Issue #6 remaining work is adapter injection,
+  capability contracts and a second adapter target.
+
 ### 2026-10-22 — B04a merged; CBA adapter seam
 - **B04a merged:** PR [#50](https://github.com/donaina/TOVARYN/pull/50) merged
   as `a40d432`; issue #49 closed; local `main` fast-forwarded; local and remote
