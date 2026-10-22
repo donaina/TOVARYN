@@ -1,5 +1,38 @@
 # TOVARYN API Changelog
 
+## v1.10.0-draft — 2026-10-22
+
+Added the CBA-independent request/approval contract (ticket B04a). This is a
+contract and permission change, not a route implementation.
+
+Added:
+
+- `POST /api/v1/phone-change-requests/{requestId}/reject`, with a required
+  decision note and `expected_version`; it returns `200 REJECTED` and creates no
+  operation.
+- `GET /api/v1/tenants/{tenantId}/operational-requests`, a read-only queue with
+  workflow-status, request-type and assignee filters, a bounded `limit` and an
+  opaque cursor.
+- `expected_version` on approval and withdrawal bodies, plus `request_version`
+  on approval, rejection and withdrawal receipts.
+- `request.assign` in the permission catalog and the provisional
+  `staff.operations_manager` role.
+- `x-required-permission` on the request/phone-change operations. Withdrawal
+  declares `null` because it is maker/object controlled.
+
+Changed:
+
+- Request assignment now requires `request.assign`, not `case.assign`. A
+  principal with only `case.assign` can no longer assign an operational request.
+- Withdrawal now requires a request body carrying `expected_version`.
+
+Not included:
+
+- Any request, approval, rejection or queue route.
+- Operation lifecycle, CBA execution or `UNKNOWN` investigation (B15/B17).
+- Notification triggers or recipient/consent policy (**D16**).
+- B04b onboarding/savings field specifics.
+
 ## v1.9.0-draft — 2026-10-21
 
 Added audit and outbox emission to the durable request workflow transitions

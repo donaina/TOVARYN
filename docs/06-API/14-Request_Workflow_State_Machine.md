@@ -1,12 +1,12 @@
 ---
 id: BOS-API-WF-001
 title: TOVARYN Request Approval Workflow State Machine
-version: 1.1.0
+version: 1.2.0
 status: Accepted
 owner: API Platform & Architecture
 category: API
 parent: TOVARYN MVP Contract Baseline
-last_updated: 2026-10-21
+last_updated: 2026-10-22
 ---
 
 # Request Approval Workflow State Machine
@@ -98,16 +98,17 @@ they are unauthorized, and learns nothing about the request's version or state.
 | Action | Capability | Additional requirement |
 |---|---|---|
 | `approve`, `reject` | `workflow.approve` | tenant + branch scope; actor ≠ maker |
-| `assign` | `case.assign` | tenant + branch scope |
+| `assign` | `request.assign` | tenant + branch scope |
 | `withdraw` | *(none)* | tenant + branch scope; actor = maker |
 
 Scope rules are the B08a rules, reused rather than re-implemented:
 `tenantAllowed` (§22) and `branchAllowed` (§20, empty scope = unrestricted;
 a tenant-less platform principal needs `platform.cross_tenant`).
 
-`assign` borrows `case.assign` because the permission catalog has no
-`request.assign`. That is a naming misfit deliberately left visible rather than
-patched with an invented capability; see §7 Q4.
+B04a added `request.assign` to the permission catalog. Assignment no longer
+borrows `case.assign`: authority over a case is not automatically authority over
+an operational request. The provisional `staff.operations_manager` role receives
+both capabilities because it is the reviewed example role for both queues.
 
 ## 5. Error mapping
 
@@ -142,20 +143,22 @@ The first draft asked five questions. Each was reviewed and answered:
 | # | Question | Decision |
 |---|---|---|
 | Q1 | Are `APPROVED`/`REJECTED` the right status names? | **Keep the names, and make the enum contractual.** `PENDING_APPROVAL`, `APPROVED`, `REJECTED`, `CANCELLED` are now a closed enum on `OperationalRequest.status`, and `outcome_status` is returned alongside so approval cannot be misread as execution. |
-| Q2 | Should a maker be able to withdraw? | **Yes, while `PENDING_APPROVAL` and only as the maker.** Withdrawal ⇒ `CANCELLED`, a terminal state that creates no operation. Added to the contract as `withdrawPhoneChangeRequest`. The public *rejection* endpoint stays unexposed. |
+| Q2 | Should a maker be able to withdraw? | **Yes, while `PENDING_APPROVAL` and only as the maker.** Withdrawal ⇒ `CANCELLED`, a terminal state that creates no operation. Added to the contract as `withdrawPhoneChangeRequest`. At the time of this review the public *rejection* endpoint stayed unexposed; B04a later specified it for design review without implementing it (§11). |
 | Q3 | What happens on SLA breach? | **Informational only.** Flag and report; no automatic action. Escalation, if wanted, becomes its own ticket with a control design. |
 | Q4 | What makes a checker "eligible"? | **Capability + tenant and branch scope + not the maker.** Enforced in one pure function reused by the worker. A per-request-type named checker *group* is real policy but is not modelled yet, so it is not invented here. |
 | Q5 | Is maker ≠ checker a subject comparison? | **Yes, for now.** Comparing the authenticated subject blocks the normal case. One human holding two identities would still defeat it; that needs identity linkage we do not have, so it is recorded as a known control gap, not implied to be covered. |
 
 ### Still open after this review
 
-1. Should `assign` use a dedicated `request.assign` capability rather than
-   borrowing `case.assign`? (Tied to the role-matrix review.)
-2. Should the public rejection endpoint exist, or is internal rejection plus
-   maker withdrawal enough?
+1. ~~Should `assign` use a dedicated `request.assign` capability?~~ **Answered by
+   B04a:** yes. The catalog and the provisional manager role now contain it.
+2. ~~Should the public rejection endpoint exist?~~ **Specified by B04a for design
+   review.** It is a contract only; no route is mounted. Product/integration
+   review remains required before implementation.
 3. Which identity-linkage capability closes the Q5 gap, and is it a B08b/Keycloak
    concern?
 4. SLA escalation policy and its control design, if it is wanted at all.
+5. The provisional role matrix is still not an approved institutional matrix.
 
 ## 8. Durability and the optimistic lock (B13b)
 
@@ -181,9 +184,8 @@ the audit trail of who acted (`unknown_actor`).
 
 ## 9. Deliberately out of scope
 
-- The public rejection endpoint (the contract leaves it unspecified; the state
-  exists so the governed workflow service can demonstrate rejection internally).
-- The HTTP request/approval command path and list queues.
+- HTTP request/approval/rejection/queue handlers. B04a specifies the rejection
+  and queue contracts; no route is mounted for any of them.
 - Execution and outcome transitions (`outcome_status`, operation lifecycle) —
   B15, and blocked on CBA contract probes.
 - Notification triggers, recipient selection and consent — B27b.2 and **D16**.
@@ -234,3 +236,40 @@ Assignment is audited because it is a material workflow change even though the
 workflow status stays `PENDING_APPROVAL`. A concurrent approval race writes
 exactly one state transition, one audit event and one outbox event; the loser
 writes none.
+
+## 11. HTTP contract (B04a)
+
+B04a adds the design-first request/approval contract to
+`schemas/openapi/mvp-read-and-status.openapi.json`. It is a **contract, not an
+implementation**: no request or approval route is mounted yet.
+
+### Commands
+
+| Operation | Method and path | Permission | Result |
+|---|---|---|---|
+| `approvePhoneChangeRequest` | `POST /api/v1/phone-change-requests/{requestId}/approve` | `workflow.approve` | `202`, operation id, request version |
+| `rejectPhoneChangeRequest` | `POST /api/v1/phone-change-requests/{requestId}/reject` | `workflow.approve` | `200`, `REJECTED`, request version, no operation |
+| `withdrawPhoneChangeRequest` | `POST /api/v1/phone-change-requests/{requestId}/withdraw` | maker/object controlled | `200`, `CANCELLED`, request version, no operation |
+
+Approval, rejection and withdrawal bodies require `expected_version`, matching
+the optimistic lock the store already enforces. A stale version is a `409`; the
+route must not silently substitute the current version. Rejection and withdrawal
+are synchronous because they create no downstream operation; approval is `202`
+because it authorizes execution.
+
+### Queue
+
+`GET /api/v1/tenants/{tenantId}/operational-requests` is a read-only,
+tenant-scoped queue requiring `request.view`. It filters by workflow status,
+request type and assignee, with a bounded `limit` (1–100, default 25) and an
+opaque cursor. It exposes only TOVARYN-owned metadata: id, request type,
+workflow status, outcome status, version, assignee, timestamps and SLA due date.
+It starts no operation and never presents an `UNKNOWN` outcome as final.
+
+### Deliberate omissions
+
+- No CBA product/account fields, customer queue or onboarding/savings specifics
+  (B04b stays behind B03).
+- No operation creation or lifecycle; B15/B17 own that.
+- No notification trigger or recipient selection; **D16** owns consent.
+- No rejection/queue route. The contract must be reviewed before implementation.

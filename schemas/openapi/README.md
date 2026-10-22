@@ -6,11 +6,11 @@ status: Draft
 owner: API Platform & Architecture
 category: Schema Governance
 parent: TOVARYN API Documentation
-last_updated: 2026-09-27
+last_updated: 2026-10-22
 ---
 
 # Draft OpenAPI contracts
 
-`mvp-read-and-status.openapi.json` describes proposed customer, account and operation status APIs. It uses OpenAPI 3.1.0. It is not an implementation claim. It includes the selected reference phone-change request and approval; a real bank must still approve its policies and adapter behavior.
+`mvp-read-and-status.openapi.json` describes proposed customer, account and operation status APIs. It uses OpenAPI 3.1.0. It is not an implementation claim. It includes the selected reference phone-change request, approval, rejection and withdrawal, plus the request/approval queue (B04a); a real bank must still approve its policies and adapter behavior.
 
 Governance and decision gates: [MVP Contract Baseline](../../docs/06-API/12-MVP_Contract_Baseline.md).

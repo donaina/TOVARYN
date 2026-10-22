@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "TOVARYN MVP Read and Status API",
-    "version": "0.7.0-draft",
-    "description": "Proposed contracts for authorized customer/account enquiry, operation status, and the reference pilot customer phone-change request with maker-checker approval, the audit-evidence query implemented by B12, the minimal case lifecycle implemented by B25a, and the internal comments and append-only evidence references implemented by B25b. The customer, account and phone-change endpoints are not implemented and require institution policy and adapter verification; the audit query and the case endpoints are implemented against TOVARYN-owned storage."
+    "version": "0.8.0-draft",
+    "description": "Proposed contracts for authorized customer/account enquiry, operation status, and the reference pilot customer phone-change request with maker-checker approval, rejection and withdrawal, plus the request/approval queue (B04a). The audit-evidence query implemented by B12, the minimal case lifecycle implemented by B25a, and the internal comments and append-only evidence references implemented by B25b are also described. The customer, account and phone-change endpoints are not implemented and require institution policy and adapter verification; the audit query and the case endpoints are implemented against TOVARYN-owned storage."
   },
   "tags": [
     {
@@ -322,6 +322,7 @@
         "operationId": "getOperationalRequest",
         "summary": "Get request and downstream outcome status",
         "description": "An UNKNOWN outcome must remain visible until evidence establishes finality. This endpoint does not initiate or replay a CBA command.",
+        "x-required-permission": "request.view",
         "parameters": [
           {
             "name": "requestId",
@@ -347,6 +348,146 @@
             }
           },
           "404": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tenants/{tenantId}/operational-requests": {
+      "get": {
+        "tags": [
+          "Operations"
+        ],
+        "operationId": "listOperationalRequests",
+        "summary": "List the tenant-scoped request/approval queue",
+        "description": "Read-only queue over TOVARYN-owned request metadata. It does not execute, retry or replay a CBA command, and it never presents an outcome as final. Ordering is created_at then id; the cursor is opaque. When status is omitted, all workflow statuses are eligible, so a caller must filter deliberately when it wants only pending work.",
+        "x-required-permission": "request.view",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING_APPROVAL",
+                "APPROVED",
+                "REJECTED",
+                "CANCELLED"
+              ]
+            },
+            "description": "Workflow status filter. This is the approval lifecycle, not execution outcome."
+          },
+          {
+            "name": "request_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "TOVARYN-owned request type; not a CBA product code."
+          },
+          {
+            "name": "assignee_subject",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Staff subject currently assigned to the request."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Opaque cursor from page.next_cursor. Clients must not parse it."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tenant-scoped request page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationalRequestPage"
+                }
+              }
+            }
+          },
+          "400": {
             "description": "Standard TOVARYN error envelope",
             "content": {
               "application/json": {
@@ -491,6 +632,7 @@
         "operationId": "createPhoneChangeRequest",
         "summary": "Create a pending customer phone-change request",
         "description": "Creates a request only. It does not update Fineract until a distinct authorized checker approves. Identity verification and evidence rules are institution policy gates.",
+        "x-required-permission": "request.create",
         "parameters": [
           {
             "$ref": "#/components/parameters/CustomerId"
@@ -622,6 +764,7 @@
         "operationId": "approvePhoneChangeRequest",
         "summary": "Approve a phone-change request as a separate checker",
         "description": "Self-approval is forbidden. Approval authorizes execution by the adapter. It does not assert that the Fineract write has already succeeded.",
+        "x-required-permission": "workflow.approve",
         "parameters": [
           {
             "name": "requestId",
@@ -758,6 +901,143 @@
         }
       }
     },
+    "/api/v1/phone-change-requests/{requestId}/reject": {
+      "post": {
+        "tags": [
+          "Phone changes"
+        ],
+        "operationId": "rejectPhoneChangeRequest",
+        "summary": "Reject a phone-change request as a separate checker",
+        "description": "Rejection ends the approval workflow. It creates no downstream operation and never changes outcome_status. Self-rejection is forbidden. A stale expected_version is a 409, not an overwrite.",
+        "x-required-permission": "workflow.approve",
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 255
+            },
+            "description": "Client-generated key scoped to tenant, actor, operation and payload fingerprint. Same-key replay must return the original receipt; a changed payload conflicts."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneChangeRejection"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Rejection recorded; the request is REJECTED and no operation was created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneChangeRejectionReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Version conflict, self-rejection or terminal state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/phone-change-requests/{requestId}/withdraw": {
       "post": {
         "tags": [
@@ -766,6 +1046,7 @@
         "operationId": "withdrawPhoneChangeRequest",
         "summary": "Withdraw a pending phone-change request as its maker",
         "description": "Restricted to the maker of the request, and only while the workflow status is PENDING_APPROVAL. Withdrawal is not a rejection: it cancels the request and creates no downstream operation. Requires an Idempotency-Key. Reviewed pilot decision of 2026-10-18 (docs/06-API/14-Request_Workflow_State_Machine.md).",
+        "x-required-permission": null,
         "parameters": [
           {
             "name": "requestId",
@@ -791,7 +1072,7 @@
           }
         ],
         "requestBody": {
-          "required": false,
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
@@ -2917,6 +3198,66 @@
           }
         }
       },
+      "OperationalRequestQueueItem": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/OperationalRequest"
+          },
+          {
+            "type": "object",
+            "required": [
+              "request_type",
+              "version"
+            ],
+            "properties": {
+              "request_type": {
+                "type": "string",
+                "description": "TOVARYN-owned workflow request type, not a CBA product code."
+              },
+              "version": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Optimistic-lock version to send as expected_version on a command."
+              },
+              "assignee_subject": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Staff subject currently assigned, or null."
+              },
+              "sla_due_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              }
+            }
+          }
+        ]
+      },
+      "OperationalRequestPage": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OperationalRequestQueueItem"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Opaque cursor for the next page; null at the end."
+          }
+        }
+      },
       "Operation": {
         "type": "object",
         "required": [
@@ -3064,13 +3405,19 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "decision_note"
+          "decision_note",
+          "expected_version"
         ],
         "properties": {
           "decision_note": {
             "type": "string",
             "minLength": 1,
             "description": "Checker justification; no phone value or sensitive evidence text."
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The request version the checker saw. A stale version is a 409, not an overwrite."
           }
         }
       },
@@ -3079,7 +3426,8 @@
         "required": [
           "request_id",
           "operation_id",
-          "status"
+          "status",
+          "request_version"
         ],
         "properties": {
           "request_id": {
@@ -3091,6 +3439,55 @@
           "status": {
             "const": "PENDING"
           },
+          "request_version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The request version after the approval was recorded."
+          },
+          "correlation_id": {
+            "type": "string"
+          }
+        }
+      },
+      "PhoneChangeRejection": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "decision_note",
+          "expected_version"
+        ],
+        "properties": {
+          "decision_note": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Checker justification; no phone value or sensitive evidence text."
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The request version the checker saw. A stale version is a 409, not an overwrite."
+          }
+        }
+      },
+      "PhoneChangeRejectionReceipt": {
+        "type": "object",
+        "required": [
+          "request_id",
+          "status",
+          "request_version"
+        ],
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "status": {
+            "const": "REJECTED"
+          },
+          "request_version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The request version after the rejection was recorded."
+          },
           "correlation_id": {
             "type": "string"
           }
@@ -3099,7 +3496,15 @@
       "PhoneChangeWithdrawal": {
         "type": "object",
         "additionalProperties": false,
+        "required": [
+          "expected_version"
+        ],
         "properties": {
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The request version the maker saw. A stale version is a 409, not an overwrite."
+          },
           "reason": {
             "type": "string",
             "maxLength": 500,
@@ -3111,7 +3516,8 @@
         "type": "object",
         "required": [
           "request_id",
-          "status"
+          "status",
+          "request_version"
         ],
         "properties": {
           "request_id": {
@@ -3119,6 +3525,11 @@
           },
           "status": {
             "const": "CANCELLED"
+          },
+          "request_version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The request version after the withdrawal was recorded."
           },
           "correlation_id": {
             "type": "string"

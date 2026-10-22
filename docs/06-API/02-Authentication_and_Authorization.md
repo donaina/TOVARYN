@@ -297,6 +297,9 @@ case.comment
 case.evidence
 case.close
 workflow.approve
+request.view
+request.create
+request.assign
 partner.suspend
 document.verify
 ```
@@ -314,6 +317,8 @@ Operations Manager
 ├── case.view
 ├── case.assign
 ├── workflow.approve
+├── request.view
+├── request.assign
 └── customer.service_request.view
 ```
 

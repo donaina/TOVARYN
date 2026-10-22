@@ -184,12 +184,12 @@ export type WorkflowAction = RequestWorkflowCommand["type"];
  * `withdraw` requires none: retracting your own undecided submission is not a
  * privileged act, and the maker check below is what limits it.
  *
- * `assign` currently borrows the `case.assign` capability — the catalog has no
- * `request.assign` and none is invented here. Flagged in
- * docs/06-API/14-Request_Workflow_State_Machine.md for the role-matrix review.
+ * `assign` requires `request.assign`, defined by B04a. It deliberately does not
+ * reuse `case.assign`: assignment authority over a case is not automatically
+ * authority to assign an operational request.
  */
 const ACTION_PERMISSION: Record<WorkflowAction, Permission | null> = {
-  assign: "case.assign",
+  assign: "request.assign",
   approve: "workflow.approve",
   reject: "workflow.approve",
   withdraw: null

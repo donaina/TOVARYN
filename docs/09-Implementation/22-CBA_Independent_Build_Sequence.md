@@ -69,11 +69,12 @@ B17 (unknown-outcome operator path) and B16 depend on a CBA write (B15), so they
 stay gated even though their UI/workflow halves are neutral; their screens may be
 prototyped against the CBA-independent state machine but not released.
 
-## Status (2026-10-21)
+## Status (2026-10-22)
 
 | Ticket | State |
 |---|---|
 | B05a, B06, B07 | Implemented and locally verified. |
+| B04a (request contract) | Contract implemented, no route mounted: rejection, tenant-scoped request queue, `expected_version`/`request_version`, and explicit `request.assign`. Product/integration review of the contract is still required. |
 | B08a (authorization core) | Implemented; real claim mapping and Keycloak remain B08b. |
 | B12 (audit) | Implemented: append-only writer, redaction, authorized query. |
 | B13a, B13a.1, B13b | Implemented. |
