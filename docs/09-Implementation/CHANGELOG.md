@@ -533,6 +533,15 @@ buildable B28 subset and does not claim dashboards, alert routing,
 unknown-outcome, auth-denial or Fineract health metrics. Full B28 remains blocked
 on B17/B26 and a CBA health source.
 
+## 1.11.0 — 2026-10-22
+
+Added the neutral `probe:cba` entry point for issue #6. The runner loads
+`@tovaryn/adapter-<id>/probe`, validates the adapter id and metadata-only result
+shape, and prints JSON. All Fineract probe configuration, paths, headers and
+response handling moved into `packages/adapter-fineract/src/probe.ts`.
+`npm run probe:fineract` remains a deprecated alias. No CBA was contacted and no
+operation semantics were added.
+
 ## 1.10.0 — 2026-10-22
 
 Recorded the first bounded slice of issue #6: a vendor-neutral `CbaAdapter`

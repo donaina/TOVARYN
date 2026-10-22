@@ -89,7 +89,7 @@ prototyped against the CBA-independent state machine but not released.
 | B28a (worker status snapshot) | Implemented: read-only `REPEATABLE READ` snapshot of notification outbox/request backlog, stale `SENDING`, retrying and bounded recent failures; optional thresholds exit `1`. No address, variables, template body, error message or port. |
 | B28b / full B28 | Blocked. Unknown-outcome operator signals need B17/B15, operations queues/dashboards need B26, and there is no Fineract health source. |
 | B08b | Gated on a Keycloak realm; the Docker engine is unavailable here. |
-| CBA boundary (issue #6, first slice) | Vendor-neutral `CbaAdapter` seam/capability manifest, no direct app adapter dependency, neutral schema wording and a leakage guard. Concrete adapter injection, neutral probe and operation contracts remain. |
+| CBA boundary (issue #6) | Vendor-neutral `CbaAdapter` seam/capability manifest, no direct app adapter dependency, neutral schema wording, a leakage guard, and a neutral `probe:cba` runner that loads an adapter-owned probe and rejects non-metadata fields. Concrete adapter injection and operation contracts remain. |
 
 **Sequencing note.** The first pass built B13 and B14 before B12, despite the order
 above. The consequence was real: the early stores persisted transitions and
