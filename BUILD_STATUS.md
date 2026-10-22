@@ -8,6 +8,10 @@ production banking operation is enabled.
 ## Implemented and locally verified
 
 - **B01** repository scaffold, workspace packages, lint/typecheck/test/build.
+- **Web security baseline (issue #5)** Next.js 16.4.2 and React 19.3.1;
+  `npm audit --audit-level=high` reports 0 vulnerabilities. The placeholder page
+  still builds and serves; `apps/web/next.config.ts` disables Next's automatic
+  app-local agent-file generation. This is not a production web release.
 - **B05a/B06** CBA-independent PostgreSQL baseline, migration runner and
   verification (`0001` baseline; migrations through `0010`).
 - **B07** API foundation: request/correlation ids, boundary handling, standard
