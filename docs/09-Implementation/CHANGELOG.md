@@ -1,12 +1,12 @@
 ---
 id: BOS-IMPL-CHANGELOG-001
 title: Implementation Documentation Changelog
-version: 1.5.0
+version: 1.12.0
 status: Active
 owner: Engineering Architecture
 category: Implementation
 parent: TOVARYN Implementation Documentation
-last_updated: 2026-10-21
+last_updated: 2026-10-22
 ---
 
 # TOVARYN Implementation Documentation Changelog
@@ -532,6 +532,15 @@ worker backlog/failure snapshot with optional threshold exits. It is the
 buildable B28 subset and does not claim dashboards, alert routing,
 unknown-outcome, auth-denial or Fineract health metrics. Full B28 remains blocked
 on B17/B26 and a CBA health source.
+
+## 1.12.0 — 2026-10-22
+
+Remediated issue #5 by upgrading the placeholder web app to Next.js 16.4.2 and
+React 19.3.1 (with matching React types). `npm audit --audit-level=high` now
+reports 0 vulnerabilities. Added `apps/web/next.config.ts` with
+`agentRules: false` so Next 16 does not generate a second framework-specific
+`AGENTS.md` inside the app. No TOVARYN product behaviour changed; the build and a
+loopback smoke request both pass.
 
 ## 1.11.0 — 2026-10-22
 
