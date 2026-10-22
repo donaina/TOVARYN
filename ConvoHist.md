@@ -315,7 +315,8 @@ Still-open discrepancies to flag (confirm before relying):
     manifest is reproducible and test-enforced, and `docs/11-Build-Packs/`
     exists. No module pack is approved.
   - **#56** `type:feature` — B04a.1 read-only request detail and queue routes;
-    branch `feat/56-request-read-routes`, draft PR pending.
+    branch `feat/56-request-read-routes`, draft PR
+    [#57](https://github.com/donaina/TOVARYN/pull/57) opened, not self-merged.
   - **#34** `type:feature` — B12.2 audit retention enforcement, **blocked on
     decision register D15** (the bank must choose the period; no duration is
     invented).
@@ -417,7 +418,8 @@ has barely started *building*. Judge progress by verified evidence in
 > `### YYYY-MM-DD — <short title>` then bullet facts (state, changes, blockers, next).
 
 ### 2026-10-22 — B04a.1 read-only request routes
-- **Issue #56:** branch `feat/56-request-read-routes`, draft PR pending.
+- **Issue #56:** branch `feat/56-request-read-routes`, draft PR
+  [#57](https://github.com/donaina/TOVARYN/pull/57) opened, not self-merged.
 - **Review clearance:** the owner cleared the read-only B04a route review on
   2026-10-22. Approval, rejection, withdrawal and request-creation routes remain
   unmounted; the mutation contract still needs review, and approval needs B15.
@@ -443,7 +445,9 @@ has barely started *building*. Judge progress by verified evidence in
 - **Open contract note:** the detail schema has no `version`; this slice follows
   the merged contract and records the gap instead of inventing a field. Queue
   items carry `version` for `expected_version`.
-- **Next:** open the draft PR and request review.
+- **Next:** review/merge PR #57. After that, the next unblocked slices are the
+  request mutation routes after their separate review, or the remaining issue #6
+  boundary work; capability contracts and a second adapter still need B03.
 
 ### 2026-10-22 — Release manifest restored; build-pack directory created
 - **Issue #54:** branch `chore/54-release-manifest`, draft PR
