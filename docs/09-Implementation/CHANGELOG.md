@@ -533,6 +533,15 @@ buildable B28 subset and does not claim dashboards, alert routing,
 unknown-outcome, auth-denial or Fineract health metrics. Full B28 remains blocked
 on B17/B26 and a CBA health source.
 
+## 1.10.0 — 2026-10-22
+
+Recorded the first bounded slice of issue #6: a vendor-neutral `CbaAdapter`
+seam and capability manifest in `@tovaryn/contracts`, removal of the business
+app's direct adapter dependency, neutral OpenAPI wording, and a contract guard
+against vendor-name leakage or direct adapter imports. The concrete adapter
+runtime, neutral probe entry point and any operation method shapes remain
+follow-ups; no CBA semantics were invented.
+
 ## 1.9.0 — 2026-10-22
 
 Recorded **B04a** in the CBA-independent build sequence: the request contract now
