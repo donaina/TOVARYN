@@ -37,7 +37,7 @@
     },
     {
       "path": "BUILD_STATUS.md",
-      "sha256": "b3b9d2167bbeeff30adf6f1680e664267dee2ed036639b5ae24369555f7cf1a1"
+      "sha256": "34304a16782b411248290f7e863d6f9ef3d65e53678ca4354ab27c9a413e93c6"
     },
     {
       "path": "CHANGELOG.md",
@@ -53,7 +53,7 @@
     },
     {
       "path": "ConvoHist.md",
-      "sha256": "791b8ea412eac42ae61220d75594dff899c9cd0e2fe53fae20dd55e676155450"
+      "sha256": "5616dd8c9fb76b44d233ec0d42333453f2d99463a956ad548b9f39088e79b80b"
     },
     {
       "path": "LICENSE",
@@ -121,7 +121,7 @@
     },
     {
       "path": "apps/api/src/app.ts",
-      "sha256": "5fdfff37e5f630b9d700ae846f76ddbe41554397fdcd779e7a7377c0f6df879c"
+      "sha256": "977dad397758208407154c8c06bddff3f4a447f69b7389a28b4050483700a141"
     },
     {
       "path": "apps/api/src/auth/authorize.ts",
@@ -164,6 +164,10 @@
       "sha256": "3ea113bae355dec35c3fe20327cef67b8c2e72e7d8c8493b37fb60290db27883"
     },
     {
+      "path": "apps/api/src/domain/request-read.ts",
+      "sha256": "5e6d675e956a4339e5aea5ea86a2c5ca02dca2021d41952c885a201fb0f3345b"
+    },
+    {
       "path": "apps/api/src/domain/request-workflow.ts",
       "sha256": "c922a95116b2473eb8f850313b3168d4fac72c98612cb9f38b6965b51be04cbd"
     },
@@ -185,7 +189,7 @@
     },
     {
       "path": "apps/api/src/http/errors.ts",
-      "sha256": "c08a3b58f5ceea9959a921e7226451a6160661be41df8a3b68e939b940776f75"
+      "sha256": "e47e76f27fcbdc2b0bfe8fae0791821320c81697cb40c7d4c1bd086d22f6ab96"
     },
     {
       "path": "apps/api/src/http/logging.ts",
@@ -194,6 +198,10 @@
     {
       "path": "apps/api/src/http/notification-routes.ts",
       "sha256": "14f48c5ac47001d02477a00ee3b83b2087c2ebfb34632ef41c3f4e147b2f0383"
+    },
+    {
+      "path": "apps/api/src/http/request-routes.ts",
+      "sha256": "0677a7846ea30a034f24cc21dada951e9cfd961f65eb1250b60f9df0144f9cb3"
     },
     {
       "path": "apps/api/src/http/validation.ts",
@@ -250,6 +258,10 @@
     {
       "path": "apps/api/src/persistence/outbox-store.ts",
       "sha256": "b7a7277bbb9fcd60916b6a6f2ec566c82bfacc61cd90124d9e4aafadea777009"
+    },
+    {
+      "path": "apps/api/src/persistence/request-read-store.ts",
+      "sha256": "4d8491946daaf1d2a4da35b9ba84a7bd886ce48b06c82a8ac61dca09068b6266"
     },
     {
       "path": "apps/api/src/persistence/request-workflow-store.ts",
@@ -801,7 +813,7 @@
     },
     {
       "path": "docs/06-API/14-Request_Workflow_State_Machine.md",
-      "sha256": "110a30e5a9de515cfcea8d7a7281d1dd33b20521ab7b33c68d98842f9a04eb5e"
+      "sha256": "fe9b4bb059b99b98043f1a09142a53d013c377dfa133bec7ba9d3f6b9a0ef74c"
     },
     {
       "path": "docs/06-API/15-Audit_Event_Query.md",
@@ -821,7 +833,7 @@
     },
     {
       "path": "docs/06-API/CHANGELOG.md",
-      "sha256": "1da8d5a5b920b34698914f0a55120ef29317eacf61c80fbec35a4505d4e67107"
+      "sha256": "d0c827481934cea0ada4b841ce11d519f7fd680701a4aefaff56820dae8f32ab"
     },
     {
       "path": "docs/06-API/README.md",
@@ -1041,11 +1053,11 @@
     },
     {
       "path": "docs/09-Implementation/22-CBA_Independent_Build_Sequence.md",
-      "sha256": "2d2da2c42a662c6a1ae46159621b2ff0f717b15f991d9653557ffd32d768d3b0"
+      "sha256": "e2e54222a28e51b82b5d76879db451627151c287a517dba81868a05815f657b4"
     },
     {
       "path": "docs/09-Implementation/CHANGELOG.md",
-      "sha256": "14e017e9d6e7f64f4dd0f3c0df6d535610a72d7bfd88463b934b0f2bef454e6a"
+      "sha256": "d5482577882bd2fc8624ec17fa483e511670f1443851db6be1302f3f542a70b7"
     },
     {
       "path": "docs/09-Implementation/README.md",
@@ -1300,6 +1312,10 @@
       "sha256": "0c2fbc58c267734c9a96fdc93dfa33088f20e7bd42250334bd616bd70b8a3cbc"
     },
     {
+      "path": "tests/api/request-read-route.test.mjs",
+      "sha256": "52535187d3a0c2a170f6d7d1ec952f60bf26cf02d56f9aa093770c14c5d73dcb"
+    },
+    {
       "path": "tests/api/request-workflow.test.mjs",
       "sha256": "1f7d2d1d4edcf2c8818e2d7c8f17bbdc1e09354680d6727ae34801d9db75a31b"
     },
@@ -1374,6 +1390,10 @@
     {
       "path": "tests/db/outbox-publisher.test.mjs",
       "sha256": "775fb0f13e9acf8ad384d18d81895c11e11259b67d99b8b8a6de1dc1189dbedd"
+    },
+    {
+      "path": "tests/db/request-read-store.test.mjs",
+      "sha256": "f02b9b7af09abf421953e33e5f1d956f04c559891e809e2b6c37ba55718483ed"
     },
     {
       "path": "tests/db/request-workflow-store.test.mjs",

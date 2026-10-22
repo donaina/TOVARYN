@@ -102,6 +102,20 @@ export function tenantMismatchError(): ApiError {
   );
 }
 
+/**
+ * The detail route has no tenant path parameter, so a tenant-less platform
+ * principal cannot name which tenant owns the request. This is a scoped-resource
+ * refusal, not a statement that the request exists in another tenant.
+ */
+export function tenantContextRequiredError(): ApiError {
+  return new ApiError(
+    "BANKOS_AUTH_TENANT_MISMATCH",
+    "authorization",
+    403,
+    "A tenant context is required to read this resource."
+  );
+}
+
 /** Maker and checker must be different people. */
 export function selfApprovalForbiddenError(): ApiError {
   return new ApiError(

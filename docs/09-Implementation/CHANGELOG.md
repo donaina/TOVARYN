@@ -1,7 +1,7 @@
 ---
 id: BOS-IMPL-CHANGELOG-001
 title: Implementation Documentation Changelog
-version: 1.13.0
+version: 1.14.0
 status: Active
 owner: Engineering Architecture
 category: Implementation
@@ -532,6 +532,19 @@ worker backlog/failure snapshot with optional threshold exits. It is the
 buildable B28 subset and does not claim dashboards, alert routing,
 unknown-outcome, auth-denial or Fineract health metrics. Full B28 remains blocked
 on B17/B26 and a CBA health source.
+
+## 1.14.0 — 2026-10-22
+
+Implemented B04a.1, the read-only half of the request/approval contract. Added
+`GET /api/v1/operational-requests/{requestId}` and
+`GET /api/v1/tenants/{tenantId}/operational-requests` with `request.view`,
+tenant isolation, bounded oldest-first cursor pagination, status/request-type/
+assignee filters and explicit response projections. The detail route adds the
+latest operation's id and external reference; the queue excludes customer,
+account, operation and evidence fields. Approval, rejection, withdrawal and
+creation routes remain unmounted. The detail schema's missing `version` field is
+recorded as an open contract note rather than invented in the response. No CBA
+call, operation lifecycle or notification trigger was added.
 
 ## 1.13.0 — 2026-10-22
 

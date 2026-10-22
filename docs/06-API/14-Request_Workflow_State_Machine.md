@@ -1,7 +1,7 @@
 ---
 id: BOS-API-WF-001
 title: TOVARYN Request Approval Workflow State Machine
-version: 1.2.0
+version: 1.3.0
 status: Accepted
 owner: API Platform & Architecture
 category: API
@@ -153,8 +153,9 @@ The first draft asked five questions. Each was reviewed and answered:
 1. ~~Should `assign` use a dedicated `request.assign` capability?~~ **Answered by
    B04a:** yes. The catalog and the provisional manager role now contain it.
 2. ~~Should the public rejection endpoint exist?~~ **Specified by B04a for design
-   review.** It is a contract only; no route is mounted. Product/integration
-   review remains required before implementation.
+   review.** B04a.1 implements only the read-only detail and queue routes. The
+   rejection mutation route remains unimplemented and still requires
+   product/integration review.
 3. Which identity-linkage capability closes the Q5 gap, and is it a B08b/Keycloak
    concern?
 4. SLA escalation policy and its control design, if it is wanted at all.
@@ -184,8 +185,9 @@ the audit trail of who acted (`unknown_actor`).
 
 ## 9. Deliberately out of scope
 
-- HTTP request/approval/rejection/queue handlers. B04a specifies the rejection
-  and queue contracts; no route is mounted for any of them.
+- HTTP approval, rejection, withdrawal and request-creation command handlers.
+  B04a specifies the rejection contract; B04a.1 implements only the read-only
+  detail and queue routes. No mutation route is mounted.
 - Execution and outcome transitions (`outcome_status`, operation lifecycle) —
   B15, and blocked on CBA contract probes.
 - Notification triggers, recipient selection and consent — B27b.2 and **D16**.
@@ -240,8 +242,9 @@ writes none.
 ## 11. HTTP contract (B04a)
 
 B04a adds the design-first request/approval contract to
-`schemas/openapi/mvp-read-and-status.openapi.json`. It is a **contract, not an
-implementation**: no request or approval route is mounted yet.
+`schemas/openapi/mvp-read-and-status.openapi.json`. B04a.1 implements the
+read-only detail and queue half. The approval, rejection, withdrawal and creation
+command routes remain unimplemented.
 
 ### Commands
 
@@ -257,14 +260,48 @@ route must not silently substitute the current version. Rejection and withdrawal
 are synchronous because they create no downstream operation; approval is `202`
 because it authorizes execution.
 
-### Queue
+### Read routes (B04a.1)
 
-`GET /api/v1/tenants/{tenantId}/operational-requests` is a read-only,
-tenant-scoped queue requiring `request.view`. It filters by workflow status,
-request type and assignee, with a bounded `limit` (1–100, default 25) and an
-opaque cursor. It exposes only TOVARYN-owned metadata: id, request type,
-workflow status, outcome status, version, assignee, timestamps and SLA due date.
-It starts no operation and never presents an `UNKNOWN` outcome as final.
+The read-only half is implemented in
+`apps/api/src/http/request-routes.ts` against the
+`RequestReadStore` seam. Neither route mutates a request or starts an operation.
+
+| Operation | Method and path | Permission | Result |
+|---|---|---|---|
+| `getOperationalRequest` | `GET /api/v1/operational-requests/{requestId}` | `request.view` | `200`, request state and optional latest operation reference |
+| `listOperationalRequests` | `GET /api/v1/tenants/{tenantId}/operational-requests` | `request.view` | `200`, bounded queue page |
+
+Detail:
+
+- The tenant is the authenticated principal's tenant; the path has no tenant
+  parameter. A tenant-less platform principal receives a tenant-scope refusal
+  because the contract gives it no way to name the owner. The queue path remains
+  available to a cross-tenant principal with `platform.cross_tenant`.
+- The response is exactly the merged `OperationalRequest` projection: id,
+  workflow status, outcome status, timestamps, optional `resolved_at`,
+  `evidence_reference`, and the latest operation's `operation_id` /
+  `external_reference`. Customer/account references, decision notes and evidence
+  text are not selected.
+- A malformed id is a `400`; a missing or other-tenant request is a `404` (the
+  store is tenant-scoped, so existence is not disclosed).
+- The merged detail schema has no `version` field. This document does not invent
+  one; command clients obtain `expected_version` from the queue item. See the
+  B04a.1 issue for this contract gap.
+
+Queue:
+
+- The URL tenant must match the authenticated tenant unless the caller has the
+  explicit `platform.cross_tenant` capability.
+- Filters are workflow status, request type and assignee. Unknown query
+  parameters and out-of-contract values are `400`.
+- The page is bounded to 1–100 items, default 25. Ordering is `created_at` then
+  `id`, oldest first. The cursor is opaque base64url over the last sort key and
+  carries no tenant id.
+- The response exposes only TOVARYN-owned queue metadata: id, request type,
+  workflow status, outcome status, version, assignee, timestamps and SLA due
+  date. It never includes customer/account references, operation references,
+  evidence or raw CBA data. It starts no operation and never presents an
+  `UNKNOWN` outcome as final.
 
 ### Deliberate omissions
 
@@ -272,4 +309,6 @@ It starts no operation and never presents an `UNKNOWN` outcome as final.
   (B04b stays behind B03).
 - No operation creation or lifecycle; B15/B17 own that.
 - No notification trigger or recipient selection; **D16** owns consent.
-- No rejection/queue route. The contract must be reviewed before implementation.
+- No approval, rejection, withdrawal or request-creation route. The rejection
+  contract still requires product/integration review before its mutation route
+  is implemented; approval additionally needs B15.

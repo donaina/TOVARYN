@@ -1,0 +1,236 @@
+// Request detail and queue API (ticket B04a.1).
+//
+// Grounded in the merged B04a contract:
+//   GET /api/v1/operational-requests/{requestId}
+//   GET /api/v1/tenants/{tenantId}/operational-requests
+//
+// This is the read-only half. Rejection, withdrawal, approval and creation are
+// still deliberately unmounted: the mutation routes require a separate review
+// and, for approval, the B15 operation lifecycle.
+//
+// The route depends on the RequestReadStore seam, not PostgreSQL, so the
+// authorization and wire contract can be tested without a database. Both
+// responses are explicit projections: a new database column does not become
+// visible merely because it exists.
+
+import type { Express, Request, RequestHandler } from "express";
+
+import { principalOf, protect } from "../auth/middleware.js";
+import type { TokenVerifier } from "../auth/verify.js";
+import {
+  REQUEST_ASSIGNEE_MAX_LENGTH,
+  REQUEST_PAGE_LIMIT_DEFAULT,
+  REQUEST_PAGE_LIMIT_MAX,
+  REQUEST_TYPE_MAX_LENGTH,
+  decodeRequestCursor,
+  encodeRequestCursor,
+  isRequestWorkflowStatus,
+  type RequestCursor,
+  type RequestDetail,
+  type RequestQueueItem,
+  type RequestQueueQuery,
+  type RequestReadStore
+} from "../domain/request-read.js";
+import {
+  requestNotFoundError,
+  tenantContextRequiredError,
+  validationError
+} from "./errors.js";
+import type { ErrorDetail } from "./errors.js";
+
+export interface RequestRoutesOptions {
+  verifier: TokenVerifier;
+  store: RequestReadStore;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const QUERY_FIELDS = new Set(["status", "request_type", "assignee_subject", "limit", "cursor"]);
+
+function singleValue(
+  source: Record<string, unknown>,
+  name: string,
+  details: ErrorDetail[]
+): string | undefined {
+  const raw = source[name];
+  if (raw === undefined) return undefined;
+  if (typeof raw !== "string") {
+    details.push({ field: name, code: "invalid", message: `${name} must be supplied once, as a string.` });
+    return undefined;
+  }
+  return raw;
+}
+
+function parseQueueQuery(req: Request): RequestQueueQuery | ErrorDetail[] {
+  const details: ErrorDetail[] = [];
+  const source = req.query as Record<string, unknown>;
+
+  for (const key of Object.keys(source)) {
+    if (!QUERY_FIELDS.has(key)) {
+      details.push({ field: key, code: "unknown_parameter", message: `${key} is not a supported query parameter.` });
+    }
+  }
+
+  const tenantId = req.params.tenantId;
+  if (typeof tenantId !== "string" || !UUID.test(tenantId)) {
+    details.push({ field: "tenantId", code: "invalid_format", message: "tenantId must be a UUID." });
+  }
+
+  const limitRaw = singleValue(source, "limit", details);
+  let limit = REQUEST_PAGE_LIMIT_DEFAULT;
+  if (limitRaw !== undefined) {
+    if (!/^\d{1,4}$/.test(limitRaw)) {
+      details.push({ field: "limit", code: "invalid", message: "limit must be an integer." });
+    } else {
+      limit = Number(limitRaw);
+      if (limit < 1 || limit > REQUEST_PAGE_LIMIT_MAX) {
+        details.push({
+          field: "limit",
+          code: "out_of_range",
+          message: `limit must be between 1 and ${REQUEST_PAGE_LIMIT_MAX}.`
+        });
+      }
+    }
+  }
+
+  const statusRaw = singleValue(source, "status", details);
+  let status: RequestQueueQuery["status"];
+  if (statusRaw !== undefined) {
+    if (!isRequestWorkflowStatus(statusRaw)) {
+      details.push({ field: "status", code: "not_allowed", message: "status is not a supported value." });
+    } else {
+      status = statusRaw;
+    }
+  }
+
+  const requestType = singleValue(source, "request_type", details);
+  if (
+    requestType !== undefined &&
+    (requestType === "" || requestType.length > REQUEST_TYPE_MAX_LENGTH)
+  ) {
+    details.push({
+      field: "request_type",
+      code: "invalid",
+      message: `request_type must be 1-${REQUEST_TYPE_MAX_LENGTH} characters.`
+    });
+  }
+
+  const assigneeSubject = singleValue(source, "assignee_subject", details);
+  if (
+    assigneeSubject !== undefined &&
+    (assigneeSubject === "" || assigneeSubject.length > REQUEST_ASSIGNEE_MAX_LENGTH)
+  ) {
+    details.push({
+      field: "assignee_subject",
+      code: "invalid",
+      message: `assignee_subject must be 1-${REQUEST_ASSIGNEE_MAX_LENGTH} characters.`
+    });
+  }
+
+  const cursorRaw = singleValue(source, "cursor", details);
+  let cursor: RequestCursor | null = null;
+  if (cursorRaw !== undefined) {
+    cursor = decodeRequestCursor(cursorRaw);
+    if (cursor === null) {
+      details.push({ field: "cursor", code: "invalid", message: "cursor is not a valid page cursor." });
+    }
+  }
+
+  if (details.length > 0) return details;
+
+  return {
+    tenantId: tenantId as string,
+    limit,
+    cursor,
+    ...(status === undefined ? {} : { status }),
+    ...(requestType === undefined ? {} : { requestType }),
+    ...(assigneeSubject === undefined ? {} : { assigneeSubject })
+  };
+}
+
+function detailToWire(detail: RequestDetail): Record<string, unknown> {
+  return {
+    id: detail.requestId,
+    status: detail.status,
+    outcome_status: detail.outcomeStatus,
+    created_at: detail.createdAt,
+    updated_at: detail.updatedAt,
+    ...(detail.resolvedAt === null ? {} : { resolved_at: detail.resolvedAt }),
+    ...(detail.evidenceReference === null ? {} : { evidence_reference: detail.evidenceReference }),
+    ...(detail.operationId === null ? {} : { operation_id: detail.operationId }),
+    ...(detail.externalReference === null ? {} : { external_reference: detail.externalReference })
+  };
+}
+
+function queueItemToWire(item: RequestQueueItem): Record<string, unknown> {
+  return {
+    id: item.requestId,
+    status: item.status,
+    outcome_status: item.outcomeStatus,
+    created_at: item.createdAt,
+    updated_at: item.updatedAt,
+    request_type: item.requestType,
+    version: item.version,
+    assignee_subject: item.assigneeSubject,
+    sla_due_at: item.slaDueAt
+  };
+}
+
+export function mountRequestRoutes(app: Express, options: RequestRoutesOptions): void {
+  const { verifier, store } = options;
+
+  const readOne: RequestHandler = (req, res, next) => {
+    void (async () => {
+      const requestId = req.params.requestId;
+      if (typeof requestId !== "string" || !UUID.test(requestId)) {
+        next(
+          validationError([
+            { field: "requestId", code: "invalid_format", message: "requestId must be a UUID." }
+          ])
+        );
+        return;
+      }
+
+      const principal = principalOf(res);
+      if (principal === null) throw new Error("request route reached without a principal");
+      if (principal.tenantId === null) {
+        next(tenantContextRequiredError());
+        return;
+      }
+
+      const detail = await store.get(principal.tenantId, requestId);
+      if (detail === null) {
+        next(requestNotFoundError());
+        return;
+      }
+
+      res.json(detailToWire(detail));
+    })().catch(next);
+  };
+
+  const readQueue: RequestHandler = (req, res, next) => {
+    void (async () => {
+      const parsed = parseQueueQuery(req);
+      if (Array.isArray(parsed)) {
+        next(validationError(parsed));
+        return;
+      }
+
+      const page = await store.list(parsed);
+      res.json({
+        items: page.items.map(queueItemToWire),
+        next_cursor: page.nextCursor === null ? null : encodeRequestCursor(page.nextCursor)
+      });
+    })().catch(next);
+  };
+
+  app.get(
+    "/api/v1/operational-requests/:requestId",
+    ...protect(verifier, "request.view"),
+    readOne
+  );
+  app.get(
+    "/api/v1/tenants/:tenantId/operational-requests",
+    ...protect(verifier, "request.view", { tenantParam: "tenantId" }),
+    readQueue
+  );
+}

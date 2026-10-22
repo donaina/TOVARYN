@@ -1,5 +1,27 @@
 # TOVARYN API Changelog
 
+## v1.10.2-draft — 2026-10-22
+
+Implemented the read-only half of the B04a request contract (ticket B04a.1).
+The contract and schemas are unchanged.
+
+Added:
+
+- `GET /api/v1/operational-requests/{requestId}` with `request.view`; the
+  authenticated principal's tenant scopes the read, and the response contains
+  only the `OperationalRequest` projection plus the latest operation reference.
+- `GET /api/v1/tenants/{tenantId}/operational-requests` with `request.view`;
+  filters by workflow status, request type and assignee, with limit 1–100
+  (default 25) and an opaque oldest-first cursor.
+
+Not included:
+
+- Approval, rejection, withdrawal and request-creation routes.
+- Operation creation or lifecycle (B15).
+- Notification triggers or recipients (**D16**).
+- A `version` field on the detail response; the merged detail schema has none.
+  Queue items carry `version` for command clients.
+
 ## v1.10.1-draft — 2026-10-22
 
 Removed CBA vendor names from the neutral OpenAPI descriptions (issue #6). The
