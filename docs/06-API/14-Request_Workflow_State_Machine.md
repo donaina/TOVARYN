@@ -1,7 +1,7 @@
 ---
 id: BOS-API-WF-001
 title: TOVARYN Request Approval Workflow State Machine
-version: 1.3.0
+version: 1.4.0
 status: Accepted
 owner: API Platform & Architecture
 category: API
@@ -153,9 +153,9 @@ The first draft asked five questions. Each was reviewed and answered:
 1. ~~Should `assign` use a dedicated `request.assign` capability?~~ **Answered by
    B04a:** yes. The catalog and the provisional manager role now contain it.
 2. ~~Should the public rejection endpoint exist?~~ **Specified by B04a for design
-   review.** B04a.1 implements only the read-only detail and queue routes. The
-   rejection mutation route remains unimplemented and still requires
-   product/integration review.
+   review.** B04a.1 implements the read-only detail and queue routes and B04a.2
+   implements the reviewed maker withdrawal command. The rejection mutation route
+   remains unimplemented and still requires product/integration review.
 3. Which identity-linkage capability closes the Q5 gap, and is it a B08b/Keycloak
    concern?
 4. SLA escalation policy and its control design, if it is wanted at all.
@@ -185,9 +185,10 @@ the audit trail of who acted (`unknown_actor`).
 
 ## 9. Deliberately out of scope
 
-- HTTP approval, rejection, withdrawal and request-creation command handlers.
-  B04a specifies the rejection contract; B04a.1 implements only the read-only
-  detail and queue routes. No mutation route is mounted.
+- HTTP approval, rejection and request-creation command handlers. B04a specifies
+  the rejection contract; B04a.1 implements the read-only detail and queue routes,
+  and B04a.2 implements maker withdrawal. Approval, rejection and creation remain
+  unmounted.
 - Execution and outcome transitions (`outcome_status`, operation lifecycle) —
   B15, and blocked on CBA contract probes.
 - Notification triggers, recipient selection and consent — B27b.2 and **D16**.
@@ -243,22 +244,55 @@ writes none.
 
 B04a adds the design-first request/approval contract to
 `schemas/openapi/mvp-read-and-status.openapi.json`. B04a.1 implements the
-read-only detail and queue half. The approval, rejection, withdrawal and creation
-command routes remain unimplemented.
+read-only detail and queue half; B04a.2 implements maker withdrawal. Approval,
+rejection and request creation remain unimplemented.
 
 ### Commands
 
-| Operation | Method and path | Permission | Result |
-|---|---|---|---|
-| `approvePhoneChangeRequest` | `POST /api/v1/phone-change-requests/{requestId}/approve` | `workflow.approve` | `202`, operation id, request version |
-| `rejectPhoneChangeRequest` | `POST /api/v1/phone-change-requests/{requestId}/reject` | `workflow.approve` | `200`, `REJECTED`, request version, no operation |
-| `withdrawPhoneChangeRequest` | `POST /api/v1/phone-change-requests/{requestId}/withdraw` | maker/object controlled | `200`, `CANCELLED`, request version, no operation |
+| Operation | Method and path | Permission | Result | Status |
+|---|---|---|---|---|
+| `approvePhoneChangeRequest` | `POST /api/v1/phone-change-requests/{requestId}/approve` | `workflow.approve` | `202`, operation id, request version | Contract only; blocked on B15 |
+| `rejectPhoneChangeRequest` | `POST /api/v1/phone-change-requests/{requestId}/reject` | `workflow.approve` | `200`, `REJECTED`, request version, no operation | Contract only; review required |
+| `withdrawPhoneChangeRequest` | `POST /api/v1/phone-change-requests/{requestId}/withdraw` | maker/object controlled | `200`, `CANCELLED`, request version, no operation | Implemented (B04a.2) |
 
-Approval, rejection and withdrawal bodies require `expected_version`, matching
-the optimistic lock the store already enforces. A stale version is a `409`; the
-route must not silently substitute the current version. Rejection and withdrawal
-are synchronous because they create no downstream operation; approval is `202`
-because it authorizes execution.
+All three bodies require `expected_version`, matching the optimistic lock the
+store already enforces. A stale version is a `409`; the route must not silently
+substitute the current version. Rejection and withdrawal are synchronous because
+they create no downstream operation; approval is `202` because it authorizes
+execution.
+
+### Withdrawal (B04a.2)
+
+Withdrawal is implemented in `apps/api/src/http/request-command-routes.ts` and
+`apps/api/src/persistence/request-command-service.ts`.
+
+- It is authenticated but deliberately has no static permission middleware: the
+  reviewed rule is object-controlled. The domain re-checks tenant scope, branch
+  scope and that the actor is the maker. A checker or any other subject receives
+  `BANKOS_AUTH_PERMISSION_DENIED` with `not_the_maker`, not a generic permission
+  error.
+- `expected_version` is required. A stale value is `409`
+  `BANKOS_RESOURCE_VERSION_CONFLICT`; a terminal request is `409`
+  `BANKOS_INVALID_STATE`. Only `PENDING_APPROVAL` may move to `CANCELLED`.
+- `Idempotency-Key` is required (8–255 characters). The fingerprint covers the
+  tenant, request id, `expected_version` and the normalized optional reason.
+  Reusing a key with a different body is `409`; a same-key replay returns the
+  original terminal state without a second state change, audit event or outbox
+  event.
+- The state change, `request.withdrawn` audit event, `workflow.instance.withdrawn`
+  outbox event and `COMPLETED` idempotency record commit in one transaction. A
+  failed command rolls the claim back, so a retry is a fresh attempt, not a
+  false replay.
+- The receipt is `request_id`, `status: CANCELLED`, `request_version` and
+  `correlation_id`. No operation row is created and `outcome_status` stays
+  `NOT_ATTEMPTED`. The outbox payload is the minimal
+  `{request_id,status,version,outcome_status}` envelope and never carries the
+  maker's reason.
+- Idempotency retention remains **D11/D15**; the record is retained with no
+  invented expiry. A duplicate while the original is still running is refused as
+  `409 BANKOS_INVALID_STATE` because the endpoint contract defines no `202`
+  response. That differs from §12's optional 202 form and is an open contract
+  note, not a settled policy.
 
 ### Read routes (B04a.1)
 
@@ -309,6 +343,6 @@ Queue:
   (B04b stays behind B03).
 - No operation creation or lifecycle; B15/B17 own that.
 - No notification trigger or recipient selection; **D16** owns consent.
-- No approval, rejection, withdrawal or request-creation route. The rejection
-  contract still requires product/integration review before its mutation route
-  is implemented; approval additionally needs B15.
+- No approval, rejection or request-creation route. Withdrawal is implemented in
+  B04a.2; the rejection contract still requires product/integration review before
+  its mutation route is implemented, and approval additionally needs B15.

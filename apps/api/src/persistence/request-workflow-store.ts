@@ -24,7 +24,7 @@
 // `workflow_approval.actor_id`). This module is the only place that translates,
 // so the rest of the code never has to think about it.
 
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 
 import type { Principal } from "../auth/model.js";
 import {
@@ -66,6 +66,15 @@ export interface RequestWorkflowRepository {
     expectedVersion: number,
     context: WorkflowCommitContext
   ): Promise<CommitResult>;
+}
+
+/**
+ * The minimal query surface shared by a pool and an open transaction. The
+ * command service must apply the state change, its evidence and the idempotency
+ * record through one client, so it cannot use the pool-backed repository above.
+ */
+export interface RequestWorkflowQueryable {
+  query(text: string, values?: unknown[]): Promise<{ rows: unknown[]; rowCount?: number | null }>;
 }
 
 interface RequestRow {
@@ -181,6 +190,16 @@ function toState(row: RequestRow): RequestWorkflowState {
   };
 }
 
+async function loadState(
+  db: RequestWorkflowQueryable,
+  tenantId: string,
+  requestId: string
+): Promise<RequestWorkflowState | null> {
+  const { rows } = await db.query(LOAD_SQL, [requestId, tenantId]);
+  const row = rows[0] as RequestRow | undefined;
+  return row === undefined ? null : toState(row);
+}
+
 function unknownActor(): UnknownActorError {
   const error: WorkflowServiceError = {
     code: "unknown_actor",
@@ -189,115 +208,129 @@ function unknownActor(): UnknownActorError {
   return new UnknownActorError(error);
 }
 
+/**
+ * The transaction body. It deliberately does not BEGIN, COMMIT or ROLLBACK:
+ * the caller owns the boundary, because an idempotency-aware command must write
+ * the state change, evidence and idempotency record together.
+ */
+async function commitInTransaction(
+  client: PoolClient,
+  next: RequestWorkflowState,
+  expectedVersion: number,
+  context: WorkflowCommitContext
+): Promise<CommitResult> {
+  // Fail loudly rather than silently dropping a decision-maker's identity:
+  // an unprovisioned subject would otherwise write `decided_by = NULL` and
+  // lose the audit trail of who decided. The audit actor is checked too,
+  // so an assignment cannot be recorded under a subject with no staff row.
+  const subjects = new Set<string>([context.actorSubject]);
+  if (next.decidedBy !== null) subjects.add(next.decidedBy);
+  for (const subject of subjects) {
+    const { rows } = await client.query(STAFF_SQL, [next.tenantId, subject]);
+    if (rows.length === 0) throw unknownActor();
+  }
+
+  const locked = await client.query<LockedRequestRow>(LOCK_SQL, [
+    next.requestId,
+    next.tenantId
+  ]);
+  const before = locked.rows[0];
+  if (before === undefined || before.version !== expectedVersion) {
+    return { ok: false, reason: "version_conflict" };
+  }
+
+  const { rows } = await client.query(COMMIT_SQL, [
+    next.requestId,
+    next.tenantId,
+    expectedVersion,
+    next.status,
+    next.outcomeStatus,
+    new Date(next.updatedAt).toISOString(),
+    next.assigneeSubject,
+    isoDate(next.decidedAt),
+    next.decisionNote,
+    next.decidedBy
+  ]);
+
+  if (rows.length === 0) {
+    return { ok: false, reason: "version_conflict" };
+  }
+
+  const committed: RequestWorkflowState = { ...next, version: expectedVersion + 1 };
+  const correlationId =
+    context.correlationId !== undefined &&
+    context.correlationId !== null &&
+    context.correlationId.trim() !== ""
+      ? context.correlationId
+      : next.requestId;
+
+  await appendAuditEvent(client, {
+    scope: "TENANT",
+    tenantId: next.tenantId,
+    eventType: "BUSINESS_CONTROL",
+    action: AUDIT_ACTION[context.action],
+    outcome: "SUCCEEDED",
+    actor: { type: "USER", id: context.actorSubject },
+    resourceType: "OPERATIONAL_REQUEST",
+    resourceId: next.requestId,
+    sourceModule: "tovaryn-api",
+    occurredAt: next.updatedAt,
+    correlationId,
+    requestId: next.requestId,
+    reason: context.action === "assign" ? null : next.decisionNote,
+    beforeState: {
+      status: before.status,
+      version: before.version,
+      assignee_subject: before.assignee_subject,
+      outcome_status: before.outcome_status
+    },
+    afterState: {
+      status: committed.status,
+      version: committed.version,
+      assignee_subject: committed.assigneeSubject,
+      outcome_status: committed.outcomeStatus
+    },
+    metadata: { action: context.action }
+  });
+
+  await enqueueEvent(client, {
+    tenantId: next.tenantId,
+    aggregateType: "OPERATIONAL_REQUEST",
+    aggregateId: next.requestId,
+    eventType: EVENT_TYPE[context.action],
+    eventVersion: "1.0",
+    producer: "tovaryn-api",
+    occurredAt: next.updatedAt,
+    correlationId,
+    causationId: null,
+    payload: {
+      request_id: next.requestId,
+      status: committed.status,
+      version: committed.version,
+      outcome_status: committed.outcomeStatus
+    }
+  });
+
+  return { ok: true, state: committed };
+}
+
 export function createRequestWorkflowRepository(pool: Pool): RequestWorkflowRepository {
   return {
     async load(tenantId, requestId) {
-      const { rows } = await pool.query(LOAD_SQL, [requestId, tenantId]);
-      const row = rows[0] as RequestRow | undefined;
-      return row === undefined ? null : toState(row);
+      return loadState(pool, tenantId, requestId);
     },
 
     async commit(next, expectedVersion, context) {
       const client = await pool.connect();
       try {
         await client.query("BEGIN");
-
-        // Fail loudly rather than silently dropping a decision-maker's identity:
-        // an unprovisioned subject would otherwise write `decided_by = NULL` and
-        // lose the audit trail of who decided. The audit actor is checked too,
-        // so an assignment cannot be recorded under a subject with no staff row.
-        const subjects = new Set<string>([context.actorSubject]);
-        if (next.decidedBy !== null) subjects.add(next.decidedBy);
-        for (const subject of subjects) {
-          const { rows } = await client.query(STAFF_SQL, [next.tenantId, subject]);
-          if (rows.length === 0) throw unknownActor();
-        }
-
-        const locked = await client.query<LockedRequestRow>(LOCK_SQL, [
-          next.requestId,
-          next.tenantId
-        ]);
-        const before = locked.rows[0];
-        if (before === undefined || before.version !== expectedVersion) {
+        const committed = await commitInTransaction(client, next, expectedVersion, context);
+        if (!committed.ok) {
           await client.query("ROLLBACK");
-          return { ok: false, reason: "version_conflict" };
+          return committed;
         }
-
-        const { rows } = await client.query(COMMIT_SQL, [
-          next.requestId,
-          next.tenantId,
-          expectedVersion,
-          next.status,
-          next.outcomeStatus,
-          new Date(next.updatedAt).toISOString(),
-          next.assigneeSubject,
-          isoDate(next.decidedAt),
-          next.decisionNote,
-          next.decidedBy
-        ]);
-
-        if (rows.length === 0) {
-          await client.query("ROLLBACK");
-          return { ok: false, reason: "version_conflict" };
-        }
-
-        const committed: RequestWorkflowState = { ...next, version: expectedVersion + 1 };
-        const correlationId =
-          context.correlationId !== undefined &&
-          context.correlationId !== null &&
-          context.correlationId.trim() !== ""
-            ? context.correlationId
-            : next.requestId;
-
-        await appendAuditEvent(client, {
-          scope: "TENANT",
-          tenantId: next.tenantId,
-          eventType: "BUSINESS_CONTROL",
-          action: AUDIT_ACTION[context.action],
-          outcome: "SUCCEEDED",
-          actor: { type: "USER", id: context.actorSubject },
-          resourceType: "OPERATIONAL_REQUEST",
-          resourceId: next.requestId,
-          sourceModule: "tovaryn-api",
-          occurredAt: next.updatedAt,
-          correlationId,
-          requestId: next.requestId,
-          reason: context.action === "assign" ? null : next.decisionNote,
-          beforeState: {
-            status: before.status,
-            version: before.version,
-            assignee_subject: before.assignee_subject,
-            outcome_status: before.outcome_status
-          },
-          afterState: {
-            status: committed.status,
-            version: committed.version,
-            assignee_subject: committed.assigneeSubject,
-            outcome_status: committed.outcomeStatus
-          },
-          metadata: { action: context.action }
-        });
-
-        await enqueueEvent(client, {
-          tenantId: next.tenantId,
-          aggregateType: "OPERATIONAL_REQUEST",
-          aggregateId: next.requestId,
-          eventType: EVENT_TYPE[context.action],
-          eventVersion: "1.0",
-          producer: "tovaryn-api",
-          occurredAt: next.updatedAt,
-          correlationId,
-          causationId: null,
-          payload: {
-            request_id: next.requestId,
-            status: committed.status,
-            version: committed.version,
-            outcome_status: committed.outcomeStatus
-          }
-        });
-
         await client.query("COMMIT");
-        return { ok: true, state: committed };
+        return committed;
       } catch (error) {
         await client.query("ROLLBACK").catch(() => undefined);
         throw error;
@@ -321,6 +354,67 @@ export class UnknownActorError extends Error {
     this.name = "UnknownActorError";
     this.workflowError = workflowError;
   }
+}
+
+/**
+ * A domain refusal carried as an exception so an idempotency-owned transaction
+ * rolls back before the caller maps it to an HTTP error. Returning a result
+ * instead would let `withIdempotency` commit a record for an effect that never
+ * happened, which would turn a retry into a false replay.
+ */
+export class RequestWorkflowRuleError extends Error {
+  constructor(readonly detail: WorkflowServiceError) {
+    super(detail.message);
+    this.name = "RequestWorkflowRuleError";
+  }
+}
+
+/**
+ * Load → apply the rules → commit inside a caller-owned transaction.
+ *
+ * This is the idempotency-aware variant of `applyDurably`: the client also owns
+ * the idempotency record, so a state change and its key can never commit
+ * separately. On any refusal the caller must roll back; `RequestWorkflowRuleError`
+ * exists to make that the obvious path.
+ */
+export async function applyRequestWorkflowCommandInClient(
+  client: PoolClient,
+  principal: Principal,
+  tenantId: string,
+  requestId: string,
+  command: RequestWorkflowCommand
+): Promise<ServiceResult> {
+  const state = await loadState(client, tenantId, requestId);
+  if (state === null) {
+    return { ok: false, error: { code: "not_found", message: "The requested request was not found." } };
+  }
+
+  const decided = handleWorkflowCommand(principal, state, command);
+  if (!decided.ok) return { ok: false, error: decided.error };
+
+  let committed: CommitResult;
+  try {
+    committed = await commitInTransaction(client, decided.state, state.version, {
+      action: command.type,
+      actorSubject: command.actor,
+      correlationId: command.correlationId ?? null
+    });
+  } catch (error) {
+    if (error instanceof UnknownActorError) return { ok: false, error: error.workflowError };
+    throw error;
+  }
+
+  if (!committed.ok) {
+    return {
+      ok: false,
+      error: {
+        code: "version_conflict",
+        message: `Request ${requestId} was changed by someone else; reload and retry.`
+      }
+    };
+  }
+
+  return { ok: true, state: committed.state };
 }
 
 /**

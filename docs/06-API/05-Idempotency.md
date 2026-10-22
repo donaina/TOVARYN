@@ -1,12 +1,12 @@
 ---
 id: BOS-API-IDEM-001
 title: API Idempotency
-version: 1.1.1-draft
+version: 1.1.2-draft
 status: Draft
 owner: API Platform & Architecture
 category: API
 parent: TOVARYN API Documentation
-last_updated: 2026-10-19
+last_updated: 2026-10-22
 ---
 
 # TOVARYN API Idempotency
@@ -640,7 +640,10 @@ endpoint contract.
 - `BANKOS_IDEMPOTENCY_OPERATION_IN_PROGRESS` has no factory. §12's response to a
   duplicate while the original runs is `202 Accepted` **with the original
   reference**, which is not an error envelope; the code is for a contract that
-  chooses to reject instead, and no endpoint makes that choice yet.
+  chooses to reject instead. B04a.2's withdrawal route rejects an in-progress
+  duplicate as `409 BANKOS_INVALID_STATE` because its endpoint contract defines no
+  `202` response; the difference is recorded as an open contract note in
+  `docs/06-API/14-Request_Workflow_State_Machine.md` §11.
 - The retention sweep itself (§20). No process deletes expired records yet, so
   an expired record stays. When one is added it must not delete a record that a
   concurrent request is claiming; `IdempotencyClaimContentionError` exists so that
@@ -654,4 +657,29 @@ endpoint contract.
   contracts, not covered by B14a.
 - §17/§18 (external provider idempotency): CBA-derived, and gated behind the
   contract probes. Internal and provider idempotency are not assumed identical.
+
+## 46.10 First request-workflow endpoint (B04a.2, 2026-10-22)
+
+`POST /api/v1/phone-change-requests/{requestId}/withdraw` is the first endpoint
+to use the B14a store for a request workflow command.
+
+- Operation name is `request.withdraw`; the scope is the authenticated client id
+  (or subject when no client id is present), so `(tenant, scope, operation, key)`
+  remains the uniqueness boundary.
+- The fingerprint covers `tenant_id`, `request_id`, `expected_version` and the
+  normalized optional `reason` (`null` when absent or blank). Trimming avoids a
+  false conflict on a human-entered reason that differs only by surrounding
+  whitespace.
+- The state change, audit event, outbox event and completed idempotency record
+  are written through one client and one transaction. A domain refusal throws
+  inside `withIdempotency`, so the claim rolls back and the same key can be used
+  for a corrected retry with a genuinely fresh attempt.
+- A replay reloads the terminal request and returns the same `CANCELLED` receipt;
+  it does not emit a second audit or outbox event.
+- The endpoint has no external effect and creates no operation, so the stored
+  `UNKNOWN` status is not produced by this path. If the store ever returns
+  `unknown_outcome`, the route refuses with `409 BANKOS_INVALID_STATE` rather than
+  inventing an unknown-outcome envelope.
+- No retention window is invented (**D11/D15**), and no `Idempotency-Replayed`
+  header is emitted (§25 remains optional and unused).
 

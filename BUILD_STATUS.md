@@ -9,7 +9,7 @@ production banking operation is enabled.
 
 - **B01** repository scaffold, workspace packages, lint/typecheck/test/build.
 - **Governance artifacts (issue #54)** reproducible release manifest generated
-  from 351 tracked files and test-enforced for path, checksum and version drift;
+  from 355 tracked files and test-enforced for path, checksum and version drift;
   `docs/11-Build-Packs/` index created. No module release pack is approved and no
   release baseline is claimed.
 - **Web security baseline (issue #5)** Next.js 16.4.2 and React 19.3.1;
@@ -25,9 +25,12 @@ production banking operation is enabled.
   permission.
 - **B04a.1** read-only request routes: authorized tenant-scoped detail and queue,
   bounded oldest-first cursor pagination, status/type/assignee filters, latest
-  operation reference on detail, and API plus PostgreSQL tests. Approval,
-  rejection, withdrawal and creation routes remain unmounted; the mutation
-  contract still needs product/integration review, and approval needs B15.
+  operation reference on detail, and API plus PostgreSQL tests.
+- **B04a.2** maker withdrawal: authenticated but object-controlled, required
+  `expected_version` and `Idempotency-Key`, one transaction for the state change,
+  audit event, outbox event and idempotency record, and side-effect-free same-key
+  replay. Approval, rejection and creation routes remain unmounted; rejection
+  still needs product/integration review and approval needs B15.
 - **CBA boundary (issue #6)** vendor-neutral `CbaAdapter` seam and capability
   manifest in `@tovaryn/contracts`; business apps no longer declare a direct
   adapter dependency; neutral OpenAPI wording; contract guard against vendor-name
@@ -45,8 +48,8 @@ production banking operation is enabled.
 - **B13c** workflow evidence: every durable `assign`, `approve`, `reject` and
   `withdraw` writes the state change, an append-only audit event and a
   transactional outbox event in one transaction. Evidence failure rolls the
-  transition back; concurrent decisions produce one evidence pair. The HTTP
-  command path is still absent.
+  transition back; concurrent decisions produce one evidence pair. Withdrawal now
+  has an HTTP command path (B04a.2); assign, approve and reject do not.
 - **B14a** durable idempotency records.
 - **B14b/B14b.1** transactional outbox, publisher lease/claim, consumer inbox,
   and the reviewed envelope extension.
@@ -70,8 +73,8 @@ production banking operation is enabled.
   failures; optional thresholds exit `1`. It opens no port and selects no address,
   variables, template body or error message. Full B28 remains blocked.
 
-Current local evidence: `npm run verify` passes lint, typecheck, 325/325 pure
-tests and the build; `npm run test:db` passes 184/184 against a disposable
+Current local evidence: `npm run verify` passes lint, typecheck, 337/337 pure
+tests and the build; `npm run test:db` passes 193/193 against a disposable
 PostgreSQL and applies all ten migrations from empty in its scratch databases.
 `npm run db:verify` could not run because the Docker daemon is unavailable in
 this shell (`postgres:16-alpine` cannot be started); `psql` is also not installed.

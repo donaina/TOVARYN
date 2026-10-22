@@ -18,6 +18,8 @@ import { mountNotificationRoutes } from "./http/notification-routes.js";
 import type { NotificationRoutesOptions } from "./http/notification-routes.js";
 import { mountRequestRoutes } from "./http/request-routes.js";
 import type { RequestRoutesOptions } from "./http/request-routes.js";
+import { mountRequestCommandRoutes } from "./http/request-command-routes.js";
+import type { RequestCommandRoutesOptions } from "./http/request-command-routes.js";
 import { correlationIdOf, requestContext, requestIdOf } from "./http/correlation.js";
 import { normalizeError, notFoundError, toEnvelope } from "./http/errors.js";
 import { createLogger } from "./http/logging.js";
@@ -59,6 +61,11 @@ export interface AppOptions {
    * a read store is supplied. No mutation route is mounted by this option.
    */
   requests?: RequestRoutesOptions;
+  /**
+   * B04a.2. Maker withdrawal is mounted only when a command service is supplied.
+   * Rejection and approval remain unmounted.
+   */
+  requestCommands?: RequestCommandRoutesOptions;
 }
 
 /** Exported so route modules and tests can build apps with the same envelope. */
@@ -129,6 +136,10 @@ export function createApp(options: AppOptions = {}): Express {
 
   if (options.requests !== undefined) {
     mountRequestRoutes(app, options.requests);
+  }
+
+  if (options.requestCommands !== undefined) {
+    mountRequestCommandRoutes(app, options.requestCommands);
   }
 
   app.use((_req, _res, next) => {

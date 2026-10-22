@@ -26,6 +26,15 @@ function readPath(input: unknown, path: string): unknown {
   }, input);
 }
 
+/** Reject object fields the contract does not define. */
+export function unknownKeys(body: unknown, allowed: readonly string[]): ErrorDetail[] {
+  if (body === null || typeof body !== "object" || Array.isArray(body)) return [];
+  const allowedSet = new Set(allowed);
+  return Object.keys(body as Record<string, unknown>)
+    .filter((key) => !allowedSet.has(key))
+    .map((key) => ({ field: key, code: "unknown_field", message: `${key} is not a supported field.` }));
+}
+
 export function validateObject(input: unknown, rules: readonly FieldRule[]): ErrorDetail[] {
   const errors: ErrorDetail[] = [];
 
