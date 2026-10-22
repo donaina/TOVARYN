@@ -8,6 +8,10 @@ production banking operation is enabled.
 ## Implemented and locally verified
 
 - **B01** repository scaffold, workspace packages, lint/typecheck/test/build.
+- **Governance artifacts (issue #54)** reproducible release manifest generated
+  from 346 tracked files and test-enforced for path, checksum and version drift;
+  `docs/11-Build-Packs/` index created. No module release pack is approved and no
+  release baseline is claimed.
 - **Web security baseline (issue #5)** Next.js 16.4.2 and React 19.3.1;
   `npm audit --audit-level=high` reports 0 vulnerabilities. The placeholder page
   still builds and serves; `apps/web/next.config.ts` disables Next's automatic
@@ -62,7 +66,7 @@ production banking operation is enabled.
   failures; optional thresholds exit `1`. It opens no port and selects no address,
   variables, template body or error message. Full B28 remains blocked.
 
-Current local evidence: `npm run verify` passes lint, typecheck, 309/309 pure
+Current local evidence: `npm run verify` passes lint, typecheck, 313/313 pure
 tests and the build; `npm run test:db` passes 175/175 against a disposable
 PostgreSQL and applies all ten migrations from empty in its scratch databases.
 `npm run db:verify` could not run because the Docker daemon is unavailable in

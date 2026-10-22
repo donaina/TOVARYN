@@ -22,6 +22,7 @@
     "dev:notification-worker": "npm run dev:notification-worker --workspace @tovaryn/api",
     "start:notification-worker": "npm run start:notification-worker --workspace @tovaryn/api",
     "notification-worker:status": "node apps/api/dist/worker/notification-worker-status-cli.js",
+    "manifest:release": "node scripts/generate-release-manifest.mjs",
     "probe:cba": "node scripts/cba-probe.mjs",
     "probe:fineract": "node scripts/fineract-probe.mjs",
     "inventory:vps": "bash scripts/vps-inventory.sh",
