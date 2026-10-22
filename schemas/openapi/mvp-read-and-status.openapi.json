@@ -631,7 +631,7 @@
         ],
         "operationId": "createPhoneChangeRequest",
         "summary": "Create a pending customer phone-change request",
-        "description": "Creates a request only. It does not update Fineract until a distinct authorized checker approves. Identity verification and evidence rules are institution policy gates.",
+        "description": "Creates a request only. It does not update the core banking application until a distinct authorized checker approves. Identity verification and evidence rules are institution policy gates.",
         "x-required-permission": "request.create",
         "parameters": [
           {
@@ -763,7 +763,7 @@
         ],
         "operationId": "approvePhoneChangeRequest",
         "summary": "Approve a phone-change request as a separate checker",
-        "description": "Self-approval is forbidden. Approval authorizes execution by the adapter. It does not assert that the Fineract write has already succeeded.",
+        "description": "Self-approval is forbidden. Approval authorizes execution by the adapter. It does not assert that the core-banking write has already succeeded.",
         "x-required-permission": "workflow.approve",
         "parameters": [
           {

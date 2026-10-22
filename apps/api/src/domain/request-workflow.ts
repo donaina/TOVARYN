@@ -11,7 +11,7 @@
 //   * `OperationalRequest.outcome_status` is a separate enum
 //     (NOT_ATTEMPTED/PENDING/SUCCEEDED/FAILED/UNKNOWN).
 //   * Approval "authorizes execution by the adapter. It does not assert that the
-//     Fineract write has already succeeded." → the workflow status and the
+//     core-banking write has already succeeded." → the workflow status and the
 //     outcome status must never advance together.
 //   * `PhoneChangeApproval.decision_note` is required (minLength 1) and must not
 //     carry phone values or evidence text.

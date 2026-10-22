@@ -16,6 +16,11 @@ production banking operation is enabled.
   `expected_version`/`request_version`, and explicit `request.assign`
   permission. Contract only; no request, approval, rejection or queue route is
   mounted. Product/integration review remains required.
+- **CBA boundary (issue #6, first slice)** vendor-neutral `CbaAdapter` seam and
+  capability manifest in `@tovaryn/contracts`; business apps no longer declare a
+  direct adapter dependency; neutral OpenAPI wording; contract guard against
+  vendor-name leakage. The concrete adapter runtime, neutral probe entry point
+  and operation method shapes remain follow-ups.
 - **B08a** authorization core: pluggable token verifier, deny-by-default
   permissions, tenant and branch scope, maker/checker distinction. Real claim
   mapping and Keycloak remain B08b.
@@ -52,7 +57,7 @@ production banking operation is enabled.
   failures; optional thresholds exit `1`. It opens no port and selects no address,
   variables, template body or error message. Full B28 remains blocked.
 
-Current local evidence: `npm run verify` passes lint, typecheck, 298/298 pure
+Current local evidence: `npm run verify` passes lint, typecheck, 303/303 pure
 tests and the build; `npm run test:db` passes 175/175 against a disposable
 PostgreSQL and applies all ten migrations from empty in its scratch databases.
 `npm run db:verify` could not run because the Docker daemon is unavailable in
@@ -73,8 +78,12 @@ That is a missing local tool, not a passing gate.
   HTTP command path, no operation lifecycle (B15), and recipient/consent policy
   is **D16**.
 - **B28b / full B28** metrics, dashboards, alert routing, unknown-outcome and
-  auth-denial signals and Fineract health: B17/B26 are not built and there is no
-  CBA health source. B28a only provides a one-shot notification-worker snapshot.
+  auth-denial signals and core-banking adapter health: B17/B26 are not built and
+  there is no CBA health source. B28a only provides a one-shot
+  notification-worker snapshot.
+- **Issue #6** remains open after its first slice: a concrete adapter
+  implementation/injection, a neutral probe entry point and capability method
+  contracts are still needed. A second adapter requires a real vendor target.
 
 ## Boundaries
 

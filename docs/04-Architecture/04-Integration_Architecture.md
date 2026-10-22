@@ -1,12 +1,12 @@
 ---
 id: BOS-ARCH-INT-001
 title: Integration Architecture
-version: 1.0.0
+version: 1.1.0
 status: Draft
 owner: Architecture
 category: Architecture
 parent: TOVARYN Logical Architecture
-last_updated: 2026-09-21
+last_updated: 2026-10-22
 ---
 
 # TOVARYN Integration Architecture
@@ -122,6 +122,26 @@ The adapter shall not own:
 - General UI logic
 - TOVARYN audit policy
 - TOVARYN notification behavior
+
+## 4.4 Shared Adapter Seam (issue #6)
+
+`@tovaryn/contracts` defines the vendor-neutral `CbaAdapter` seam:
+
+- a stable `adapterId` and `displayName`;
+- a capability manifest drawn from a closed, neutral capability catalog;
+- a `health()` observation that returns dependency status.
+
+The seam deliberately does **not** define customer, account or write method
+shapes yet. Those belong to the governed capability contracts after B03
+establishes the deployed CBA's version, status finality, idempotency and
+maker-checker behaviour. Inventing them in the shared package would bake one
+vendor's assumptions into every adapter.
+
+Business apps depend on `@tovaryn/contracts`, not on a concrete
+`@tovaryn/adapter-*` package. The concrete adapter is injected at composition
+time. A repository guard fails if a CBA vendor name appears in `apps/**/src`,
+`packages/contracts/**` or `schemas/**`, or if a business app declares a direct
+adapter dependency. Vendor names remain inside the adapter package.
 
 ---
 

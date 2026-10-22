@@ -1,5 +1,11 @@
 # TOVARYN API Changelog
 
+## v1.10.1-draft — 2026-10-22
+
+Removed CBA vendor names from the neutral OpenAPI descriptions (issue #6). The
+phone-change create and approval descriptions now say "core banking application"
+/ "core-banking write". Behaviour and schemas are unchanged.
+
 ## v1.10.0-draft — 2026-10-22
 
 Added the CBA-independent request/approval contract (ticket B04a). This is a

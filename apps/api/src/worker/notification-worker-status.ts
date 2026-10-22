@@ -12,7 +12,7 @@
 // `ops/runbooks/notification-worker.md`.
 //
 // This is the B28 subset that is buildable now. Full B28 (unknown outcomes,
-// auth-denial metrics, Fineract health, dashboards and alert routing) remains
+// auth-denial metrics, core-banking adapter health, dashboards and alert routing) remains
 // blocked on B17/B26 and a CBA health source.
 
 import type { Pool } from "pg";

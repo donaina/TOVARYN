@@ -406,6 +406,34 @@ has barely started *building*. Judge progress by verified evidence in
 > Append newest entries at the **top** of this section. Format:
 > `### YYYY-MM-DD — <short title>` then bullet facts (state, changes, blockers, next).
 
+### 2026-10-22 — B04a merged; CBA adapter seam
+- **B04a merged:** PR [#50](https://github.com/donaina/TOVARYN/pull/50) merged
+  as `a40d432`; issue #49 closed; local `main` fast-forwarded; local and remote
+  feature branch deleted.
+- **Issue #6 first slice:** branch `feat/6-cba-adapter-seam`, draft PR
+  [#51](https://github.com/donaina/TOVARYN/pull/51) opened, not self-merged.
+- **Neutral seam:** `@tovaryn/contracts` now exports `CBA_CAPABILITIES`,
+  `CbaAdapterDescriptor`, `CbaAdapter` (descriptor + health) and
+  `validateCbaAdapterDescriptor`. Capability catalog:
+  `customer.search`, `customer.read`, `account.list`, `phone.change`.
+  Operation method shapes are deliberately not defined until B03 probes.
+- **Dependency boundary:** removed the unused direct adapter dependency from
+  `apps/api`; business apps use contracts, with composition-time injection left
+  as a follow-up.
+- **Guard:** `tests/contract/cba-boundary.test.mjs` fails on vendor names in
+  `apps/**/src`, `apps/web`, `packages/contracts/**` or `schemas/**`, direct
+  `@tovaryn/adapter-*` app dependencies, or malformed/duplicate capabilities.
+- **Cleanup:** neutralized the two OpenAPI descriptions and two code comments
+  that named the first vendor. Vendor names remain allowed in
+  `packages/adapter-*`.
+- **Evidence:** `npm run verify` PASS (lint, typecheck, 303/303, build);
+  `npm run test:db` 175/175. `npm run db:verify` still cannot run because the
+  Docker daemon is unavailable; `psql` is also missing. No CI pass is claimed.
+- **Scope caveat:** no concrete adapter runtime, injection, neutral probe entry
+  point, CBA call or second-vendor proof. Issue #6 remains open.
+- **Next:** review/merge PR #51. Then either the neutral probe follow-up or the
+  request/approval HTTP command path, depending on review direction.
+
 ### 2026-10-22 — B13c merged; B04a request contract
 - **B13c merged:** PR [#48](https://github.com/donaina/TOVARYN/pull/48) merged
   as `de0999d`; issue #47 closed; local `main` fast-forwarded; local and remote

@@ -1,12 +1,12 @@
 ---
 id: ADR-0003
 title: CBA adapter boundary
-version: 1.0.0
+version: 1.1.0
 status: Accepted
 owner: Architecture
 category: Architecture Decision Record
 parent: TOVARYN Architecture
-last_updated: 2026-09-27
+last_updated: 2026-10-22
 ---
 
 # ADR-0003: CBA adapter boundary
@@ -45,6 +45,14 @@ All TOVARYN CBA interactions pass through an Enterprise Integration Hub adapter 
 ## Rationale
 
 Keeps the TOVARYN contract CBA-neutral and centralizes correlation, authorization context, error normalization and unknown-outcome handling.
+
+## Implementation note (issue #6)
+
+`@tovaryn/contracts` now exposes the vendor-neutral `CbaAdapter` seam and a
+closed capability catalog. The seam covers identity, declared capabilities and
+dependency health only; operation contracts remain gated on B03 probes. Business
+apps no longer declare a direct dependency on a concrete adapter package, and a
+contract guard rejects vendor names in the neutral app/contract/schema surface.
 
 ## Consequences and review boundary
 
