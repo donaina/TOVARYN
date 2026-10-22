@@ -319,7 +319,8 @@ Still-open discrepancies to flag (confirm before relying):
     read-only request detail and queue routes, with boundary and PostgreSQL
     tests.
   - **#58** `type:feature` — B04a.2 maker withdrawal route; branch
-    `feat/58-withdraw-request`, draft PR pending.
+    `feat/58-withdraw-request`, draft PR
+    [#59](https://github.com/donaina/TOVARYN/pull/59) opened, not self-merged.
   - **#34** `type:feature` — B12.2 audit retention enforcement, **blocked on
     decision register D15** (the bank must choose the period; no duration is
     invented).
@@ -421,7 +422,9 @@ has barely started *building*. Judge progress by verified evidence in
 > `### YYYY-MM-DD — <short title>` then bullet facts (state, changes, blockers, next).
 
 ### 2026-10-22 — B04a.2 maker withdrawal
-- **Issue #58:** branch `feat/58-withdraw-request`, draft PR pending.
+- **Issue #58:** branch `feat/58-withdraw-request`, draft PR
+  [#59](https://github.com/donaina/TOVARYN/pull/59) opened at `7d7a8c4`, not
+  self-merged.
 - **Scope:** only the reviewed maker withdrawal command. Rejection remains gated
   for product/integration review; approval remains blocked on B15; creation is
   B04b.
@@ -445,7 +448,9 @@ has barely started *building*. Judge progress by verified evidence in
   not a CI pass.
 - **Open note:** an in-progress duplicate is `409 BANKOS_INVALID_STATE` because
   the endpoint contract defines no `202`; retention remains **D11/D15**.
-- **Next:** open the draft PR and request review; do not self-merge.
+- **Next:** request human review of PR #59; do not self-merge. After merge, fetch
+  and fast-forward `main`, delete the branch, verify #58 closed, then take the
+  next cleared slice only.
 
 ### 2026-10-22 — B04a.1 read-only request routes
 - **Issue #56:** branch `feat/56-request-read-routes`, draft PR
