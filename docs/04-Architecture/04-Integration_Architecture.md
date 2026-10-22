@@ -143,6 +143,14 @@ time. A repository guard fails if a CBA vendor name appears in `apps/**/src`,
 `packages/contracts/**` or `schemas/**`, or if a business app declares a direct
 adapter dependency. Vendor names remain inside the adapter package.
 
+The read-only probe follows the same seam. `npm run probe:cba -- --adapter=<id>`
+loads `@tovaryn/adapter-<id>/probe`, asks it for an `adapterId` and a `run()`
+function, and prints metadata-only results. Endpoint paths, headers, environment
+names and response handling stay in the adapter package. The neutral runner
+rejects unknown result fields, so an adapter cannot add a response body or a
+credential to the output. `npm run probe:fineract` is a deprecated compatibility
+alias for the same path.
+
 ---
 
 # 5. Canonical Banking Model

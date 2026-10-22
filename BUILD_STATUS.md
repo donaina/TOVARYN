@@ -16,11 +16,12 @@ production banking operation is enabled.
   `expected_version`/`request_version`, and explicit `request.assign`
   permission. Contract only; no request, approval, rejection or queue route is
   mounted. Product/integration review remains required.
-- **CBA boundary (issue #6, first slice)** vendor-neutral `CbaAdapter` seam and
-  capability manifest in `@tovaryn/contracts`; business apps no longer declare a
-  direct adapter dependency; neutral OpenAPI wording; contract guard against
-  vendor-name leakage. The concrete adapter runtime, neutral probe entry point
-  and operation method shapes remain follow-ups.
+- **CBA boundary (issue #6)** vendor-neutral `CbaAdapter` seam and capability
+  manifest in `@tovaryn/contracts`; business apps no longer declare a direct
+  adapter dependency; neutral OpenAPI wording; contract guard against vendor-name
+  leakage; neutral `probe:cba` runner that loads an adapter-owned probe and
+  rejects non-metadata fields. The concrete adapter runtime and operation method
+  shapes remain follow-ups.
 - **B08a** authorization core: pluggable token verifier, deny-by-default
   permissions, tenant and branch scope, maker/checker distinction. Real claim
   mapping and Keycloak remain B08b.
@@ -57,7 +58,7 @@ production banking operation is enabled.
   failures; optional thresholds exit `1`. It opens no port and selects no address,
   variables, template body or error message. Full B28 remains blocked.
 
-Current local evidence: `npm run verify` passes lint, typecheck, 303/303 pure
+Current local evidence: `npm run verify` passes lint, typecheck, 309/309 pure
 tests and the build; `npm run test:db` passes 175/175 against a disposable
 PostgreSQL and applies all ten migrations from empty in its scratch databases.
 `npm run db:verify` could not run because the Docker daemon is unavailable in
@@ -81,9 +82,9 @@ That is a missing local tool, not a passing gate.
   auth-denial signals and core-banking adapter health: B17/B26 are not built and
   there is no CBA health source. B28a only provides a one-shot
   notification-worker snapshot.
-- **Issue #6** remains open after its first slice: a concrete adapter
-  implementation/injection, a neutral probe entry point and capability method
-  contracts are still needed. A second adapter requires a real vendor target.
+- **Issue #6** remains open: a concrete adapter implementation/injection and
+  capability method contracts are still needed. The neutral probe entry point is
+  implemented. A second adapter requires a real vendor target.
 
 ## Boundaries
 

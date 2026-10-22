@@ -45,6 +45,27 @@ export interface CbaAdapter {
   health(): Promise<DependencyHealth>;
 }
 
+/**
+ * Metadata-only result of one read-only CBA probe call.
+ *
+ * Response bodies, credentials and customer data are deliberately not part of
+ * this shape. The neutral runner rejects unknown fields so an adapter cannot
+ * quietly widen the output.
+ */
+export interface CbaProbeResult {
+  name: string;
+  status: number | "transport-error";
+  ok: boolean;
+  durationMs?: number;
+  errorType?: string;
+}
+
+/** Read-only probe supplied by an adapter package. */
+export interface CbaAdapterProbe {
+  readonly adapterId: string;
+  run(): Promise<CbaProbeResult[]>;
+}
+
 const ADAPTER_ID_PATTERN = /^[a-z][a-z0-9-]{1,63}$/;
 
 /**
