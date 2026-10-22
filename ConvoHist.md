@@ -302,12 +302,14 @@ Still-open discrepancies to flag (confirm before relying):
   local, never as a CI pass. Re-enable with `gh workflow enable check` once
   billing is resolved.
 - **Tracked work items (GitHub issues):**
-  - **#5** `type:security` — `next@14.2.35` advisories (1 critical, 2 high; **23**
-    advisories aggregated under `next`, 2 critical). No fix on the 14.x line;
-    needs a breaking major upgrade. Only `source-map-js` is a non-breaking fix.
+  - **#5** `type:security` — **resolved by PR
+    [#53](https://github.com/donaina/TOVARYN/pull/53):** Next.js `14.2.35`
+    upgraded to `16.4.2`, React to `19.3.1`, and `npm audit --audit-level=high`
+    now reports 0 vulnerabilities.
   - **#6** `type:feature` — enforce the CBA-agnostic boundary ("works with any
-    CBA"): add a neutral `CbaAdapter` seam (`packages/contracts` has none today),
-    remove the vendor name from the neutral OpenAPI, and make the probe neutral.
+    CBA"): the neutral `CbaAdapter` seam/guard and the neutral `probe:cba` runner
+    are merged. Remaining: concrete adapter injection, capability method
+    contracts (need B03 probes), and a second adapter target.
   - **#34** `type:feature` — B12.2 audit retention enforcement, **blocked on
     decision register D15** (the bank must choose the period; no duration is
     invented).
@@ -405,6 +407,28 @@ has barely started *building*. Judge progress by verified evidence in
 
 > Append newest entries at the **top** of this section. Format:
 > `### YYYY-MM-DD — <short title>` then bullet facts (state, changes, blockers, next).
+
+### 2026-10-22 — Web security upgrade; Next.js 16 / React 19
+- **Issue #5:** branch `fix/5-next-security-upgrade`, draft PR
+  [#53](https://github.com/donaina/TOVARYN/pull/53) opened, not self-merged.
+- **Upgrade:** `apps/web` now uses Next.js `16.4.2`, React/React DOM `19.3.1`
+  and React types `^19.3.0`; `package-lock.json` updated.
+- **Audit:** `npm audit --audit-level=high` reports **0 vulnerabilities**
+  (previously 1 critical and 2 high).
+- **Agent-file guard:** `apps/web/next.config.ts` sets `agentRules: false` so
+  Next 16 does not add a second framework-specific `AGENTS.md` under the app;
+  the repository root `AGENTS.md` remains authoritative.
+- **Evidence:** `npm run verify` PASS (lint, typecheck, 309/309, build);
+  `npm run test:db` 175/175. The production web build passes on Next 16
+  (Turbopack). A loopback `npm run dev:web` smoke returned `HTTP 200` and the
+  placeholder content, then was stopped intentionally (SIGTERM, exit 143).
+  Removing `.next` and `tsconfig.tsbuildinfo` before typecheck also passes.
+- **Caveats:** no production web deployment; no CI pass is claimed;
+  `npm run db:verify` still cannot run because Docker is unavailable and
+  `psql` is missing. `RELEASE_MANIFEST.json` remains stale.
+- **Next:** review/merge PR #53. Then return to issue #6 remaining work
+  (concrete adapter injection, capability contracts, second adapter target) or
+  the next unblocked ticket.
 
 ### 2026-10-22 — CBA adapter seam merged; neutral probe
 - **CBA adapter seam merged:** PR [#51](https://github.com/donaina/TOVARYN/pull/51)
