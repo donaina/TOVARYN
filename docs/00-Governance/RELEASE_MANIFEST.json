@@ -1,111 +1,279 @@
 {
-  "version": "0.13.0-draft",
+  "version": "0.14.0-draft",
   "status": "draft",
-  "source": "TOVARYN shared conversation and previous draft releases",
+  "source": "Tracked source tree (git ls-files); regenerate with npm run manifest:release",
   "files": [
     {
       "path": ".env.example",
-      "sha256": "ebb7939cc0c132b366d023e13391da9c66223e783ec89bd2667c9e898cd38c5f"
+      "sha256": "78970fad1854d7549c868beb4065fbf7903552e37f70195b4b294e170c812e54"
     },
     {
       "path": ".github/ISSUE_TEMPLATE/bug_report.md",
-      "sha256": "7b3b0b3b7d29c576c56b77174582776083f5049b30f8952e76f5d99a61c7cf27"
+      "sha256": "6ea52298ca4c3a32878854d8d29d62e726ef78dbc6c3ef4e12992a3236d1a906"
     },
     {
       "path": ".github/ISSUE_TEMPLATE/build_task.md",
-      "sha256": "025ab0dfd29743007a4cb1c962e3bbeb043a6f128d67ec832224490b859a552e"
+      "sha256": "e84e645b5bf14892ab30e2b2a3d1ea611b77f9bc8d998eda869f81ce85f054e2"
     },
     {
       "path": ".github/pull_request_template.md",
-      "sha256": "7e245857b2e3ef0c2f6b52a44340163499ad33cedcecc8140a31e6c30fdb910d"
+      "sha256": "83323d0bf025f295d3707a47e33fa4e2c14f2ed2c71c4b207e8f98856d55f650"
     },
     {
       "path": ".github/workflows/check.yml",
-      "sha256": "307d76a3fdf29b0ddacc5826fac36743a4ee24bf2caad294e78c81069b6aeaaf"
+      "sha256": "2a962fe7a25c2c99c85a4af727b98505798736afd199e56b9a46fde5255bf11f"
     },
     {
       "path": ".gitignore",
-      "sha256": "b8417466a852e5c455f9d334d9052460a2260b80a97d2bae0ed45298a519aea2"
+      "sha256": "c487901828242633b87702fe883697464e409ecb72fb00011f5b38b7efa4dd86"
+    },
+    {
+      "path": ".nvmrc",
+      "sha256": "f14b4987904bcb5814e4459a057ed4d20f58a633152288a761214dcd28780b56"
     },
     {
       "path": "AGENTS.md",
-      "sha256": "cdb7e3c29068e426845e4a592ed8c61c38958078372d50e79f4037c77511db1a"
+      "sha256": "847ede4360d180987706ef5f7ec22852a0d9bc8b201325da8e6a4c9982972081"
     },
     {
       "path": "BUILD_STATUS.md",
-      "sha256": "93491d53feff747704e43d0bd6662c17c9187c1401b743aea9874e3f2ac720aa"
+      "sha256": "b3b9d2167bbeeff30adf6f1680e664267dee2ed036639b5ae24369555f7cf1a1"
     },
     {
       "path": "CHANGELOG.md",
-      "sha256": "a14da7b7fd63cc0aebf9a2a2c1565d8d6ff92b67a50e1c7f0356c12b66ce9246"
+      "sha256": "3fd446907cfd5a1c3815e28255cb8a6949bd0583015242d7dfa198f1b1834505"
+    },
+    {
+      "path": "CODEOWNERS",
+      "sha256": "ea20af638ffd8779703a64f3bebce3775d1e19f7e8fb1941a0542ee17c1a2e11"
     },
     {
       "path": "CONTRIBUTING.md",
       "sha256": "b1660f34e06159a95346445eb89e594fee0d3e8ab2a4e1bbaa1dc6da2073f9b7"
     },
     {
+      "path": "ConvoHist.md",
+      "sha256": "791b8ea412eac42ae61220d75594dff899c9cd0e2fe53fae20dd55e676155450"
+    },
+    {
+      "path": "LICENSE",
+      "sha256": "1ae5ff9d23d03d6f88fadac3d58cf3dd8a91835cf3f9a88a3eaf597a177d430f"
+    },
+    {
       "path": "README.md",
-      "sha256": "8aa8574e054414e1514e28d2b50e6d77f6b59f10e4106b0886c7986b8b1e9225"
+      "sha256": "3b11f6cb45d34ed10a7c3918e25ba7823014cf13c3f246af198eddffadeb9c51"
     },
     {
       "path": "adr/ADR-0001-default-multi-tenancy-model.md",
-      "sha256": "b6609acd53cca5f5e6e224f7c59b5fbf9e033ec805139719d38ae11442a79507"
+      "sha256": "b2deba253030b2c697d2bacf77fc2fb8f5d618b7441dca8abfcb944d17db8984"
     },
     {
       "path": "adr/ADR-0002-initial-deployment-model.md",
-      "sha256": "4185bf198f4b7c4bdea3954c59a84ebc13dd0416b527d7d44085163afdc410a1"
+      "sha256": "2dd4b1a8df324357401b6c04cc83995a6355f42269ea8446b3ed4202c672907e"
     },
     {
       "path": "adr/ADR-0003-cba-adapter-boundary.md",
-      "sha256": "901465c9dcb691fac8c89edd476a4d5342ce2342c395ffcce1955e45d95ee96d"
+      "sha256": "fbf424eca236ae1a3a40630a5bb516eafd97171e263c9060f13248b0ddeafb5e"
     },
     {
       "path": "adr/ADR-0004-primary-transactional-database.md",
-      "sha256": "657091851d9a55eeb36823c2082679ccde749fda0a8a570aa48db783fe99dd74"
+      "sha256": "16f79e1f51c7baa5528b2d72e3c5a48d430343fc79c03b6d7d31330c1d0e7cb1"
     },
     {
       "path": "adr/ADR-0005-event-broker.md",
-      "sha256": "75d7c47fbbf97ec6f771a8c458f2d40b39a20c271c77accc133ae4cffd3f0480"
+      "sha256": "2f1075274a9ad5efe347a3eb7002fa25d5e1e73ff84199f066000571bfe00c38"
     },
     {
       "path": "adr/ADR-0006-redis-cache-responsibility.md",
-      "sha256": "96b5a329d1bad05db44bc72e064bad19799bda289e4bea02f6789e5f2ec44d21"
+      "sha256": "2b60dfd647439d63bdc0b46f78104c0834870a9068ad534c1383691d2be3b614"
     },
     {
       "path": "adr/ADR-0007-api-gateway.md",
-      "sha256": "786287f36ce08ba43163c0e7262c18dab51a2f152d85e1246e0587cab164eba0"
+      "sha256": "54c095d7b548b8f8d6706c2478d0debad15b590a01748f520f934874145a7d5b"
     },
     {
       "path": "adr/ADR-0008-identity-provider-strategy.md",
-      "sha256": "628227e98eba3f28ee6bcb35cede9987710ccffbd45022e66e6a2bf56c0d28b0"
+      "sha256": "5ad4823974e41a180e7c3ada7fed76ea90f0095c034c9b80ce3fe944ab6f636a"
     },
     {
       "path": "adr/ADR-0009-document-storage.md",
-      "sha256": "2d3b95b89187e6ee89d6108f099203e796ac43eb96c0e44b62648bfe8a7e0803"
+      "sha256": "ab7c861f5d4a94cd570e3cebe0e2a6719549529690f3b72e46232b6c84b2a114"
     },
     {
       "path": "adr/ADR-0010-search-platform.md",
-      "sha256": "e0f7a17dc24fc36c8a194e3b7a5e3e67cd9dd48c62a0028adc7475abbee29615"
+      "sha256": "9a13f5bbf0f9b1def53d6f63e2fdf43cff73354e2532390000204852b94fbb07"
     },
     {
       "path": "adr/ADR-0011-observability-stack.md",
-      "sha256": "41d486dc858b2784ef7df7932324a7c84415c5f1fa8255978ef6c5583604efc7"
+      "sha256": "1f95b7ec667854a8599fd18e1d6ca6fea8869358900180ee7e6241fe939e702b"
     },
     {
       "path": "adr/ADR-0012-ai-gateway-strategy.md",
-      "sha256": "34a0de8fce88983a9e59c585bd96bf70890746951059e02a3f953e3c4f1541d1"
+      "sha256": "bf1c6da3e68f12d4711dce03c41f519c971daa432a90631024c890ef858939e7"
     },
     {
       "path": "adr/README.md",
-      "sha256": "b81c0e3c3dda9b8284aa34cc16426ae159848d477d94d27fa467869886034bf0"
+      "sha256": "66c6fcbb260d8be63eb5540fa5fda1796379889893a2f3f77c438ccfb2035c0e"
     },
     {
       "path": "apps/api/package.json",
-      "sha256": "191da083f4cb511cc89949c73d8ed1fbc9a0838314e735e1996d7c7ec711f99f"
+      "sha256": "52112762c4ac6a6062ca7ee92a5703e55e8e59149e036b8bfad650cf44b1ae9f"
+    },
+    {
+      "path": "apps/api/src/app.ts",
+      "sha256": "5fdfff37e5f630b9d700ae846f76ddbe41554397fdcd779e7a7377c0f6df879c"
+    },
+    {
+      "path": "apps/api/src/auth/authorize.ts",
+      "sha256": "d9e5468eac7db27d2835b489fa9d74961283e1556911dbf4ca4619ca6d4ddf06"
+    },
+    {
+      "path": "apps/api/src/auth/middleware.ts",
+      "sha256": "15d755ee3c0b42dbf04d8e3201349e72a82c868dad2e422211cc232650bb280c"
+    },
+    {
+      "path": "apps/api/src/auth/model.ts",
+      "sha256": "095305d852adeb3a3a9500bb73e336da7f1a06ac8ca1833a7ae157edf4cc860d"
+    },
+    {
+      "path": "apps/api/src/auth/verify.ts",
+      "sha256": "589eb46ea9dcd6827f2ff0536137f4ecb36096928f0ba8419993a066a6132e43"
+    },
+    {
+      "path": "apps/api/src/domain/audit.ts",
+      "sha256": "f63e2e1255d55cf1b9908c59dffd7eb056e00bb30f41787dce4887e43bd9c607"
+    },
+    {
+      "path": "apps/api/src/domain/case-annotations.ts",
+      "sha256": "067e20093b2b0a9b313c189129c90f3aac6583e7764d393aefec6f4d84170f48"
+    },
+    {
+      "path": "apps/api/src/domain/case.ts",
+      "sha256": "946a1bbfa0a1e1b0f261d7c3fed5b68a98eaee98b6e78c8dfcb4bcefe6f1cf77"
+    },
+    {
+      "path": "apps/api/src/domain/idempotency.ts",
+      "sha256": "a98066cb1ad6419351e5d58b62b7e82461bb7fa7bc1df67386dee84fc879cec3"
+    },
+    {
+      "path": "apps/api/src/domain/notification.ts",
+      "sha256": "22fb07859117801eb20a44722f43242ddccd8310dbd34c5f595ca4aface05ffd"
+    },
+    {
+      "path": "apps/api/src/domain/outbox.ts",
+      "sha256": "3ea113bae355dec35c3fe20327cef67b8c2e72e7d8c8493b37fb60290db27883"
+    },
+    {
+      "path": "apps/api/src/domain/request-workflow.ts",
+      "sha256": "c922a95116b2473eb8f850313b3168d4fac72c98612cb9f38b6965b51be04cbd"
+    },
+    {
+      "path": "apps/api/src/http/audit-routes.ts",
+      "sha256": "9ee3cb992e63dca5301aea70c5902865715d2d365a5570706886cfcad2c25df5"
+    },
+    {
+      "path": "apps/api/src/http/case-routes.ts",
+      "sha256": "f61a49853cb7025e0fc9fdb9b8e22d504966cfa4f0c84c1e895418c30eea289d"
+    },
+    {
+      "path": "apps/api/src/http/correlation.ts",
+      "sha256": "b8e3491e129afbdb610c164d5c643ca07ad7fee81a81f7bc5422e84e9407b46e"
+    },
+    {
+      "path": "apps/api/src/http/domain-error-mapping.ts",
+      "sha256": "f1b8321fcfd4912b1c39ded46b4dbea2217ec5b8526ced99c2c7b841787a31e9"
+    },
+    {
+      "path": "apps/api/src/http/errors.ts",
+      "sha256": "c08a3b58f5ceea9959a921e7226451a6160661be41df8a3b68e939b940776f75"
+    },
+    {
+      "path": "apps/api/src/http/logging.ts",
+      "sha256": "8d0eccd7a7fd0938da60fa209994f1b6da9279cdd8bf3cdf0555f687d7bd168e"
+    },
+    {
+      "path": "apps/api/src/http/notification-routes.ts",
+      "sha256": "14f48c5ac47001d02477a00ee3b83b2087c2ebfb34632ef41c3f4e147b2f0383"
+    },
+    {
+      "path": "apps/api/src/http/validation.ts",
+      "sha256": "216e38fa29440cd41f0643e9bd2e8cf3a289a955785c1197d3f5231748e5f42a"
     },
     {
       "path": "apps/api/src/index.ts",
-      "sha256": "1c823e0c2b7c2eb02fd615f8a393c1ed2e2c51f956aadd896648d4b9501c1df2"
+      "sha256": "be784000d039acbd912df0897356d5628669a34843336bcb1b2ae3be7361f528"
+    },
+    {
+      "path": "apps/api/src/notifications/provider.ts",
+      "sha256": "cb89a15898f673a3c41a732ff9158e1a5fd82473e528d7354d89972e985dc640"
+    },
+    {
+      "path": "apps/api/src/notifications/sandbox-email-provider.ts",
+      "sha256": "0dbcc70253a9a8864beb80e4ca2d1828e8f8857de70586f14ca4685d9d3f5db3"
+    },
+    {
+      "path": "apps/api/src/persistence/audit-store.ts",
+      "sha256": "a5df6fe33865ce2aa8300b1762088a1601818b44520a840bc9a8502a2f1bde74"
+    },
+    {
+      "path": "apps/api/src/persistence/case-annotation-store.ts",
+      "sha256": "fe8a2c7da9ee0cc11e48a51386b8505791b44e315fa8790b1bbdee0649e8c110"
+    },
+    {
+      "path": "apps/api/src/persistence/case-store.ts",
+      "sha256": "3e5a9b2e1184138e21317cf4c84d8ae2a53618b0fca4d30cc0a752ed8dd7bd1b"
+    },
+    {
+      "path": "apps/api/src/persistence/case-support.ts",
+      "sha256": "19ea6b270d8c95afc3ca043271ac1e3b0e9a56e0d69ac0ff16ab8c39a3fd9aae"
+    },
+    {
+      "path": "apps/api/src/persistence/consumer-inbox.ts",
+      "sha256": "7c21c31fd9a38aa5f157142eae9c21e6f85768e1d31d797cef70aa75324d431c"
+    },
+    {
+      "path": "apps/api/src/persistence/idempotency-store.ts",
+      "sha256": "66690d91e0f9ca53902729fe8477db52a018aaec0cb6ecfec2feb36c503296ab"
+    },
+    {
+      "path": "apps/api/src/persistence/notification-dispatcher.ts",
+      "sha256": "399fa965095a1fc6bcfb967885c2e6aab5beb0816955726c875a623fdb8ba958"
+    },
+    {
+      "path": "apps/api/src/persistence/notification-store.ts",
+      "sha256": "f838dd77c08a3faffcf399ee4ae7c386a4b4578153a2ea05e86efdcc32389cc6"
+    },
+    {
+      "path": "apps/api/src/persistence/outbox-publisher.ts",
+      "sha256": "6bf479cd3eb4d87c649665bf8ded4e47a90363c5c9a830f3949a374fddad0c2c"
+    },
+    {
+      "path": "apps/api/src/persistence/outbox-store.ts",
+      "sha256": "b7a7277bbb9fcd60916b6a6f2ec566c82bfacc61cd90124d9e4aafadea777009"
+    },
+    {
+      "path": "apps/api/src/persistence/request-workflow-store.ts",
+      "sha256": "c1de6f38d41170e256dbc50df175b888700455f6c0ebbcb471ac64fddea5957b"
+    },
+    {
+      "path": "apps/api/src/worker/notification-worker-config.ts",
+      "sha256": "a91403a1194737d96313257206d5f238b6c2f69c6bf3898784cabeb84138f8e0"
+    },
+    {
+      "path": "apps/api/src/worker/notification-worker-loop.ts",
+      "sha256": "0cbeaae0c0534185986d11653293df2b44fa0d84f4ddd2871c3965f81a1b3a01"
+    },
+    {
+      "path": "apps/api/src/worker/notification-worker-main.ts",
+      "sha256": "f4e1a84af81be3f04a12dff2a39393150914204940b97dfe7b3f5af1a693f2c1"
+    },
+    {
+      "path": "apps/api/src/worker/notification-worker-status-cli.ts",
+      "sha256": "6db49fba5945b095626acd10660b29b8ce65c5534d01d52f28e62d358cc42923"
+    },
+    {
+      "path": "apps/api/src/worker/notification-worker-status.ts",
+      "sha256": "5d7d5031ca7a8ddc74582fdef7f1bc41327e18931f638ee4bd61dedf8f06bc5e"
     },
     {
       "path": "apps/api/tsconfig.json",
@@ -117,15 +285,19 @@
     },
     {
       "path": "apps/web/app/page.tsx",
-      "sha256": "882473b707e804501a81fc039a316c95d61e81d7b0a1393e8ea9baa3e1295ffe"
+      "sha256": "ea2579c1cb5284334b8756f440f331aa21c70871e7d7811b504840fb4766c925"
     },
     {
       "path": "apps/web/next-env.d.ts",
-      "sha256": "9dd9d642cdb87d4d5b3173217e0c45429b3e47a6f5cf5fb0ead6c644ec5fed01"
+      "sha256": "1862ac4bbbc5192d4bf562161df66ea547ed3e67173100656ab606ae9797db2b"
+    },
+    {
+      "path": "apps/web/next.config.ts",
+      "sha256": "e6232dc1d08cd3854249aa9afa53523b5f512aeca8ca3a7a1af2b59c1bea383a"
     },
     {
       "path": "apps/web/package.json",
-      "sha256": "c9a57a04e71c683dbfd2d629b052d9325761ea66095880f59bc5a8ece3fee232"
+      "sha256": "616c738964c9e15990e19f5ca5399b831b0191347717b6e6683ea75b35cad029"
     },
     {
       "path": "apps/web/tsconfig.json",
@@ -133,19 +305,59 @@
     },
     {
       "path": "apps/worker/package.json",
-      "sha256": "d57e7cfc6f87b5639dbbcfd5f27b2c0b01ae3e9c100afafb16dac5b0c6c06a75"
+      "sha256": "61e3f3460a496a5810a2b3c619aec727b019acc2c1acc1628586391315d791ef"
     },
     {
       "path": "apps/worker/src/index.ts",
-      "sha256": "3d9440e1d97300fe42f2438dd5abd2b8ba607e003d8258979ba067cbb3449867"
+      "sha256": "569bab4468472170a12a870b21d5d2dc869358a5af52b10f7ad2473755c5930d"
     },
     {
       "path": "apps/worker/tsconfig.json",
       "sha256": "776cc7cb1c97d2fefbc7739b3eb42c3c97fc5fe74319239cb806b4bd3ec052fc"
     },
     {
+      "path": "db/migrations/0001_init.sql",
+      "sha256": "625e7b05fe95aca6f358d492330c9d23134ce0c20723d6fcd5364c59a4e7d70f"
+    },
+    {
+      "path": "db/migrations/0002_request_status_alignment.sql",
+      "sha256": "e9f80e7859cc6f26b8588d2047213da3b2f146e4be57db3e87ea6fd23f9bf1db"
+    },
+    {
+      "path": "db/migrations/0003_request_workflow_locking.sql",
+      "sha256": "c24ef6b549022a54716d0679d91b7bda465ae8a61a764aadf725aa030182e492"
+    },
+    {
+      "path": "db/migrations/0004_idempotency_scope.sql",
+      "sha256": "4f8861042aa8ffadda8b29a3aa692c931e9ee035375110817fb99fe6a0ecabf0"
+    },
+    {
+      "path": "db/migrations/0005_outbox_envelope_and_inbox.sql",
+      "sha256": "3d1fc0b52f74c1da4824a1f06ad6fe32fdeb9726d9f4c34f720013a255ebf9ec"
+    },
+    {
+      "path": "db/migrations/0006_audit_event.sql",
+      "sha256": "2b84144aca817360ee2bb20a1281b3947ca94ddcd6e4e58880f7fa5e76db1dc0"
+    },
+    {
+      "path": "db/migrations/0007_case_lifecycle.sql",
+      "sha256": "4f999e3f76c739ab5719c93360305033ae1d9a45d61c7a774e2f84da5e0fa19d"
+    },
+    {
+      "path": "db/migrations/0008_idempotency_response_reference.sql",
+      "sha256": "2cca8802ea874a17382b6ae360ed7c0134d6c5b0c3a1b57adb066a9b809aa1a5"
+    },
+    {
+      "path": "db/migrations/0009_case_annotations.sql",
+      "sha256": "08f210ef0215c670ddfc04ece87bbecd0c48d583d7ac61906addb9f75f2a4058"
+    },
+    {
+      "path": "db/migrations/0010_notification_core.sql",
+      "sha256": "1cec707357de8d989ec7b7641bfda80904b233fca998cd3c015d68572c9cde9f"
+    },
+    {
       "path": "db/migrations/README.md",
-      "sha256": "3369fe425ca0adbb474caf68402cf5e45df451998b6abab5a41e5ea5a76de5f0"
+      "sha256": "125ab63443f87f88cc01a13c21f0e227927a58bc5dec0f445ce53ead1cc1ee78"
     },
     {
       "path": "docs/00-Governance/ASSEMBLY_REVIEW.md",
@@ -153,727 +365,759 @@
     },
     {
       "path": "docs/00-Governance/Cross_Layer_Traceability.md",
-      "sha256": "e671eb810867524dfdcc6155c604393b5fe6b6e31087d93baf09b64447fd98a6"
+      "sha256": "e6bd5c53c53f7d5ae1887582b918f1996c36d30d2240a238aa83182c6df48b8e"
     },
     {
       "path": "docs/00-Governance/Master_Documentation_Index.md",
-      "sha256": "d3f96bda342416ea999b7b4044cbd798b1ff46f1262fb5125c6aef1947e0f7ba"
+      "sha256": "dfafb85d816c137abedeb797be8aec1486bf1fcb487ea224057dae3e712a6d85"
     },
     {
       "path": "docs/00-Governance/Release_Baseline_and_Closure.md",
-      "sha256": "0b8af843c48217ab6f7c99e1ddc370df255a5d7bf712ee8600163860c2c6d727"
+      "sha256": "e4ffbc7c8b882a35cdd106d4dd2d1a65ccdc5e0b69fa1ba64e1dd66757b1bb4b"
     },
     {
       "path": "docs/01-Executive/Vision_and_Strategy/01-Executive_Summary.md",
-      "sha256": "3f31993f63b07b303fc5a4c0fbf6c8775ec124d588e3f8a6a8f3c97fd664ad84"
+      "sha256": "761aec640be9fa0dc0be62021ff8a946858ff1193b0db57355a3de498154e2f4"
     },
     {
       "path": "docs/01-Executive/Vision_and_Strategy/02-Vision.md",
-      "sha256": "0cf95b03db93448da44073354e9541f740354926cbc508abe077d52a142e365a"
+      "sha256": "b6b2ee827140cb256adab530aa7c764fa688600335dac06cdc4e178a86d60766"
     },
     {
       "path": "docs/01-Executive/Vision_and_Strategy/03-Mission.md",
-      "sha256": "3c145dab320ecaa679cdf98853bf243ff7013aef82434af104f342693641962a"
+      "sha256": "0bb0ff71db0c027dde738afa21610c92ec23163c17452b1272c6150a3bd0e53c"
     },
     {
       "path": "docs/01-Executive/Vision_and_Strategy/04-Problem_Statement.md",
-      "sha256": "3d07cf1f37f297944c94eed0fab26c65989c1452d72371f612e7cd46c3e10151"
+      "sha256": "f8d74e9c6e38b7c9f13a1daf838da669c1dd92f6292864418beaf24b35ed6f1e"
     },
     {
       "path": "docs/01-Executive/Vision_and_Strategy/05-Industry_Challenges.md",
-      "sha256": "06fe7ba18d4daedacda54f1fca1f9a3386e8f8527a459c8d6cf55665a9e4d531"
+      "sha256": "22933d27fc9ef78be057ea2644083d693019a353c501b4ac47a9b8a483d5783f"
     },
     {
       "path": "docs/01-Executive/Vision_and_Strategy/06-Product_Philosophy.md",
-      "sha256": "3e5c60e88d0e42f2381cbc0644fd63b51de533db114503f95e49e346ea39b4bf"
+      "sha256": "5283ccd935ce0324aa1ff278c64984231cc17e47c8a983039a72fed29d19fd62"
     },
     {
       "path": "docs/01-Executive/Vision_and_Strategy/07-Product_Principles.md",
-      "sha256": "d9e4b5bfc8c01031902ba7bc0142602cd80bb12fc1fb85e38b42674f56a27acf"
+      "sha256": "653078c318d933be1084cf9c7d148f314978f624acd9355faf884d9cd316c75f"
     },
     {
       "path": "docs/01-Executive/Vision_and_Strategy/08-Target_Customers.md",
-      "sha256": "6248ba79189d6ee44579685b402d41ce42ce7fdc5c5c2e50ff8a730e785300c1"
+      "sha256": "d3fc4a367fd55fe5f310e360f0327dbcbc812a272c4022b7372622820717113c"
     },
     {
       "path": "docs/01-Executive/Vision_and_Strategy/09-Value_Proposition.md",
-      "sha256": "888a9ec7776daad0812c4c5e0246f9ac4e153e237f7556731b9a0ae4647fbc70"
+      "sha256": "a0389841c95c4195b6fff3ec621feeb6bb72636c06f1df2f4ff2d2ebe56f162f"
     },
     {
       "path": "docs/01-Executive/Vision_and_Strategy/10-Product_Pillars.md",
-      "sha256": "8790d4d82a1147941f8c33fcc7b8ae151f1cf46964f76e772ebd88148444f929"
+      "sha256": "97ed36d5b9ac8d2763d2fe6c48807165da09b695203ef01ca623966ab84112dd"
     },
     {
       "path": "docs/01-Executive/Vision_and_Strategy/11-Long_Term_Vision.md",
-      "sha256": "ca524278061fb1c80576e66c90527cdd731f20d38e2784be4c0787a15aafce3d"
+      "sha256": "7bf3728032ede159ed33fbfbc5a66ec68cb4d5b30c90d402c499309769a2cbad"
     },
     {
       "path": "docs/01-Executive/Vision_and_Strategy/12-Success_Metrics.md",
-      "sha256": "9920f64755d7a2555f1a2742f17ac9194a3193f813999341981c2de6f79e6c85"
+      "sha256": "0f87cb83f9ad6dbd75555decfada36569fd1c92c607f43ef97724f71120b6954"
     },
     {
       "path": "docs/01-Executive/Vision_and_Strategy/13-Glossary.md",
-      "sha256": "c376b37f9c71a71a3b84ffbd4f25783c192f6a9c48e9f7f0886371ea85076559"
+      "sha256": "b0def73ef8854551b00261648e27093573dd7a44547ba58d59fce9a8ea725ba0"
     },
     {
       "path": "docs/01-Executive/Vision_and_Strategy/README.md",
-      "sha256": "355ddeae85cb685638693c9e64cdba0699b13b30b719e5b0aac31cd163fd5eb3"
+      "sha256": "eeca5fc4881c0e3940eccb6b402e48fb8a6c9eee90e71ae55449fda041ab0e32"
     },
     {
       "path": "docs/02-Product/01-Master_PRD.md",
-      "sha256": "37102ebcb47511d4196dec3aa4b920d5da8eac89b5d639bf8cdd7faf10fd2746"
+      "sha256": "84abb98c3a89abc0f4472494436de321b6bd888d62bf3a1695f4be539885eb42"
     },
     {
       "path": "docs/02-Product/02-Personas.md",
-      "sha256": "91ddd7f746cf5e06e35e8233b9bcffd368e9af55253c15c992f2fe0c5213faa8"
+      "sha256": "2e5b25beede65f24bf4f1902fb3d097978ffe8e736690ecdb218e0b5dce3f45d"
     },
     {
       "path": "docs/02-Product/03-User_Journeys.md",
-      "sha256": "5ba861bb3bfea6be1776bd097111f6cd443a852527e5fb974779b46f4d5b4688"
+      "sha256": "a42c410293cf6db5ab47268e99577203491a8a3beef3901f8794d5eede382960"
     },
     {
       "path": "docs/02-Product/04-Product_Roadmap.md",
-      "sha256": "8790f3cb3efcec1b9628f8071e3873d6ca1e4164c0f3892f3f0e6c08a75b71b0"
+      "sha256": "e886590923550ebbd3d740eb7f04e4c440a4dd6f04a3b91059d191ad539c103a"
     },
     {
       "path": "docs/02-Product/05-MVP_Definition.md",
-      "sha256": "ae29536c81386df06377a5db69b00b011bd14060a18532bc2ae3aab12fd74d56"
+      "sha256": "be5cc878612ac072495adb495f882e2a9660df57b45e461e311121535a94a21e"
     },
     {
       "path": "docs/02-Product/06-Scope_Traceability.md",
-      "sha256": "99ab014f295b50d6dd6f4643a387998b3c3b4d25a40d7edb73d79b5b28f8d7fd"
+      "sha256": "e9019d1d58fdbbabaaca4274a7a376e2b6644ae150f2bb862748928844ef0845"
     },
     {
       "path": "docs/02-Product/07-Reference_Pilot.md",
-      "sha256": "dec2240992aade59c9435336e6684fe262b6ad9a83e610b2f429fa7cf2f21650"
+      "sha256": "083bb9f46341707991593ded1f0120f5218a929695060566c0b35130bff89641"
     },
     {
       "path": "docs/02-Product/08-Expanded_Reference_MVP.md",
-      "sha256": "8ccf79adeddb16865986475c6dea167481ded6b8855ca741c647a043d9b43f4c"
+      "sha256": "0c48b9632bd03f0d55bf7d63b1dbacde69f9d2749a486526e6be34c88811c382"
     },
     {
       "path": "docs/02-Product/CHANGELOG.md",
-      "sha256": "fe041755941cc809a16ed4a59ebe0c21fdd60dbd9e33627db2f384c829bac8af"
+      "sha256": "f1317bb7d2dd9cdc863e1063ccf85cd86194ed391eb7ccc98b544db67126d871"
     },
     {
       "path": "docs/02-Product/README.md",
-      "sha256": "d31480bed997932fbc2156d376d1db8f7d217bfafad1173da90b8840bc7ad686"
+      "sha256": "8387185504fe74ae2df47739c6ecbfb39e4ffcbcf598a9bab373160c61a0ee88"
     },
     {
       "path": "docs/03-Modules/AI_Banking_Platform_PRD.md",
-      "sha256": "d6bb665b3ecd9a70f058204645336128a9dda2b644b1bb5caadb5c18ee6c2e48"
+      "sha256": "721fc2e8f944dd99acaef905576f6d42b1855688369f88e80b1588fafb5c2e87"
     },
     {
       "path": "docs/03-Modules/Audit_and_Compliance_PRD.md",
-      "sha256": "2040d4eaf1be98bb9ca3742b475dd4b0ca2285c74f4cf07405b9c2683ae05942"
+      "sha256": "cc7f797fdd25e11d8078a5c685deecac4a814bad3e07d3b1603be987146bfd21"
     },
     {
       "path": "docs/03-Modules/Bank_Command_Center_PRD.md",
-      "sha256": "995463a2760661fe4956a07c8c6f3ce95f7bf4e8317f91165bb9abfe0478d224"
+      "sha256": "9baad82fa6d72d9e0118563eccf349311095f57e7869c6460184cf6eb637afb7"
     },
     {
       "path": "docs/03-Modules/Banking_as_a_Service_PRD.md",
-      "sha256": "bb4c546e8babc611e7ac747b80c9183f5975b38eb2227546f58e6242643e6317"
+      "sha256": "ce2984b90d6c8cd236627a7c35a12c590d087b05932da0e97f4e04079f9c7c53"
     },
     {
       "path": "docs/03-Modules/Business_Continuity_PRD.md",
-      "sha256": "2b73cf6411cf82f1d5d9662ac9175d6185b02923a4c59afa73b035c174a48103"
+      "sha256": "94d1db530d712f1b05e6fbb4da05e43e3d9640a9536c58380723bb44c3f07566"
     },
     {
       "path": "docs/03-Modules/CHANGELOG.md",
-      "sha256": "8343e1c28804203c68d9025b7e00fc43ac9847ceebab273bf57ea9808addbcf8"
+      "sha256": "988fb68529a4069febc7656c1d7e3ee899c47569ec3d07b71f9f0701fd947f87"
     },
     {
       "path": "docs/03-Modules/CRM_and_Customer_360_PRD.md",
-      "sha256": "a6f939df72872ee9d9e516520de35230b61cfb9f7ae71f2c8e21a05dbf900e90"
+      "sha256": "921dc879f8879bfdaa472504b0aa736f8f0796d36e357f33507b2c9906aa93a0"
     },
     {
       "path": "docs/03-Modules/Card_Services_PRD.md",
-      "sha256": "474c90ee9ea210ea5da1c059ae4442838af3457a4b5b9774d821f49f6a653075"
+      "sha256": "265f2b71d46bca450e0e02dee4d1d9d97269a02c7ce73d6908d0990d8c7fd829"
     },
     {
       "path": "docs/03-Modules/Case_and_Complaint_Management_PRD.md",
-      "sha256": "7757b6f4017b0fcc8117917080683086e27cd71969a9f1d1785c82d5cf56645a"
+      "sha256": "fdbba02e35f259592afb37defc5d2e6fe15d6c0a0546455554917f673cb56e98"
     },
     {
       "path": "docs/03-Modules/DevOps_Platform_PRD.md",
-      "sha256": "ac8c551cddf83396874769823aee224448452a1ffc9c18881f01af68a3116870"
+      "sha256": "3fb096401fa20255cc2a43f35703d7f21b325cd8c932cf75ee623ab013ccfb81"
     },
     {
       "path": "docs/03-Modules/Developer_Platform_PRD.md",
-      "sha256": "e26d43ea9dc54be3b8fdacce6f1835f926c522b873df21f5974fa7c860312bb1"
+      "sha256": "bed6a7ab68f38b4b49a7dbe5f8595f77dfaca5d9e5d44da9bbba32bdde6580c4"
     },
     {
       "path": "docs/03-Modules/Digital_Channels_PRD.md",
-      "sha256": "5800485d35be600ac5f8e9f6355a18a87b6b8972cd393424c187441e6f8067d6"
+      "sha256": "0ab6951ebaa4a8b21bb59bbf4e728a71b4fc77e1a31d8466d405e084a7a3c1a0"
     },
     {
       "path": "docs/03-Modules/Digital_Identity_PRD.md",
-      "sha256": "5768028a98b7e0c29a746c072c78df7c8a367cf024b78beec21341925e26e43d"
+      "sha256": "8a3538219bebfbf5ff4727ce78bb39516eab7f4887f057ac2e15b90054e59db7"
     },
     {
       "path": "docs/03-Modules/Enterprise_Data_Platform_PRD.md",
-      "sha256": "178d09eff2e6ebd4745fe69ff7bb2508505adc40548c8bef86f48fd28e19448e"
+      "sha256": "66d8e2394271b2b3c30c6d2414da541ed01f9bcd864d867d5004409d580117f1"
     },
     {
       "path": "docs/03-Modules/Enterprise_Document_Management_PRD.md",
-      "sha256": "84c9c2358c50f3edd3cd969f145e03da57d8339038190286b837ecb14e9df93a"
+      "sha256": "708f993082c10b07ef17040207d8aa8030cfb2ce823af46627aeba82c36f79fe"
     },
     {
       "path": "docs/03-Modules/Enterprise_Integration_Hub_PRD.md",
-      "sha256": "fc4a428b11e66a70292579ef24a36aa7c5c19e8f6579cde90d37f44ca5ed6411"
+      "sha256": "26c3c108e2efac2918a8383a9adfb111c30ce4a540f808992e262c41bb87e1ff"
     },
     {
       "path": "docs/03-Modules/Enterprise_Scheduler_PRD.md",
-      "sha256": "0e898fb35114a2b86349b426454162967086508a4c88328ae46cb921c74cb55e"
+      "sha256": "a8f8f4e2d4fbef6ef9054bd71f9f2f1a25877ad44752269a646b125e49879209"
     },
     {
       "path": "docs/03-Modules/Enterprise_Search_PRD.md",
-      "sha256": "e3aa951436c60290a72b518de57b4188c3391a2fe1003eca46b8f7553cb5c21f"
+      "sha256": "02e8bc9c5955b48745346c6fb1966c68d3424b3905f7de91bd65e78d9969f2ac"
     },
     {
       "path": "docs/03-Modules/Enterprise_Security_PRD.md",
-      "sha256": "6dcc6cc600f9895cef127e3e40aa33a6958d0bf0afb51d0abd919c30961c149e"
+      "sha256": "ed4c99506b7144cfcd6374c82e7576110adbd80758d918af019f1d5b28d6a821"
     },
     {
       "path": "docs/03-Modules/Identity_and_Access_Management_PRD.md",
-      "sha256": "be82441e76e04e94690fc263821d5b44c8d33bcfe8fa051ddddd2a193db190dc"
+      "sha256": "3bc58f86dc6e0474c87927941d70050d7adba92fd622b20e49ad3d20cdaded90"
     },
     {
       "path": "docs/03-Modules/Marketplace_PRD.md",
-      "sha256": "7f0086dc3af84cec6add02cfaa4fb57d051a1e2a5d11934af1eaf3eefbc387cc"
+      "sha256": "77a616f23379d424eab0d72dc460bff589987463313cdcefb6cbc765df9824f8"
     },
     {
       "path": "docs/03-Modules/Module_Dependency_Map.md",
-      "sha256": "07ee8a712f605cbe336393e193a29418ba6035e059f1cc59e5d6cb581c6bbd7c"
+      "sha256": "ccfc656c4b353c217fe19e1fa18f20a3666a1c1f5fa0e0550e09a712da935f6f"
     },
     {
       "path": "docs/03-Modules/Notification_Platform_PRD.md",
-      "sha256": "df1aad383dccc06467d24863e8e34dfdd8d8b4a141d56324ec86e71a991c51b7"
+      "sha256": "f4146a2243a679d28f248b2f5bc7397abf4705ce9db6b3bd54c569293f91e2e2"
     },
     {
       "path": "docs/03-Modules/Observability_and_Monitoring_PRD.md",
-      "sha256": "cf8f0c78174bee5aa8849ac682af2f874677b27551ecb419c89e75ec9a8b6138"
+      "sha256": "3c5cfb50262bf2d9d082e9817d23b4958bc31ad120dce38181a8bdd556eb5114"
     },
     {
       "path": "docs/03-Modules/Operations_Portal_PRD.md",
-      "sha256": "f9123ca36b6dd8d42ad94a275b385e0a629fb6f4771956082f2688b23fd5d77e"
+      "sha256": "6b4e9a16a483e7c3d5625e28fd5709967d7d52092e19221833372f91849a82fb"
     },
     {
       "path": "docs/03-Modules/Platform_Administration_PRD.md",
-      "sha256": "afca3fb90ae9391f23690a698f60f945f1ed258ba57d8683d694c4ec0d7511d2"
+      "sha256": "7e71643f87e76a44e73bb81f1c9a054c42bf81fce974230b229c646bcd89728a"
     },
     {
       "path": "docs/03-Modules/Pricing_and_Billing_PRD.md",
-      "sha256": "df14a1460c67b73cef62f3eb5037482ee77077a7d40d664d0e8d4d963e84ee09"
+      "sha256": "7407d62df6098c0f65871f9a0ccbd0df3b7458436e5b44174a9fe9783f0f4a28"
     },
     {
       "path": "docs/03-Modules/Product_Factory_PRD.md",
-      "sha256": "60df82c10bd58727c8e462ebd9b135ce0fc0299fdc50ce6b57eaca60dfbe5ab5"
+      "sha256": "85db2b4ed97c1f9a41cdd04c7f16ba11575229ea0066a8ec708e017dd9487f32"
     },
     {
       "path": "docs/03-Modules/README.md",
-      "sha256": "e8888010fbd7c016a564f4dac8ec453879e096abbd9491343e1bd13dd8a32295"
+      "sha256": "2e3de407cb13ebca9e5e0bd602e081eaf223b1a028aeb5929b1c447bd510a9e9"
     },
     {
       "path": "docs/03-Modules/Reconciliation_PRD.md",
-      "sha256": "293d3a6afb3c268311a23d24952cd2f27a50c1b627e89ec07aaa857464d88bde"
+      "sha256": "1ddd88df3b370ceb6bf1372489d669af6737b11910f7d7a16ed532fe83fb8e70"
     },
     {
       "path": "docs/03-Modules/Reporting_and_Analytics_PRD.md",
-      "sha256": "4c963aee953b287d88e78b74d4890a1d2524eccb94b2efce72209ae437ed299d"
+      "sha256": "16b5500c432ebefba573856c1d2a8e8748a0d469b5827b6f8de7bdc1654d9bb5"
     },
     {
       "path": "docs/03-Modules/Risk_and_Financial_Crime_PRD.md",
-      "sha256": "5d105a413f0db8e83a08fda9fd0fdbcb0faa1fc6cf38306e7c4531cce01fc1cf"
+      "sha256": "68af6f0acc6e25e52c34f182bb21345296976f3faaa55de29337f69475318cf2"
     },
     {
       "path": "docs/03-Modules/Testing_Platform_PRD.md",
-      "sha256": "d8b4668d6ad3cebbb696f3dd1da94c10c76754073a53a1b06a63e83cf8b01f2d"
+      "sha256": "9ba130d76457c6d48479a61f629945e14b5a2860df5a5720f955259eaca45ce2"
     },
     {
       "path": "docs/03-Modules/Traceability_Framework.md",
-      "sha256": "7eaea45465edce3d5d7d307f55abea19c2105cc84afff97608fcd4fb629ef9b5"
+      "sha256": "5e2736ea043697d401039dbc31fa12eb906d1bf4de3bf1060781a46f97b6238c"
     },
     {
       "path": "docs/03-Modules/Treasury_Operations_PRD.md",
-      "sha256": "26e3579b753700ce97b49f48fa761fcdc386eb480a08f2692731048b3290b07e"
+      "sha256": "63f23c9bffd093b01b8f6dac41df5fc9cc63c16fb9f8a5101431fead4814d86c"
     },
     {
       "path": "docs/03-Modules/White_Label_Platform_PRD.md",
-      "sha256": "b0e0a5dcc6e544203a1b36e3812f087af73c7aa8b6352b2442f994664912ba00"
+      "sha256": "ea7f8eb9e781bfe120fda5df779398d0292099c51c0d88d3135f00ae963002ba"
     },
     {
       "path": "docs/03-Modules/Workflow_and_Approvals_PRD.md",
-      "sha256": "a93d938de77147c4749d9488758db916b128a15dfe68aa3852d326cbdfd6cdd9"
+      "sha256": "eb09d9bdec66ef8f608dbb4a8c51b29bafccc2854fe3718e908351927a947d09"
     },
     {
       "path": "docs/04-Architecture/01-System_Context.md",
-      "sha256": "2581caac86d0ed365ef10757b3ab699ae646e2b112887974e6aa3c8b64d98972"
+      "sha256": "f57ef2536f928435e6eec07d9c086536f3b66ca6e44e86b9c4baa9454a361c13"
     },
     {
       "path": "docs/04-Architecture/02-Logical_Architecture.md",
-      "sha256": "003efc9c3afc7c939b2aa468680dec09fedc779ef9e731dbdbb1d570c0a7e54a"
+      "sha256": "3741aaecc5cec4d75a795bd0ff5e910208c8094eef8e43492b9f93b9c1d0dd37"
     },
     {
       "path": "docs/04-Architecture/03-Service_Architecture.md",
-      "sha256": "16730473e0448a5d6c526484f8112768713c2297cfdccfb58592beabb597ac76"
+      "sha256": "09f5800ef171cecd0f57984db538c9f21906a854c0526c1a62b1e01fae2f12b6"
     },
     {
       "path": "docs/04-Architecture/04-Integration_Architecture.md",
-      "sha256": "a9a0ec103dd8d9d2ee758e115970b3ce06be27446a64c7020fa403318eba5a89"
+      "sha256": "359fd31c89b05fa4b97777549d6818430c2928adf55e7f282864ef73f37918fa"
     },
     {
       "path": "docs/04-Architecture/05-Data_Architecture.md",
-      "sha256": "4c0d336d1dbd85de583a33af3e9a29056055a06bebd088bf64d80f7c378180e9"
+      "sha256": "684df381de792e1b7b87d82b6f47833f36f54ba0764d145a0fc413925864b185"
     },
     {
       "path": "docs/04-Architecture/06-Security_Architecture.md",
-      "sha256": "5048bd0a7365cb5033d2a06d982582230d07967b1bad04836c94a33a6fa04e7d"
+      "sha256": "0bde85d9b7f6392d82c07ec882c85d8d4bdbd0dff2b149d33ac0a03514a132cf"
     },
     {
       "path": "docs/04-Architecture/07-Event_Architecture.md",
-      "sha256": "168bfab446cb3c566f28248e4e961c2e28afbbdf35ee180c6d2ef4cd6c988dd8"
+      "sha256": "e51a39ba233776fdafabf7d985538bcb2be2d6da4dd9da6c273d2bf228c211b0"
     },
     {
       "path": "docs/04-Architecture/08-Deployment_Architecture.md",
-      "sha256": "c3da147db24bf906a321c8ffc2bbc0dffe2fb49d4a5f2e508dacfe597356906f"
+      "sha256": "8e275a6f6249d902a23a5533a02aa1a31725aa6d4e599ff0cefdab192e23d6ff"
     },
     {
       "path": "docs/04-Architecture/09-Multi_Tenancy_Architecture.md",
-      "sha256": "f268ca13d0df5249ac2aaaf9e398b677c5f689b7a2441cfc86a23268e8d721e7"
+      "sha256": "e62b12bea0dcf3bbc563746d11255fa3f2cffc4b2b8c2e8f7e92756a76c6ee65"
     },
     {
       "path": "docs/04-Architecture/10-Resilience_Architecture.md",
-      "sha256": "e3247f4baa86b60641b43b57b68356d67c9f5c153809b745a853b7a63cad832e"
+      "sha256": "6d85c154045f8d9d0a1921b39c075fd17df5de3ef79473d89e5e987f754ccafc"
     },
     {
       "path": "docs/04-Architecture/11-Observability_Architecture.md",
-      "sha256": "142e8ac54ed5b30492fdb5eed4e667c0e28d92e4a97028dd55a007a11c891591"
+      "sha256": "88468859dc7d9752211bcdbe63de284edc874894c90792d752ce595b7943f4b2"
     },
     {
       "path": "docs/04-Architecture/12-AI_Architecture.md",
-      "sha256": "775d3bc80b15f7c86774ad51691b84c9bb0f523d1c3273f24fee624efa7ca517"
+      "sha256": "3720fedd7522cf42956ec7f4679ab9d9e7e392d5d21da3a0f9ba026e11a22235"
     },
     {
       "path": "docs/04-Architecture/13-Oracle_VPS_Reference_Architecture.md",
-      "sha256": "456ea4895c1cc4dc6140d66704b7c926298767df6dc8247700e85248ef02090e"
+      "sha256": "93ad9af50bf5882f5adf94ca31b5164661061f88e840a0c199c71116ef85c043"
     },
     {
       "path": "docs/04-Architecture/CHANGELOG.md",
-      "sha256": "0060e3784d17b0ba8fd0f687e53243f52d86aa4081031123b7c79b7dfb4437cc"
+      "sha256": "00a7a7f3648f18ae9ea28abd9cf42b989aaa8ea7f86434121feec0a6af4b54af"
     },
     {
       "path": "docs/04-Architecture/README.md",
-      "sha256": "34048cd6774f9cac43cb62b0865988ed76d34b06115cc6d8cfd95760497f231d"
+      "sha256": "2cf40fa1ee0202ea3e15de65655d266c0f5a89a421a84377e4985d3f0b0d9022"
     },
     {
       "path": "docs/05-Engineering/01-Engineering_Principles.md",
-      "sha256": "2e972b905f6e5edff85b52fa55f7a773aa0e445a6f1b73cb1e094b670157b5d7"
+      "sha256": "8f52ec4a2253fda57294dfde19426d42c7379f7f8f077ea18d0480dab37155f3"
     },
     {
       "path": "docs/05-Engineering/02-Coding_Standards.md",
-      "sha256": "fbd64b12c27063ee0653aa7198fdeda4d95b9e0a95b93a19ab80710778ad57cd"
+      "sha256": "ad51f1c7b60ef269aa9513bd6ac3aebb442a2bef2f77c38ac93a39ed83fa16b9"
     },
     {
       "path": "docs/05-Engineering/03-API_Engineering_Standards.md",
-      "sha256": "fcc049a2481d7620d342c375c8c72a64253364e347ed855b94c17961e98462b1"
+      "sha256": "3b8cc53f83043f4b0a952fb433e8ecb2d74aeea498f93b2cd37a57853276b93f"
     },
     {
       "path": "docs/05-Engineering/04-Service_Development_Standards.md",
-      "sha256": "4bfc34f4cc93f2880c07cb055c7090c24d5adb21865f94bc6c3c12a4d819049d"
+      "sha256": "2cdbfac22de59a286ac5eef6a00cff6ef50376eaa770521aef2bfd067f59a3ca"
     },
     {
       "path": "docs/05-Engineering/05-Database_Engineering_Standards.md",
-      "sha256": "00d6759927f485a187825cac47c6bfbceb6adb35781cf3efabbbfe6198b0c9ca"
+      "sha256": "1b5fff68657885687e4cd8b098dc87bffcf71b6f6c8e7dfae6d6c32aab218639"
     },
     {
       "path": "docs/05-Engineering/06-Event_Engineering_Standards.md",
-      "sha256": "f746367f07cc7e8be38f0d9a64c7d1418acff9f60a70cb7b28a2c5aceb551ace"
+      "sha256": "ca345fad5b6f79873d2810a6c88c4a068f71beae3818bf05b522293a9950d7f6"
     },
     {
       "path": "docs/05-Engineering/07-Security_Engineering_Standards.md",
-      "sha256": "44ec0766cd7138cf66fe4268df1b0703213c4e59b5ff26dbdf837a93d31af1bf"
+      "sha256": "1d717d20f612d061c7136936e86740f4ffbbae16ef2fcbe37254c632edf340a1"
     },
     {
       "path": "docs/05-Engineering/08-Testing_Standards.md",
-      "sha256": "c3bfc8e5e6b4b349839026a887251342520cea549a36b04c3dbc913da51334c7"
+      "sha256": "ed9004739c7232f54e78a5ac73ea86fa54ea37c2c1626101dc1ec8ccd731f54e"
     },
     {
       "path": "docs/05-Engineering/09-Observability_Standards.md",
-      "sha256": "7c23fa3dc640c2ba0cedf27629afea225dbbfae138644a59b733d75aa1b30330"
+      "sha256": "ec78b790586b86657c5bcef8d121d0e7ef2f051a164085317526adb33f6fe469"
     },
     {
       "path": "docs/05-Engineering/10-Git_and_Branching_Strategy.md",
-      "sha256": "9016432a56240458eba5854e011b332b0ee813d0e2ccd18953a42ef3bf86765b"
+      "sha256": "3600ab5dab9dc6cee67ba6c05ac97233a0c12c62e497ee617a3996dda207f5ed"
     },
     {
       "path": "docs/05-Engineering/11-CI_CD_Standards.md",
-      "sha256": "3591c3d5d60b10b6285fef12d36f2e072359c8440bf7a56cef8718b38600c726"
+      "sha256": "a7b3d114335a008ab648fa68f68280f323d5cc6b3db80d25d18790231fe29162"
     },
     {
       "path": "docs/05-Engineering/12-Code_Review_Standards.md",
-      "sha256": "acb6abc72c13c9fae1d2736abb83ac3fdf8e98e84d34aada2c51772f870d81c6"
+      "sha256": "2d6ac2df8fcc65c371cb6d5516af43ac7771d6786af94f661b771156f482a32e"
     },
     {
       "path": "docs/05-Engineering/13-Dependency_Management.md",
-      "sha256": "6a13f9f91703d294b7f00509abbc06e0afbb33441efec0f81fb89bbffa6f9866"
+      "sha256": "e282c7fe48f268216e61357dd4f02494d7ca7895c0d70ad4ec206226c687bbee"
     },
     {
       "path": "docs/05-Engineering/14-Error_Handling_Standards.md",
-      "sha256": "503f12a4e5f90cd26939cafa998c9a3e4649c0063bea9426ee49223b31222ecd"
+      "sha256": "e80677ee443a209d6c1722308e1822b994e2450cadac972a1556e5effed30cf6"
     },
     {
       "path": "docs/05-Engineering/15-Configuration_Standards.md",
-      "sha256": "c6cc2c36f5cf52b6735dafc9613b9982e879d30458c2f8ee8a64a1bca3099c9a"
+      "sha256": "22b26c55b1f440e3f4fb72448e583fc3bcd3e87459e9b01317283a9ea80f28ed"
     },
     {
       "path": "docs/05-Engineering/CHANGELOG.md",
-      "sha256": "cffa0975121d161eed7744a19d8aa0aa94592386ed108e2501d0b20ea3d67691"
+      "sha256": "7ec20082c5b885598a566c9448bb6a12e9e1287a87bc7e51db82cdb0ed9e0263"
     },
     {
       "path": "docs/05-Engineering/README.md",
-      "sha256": "92f99c066e929f48818200c4f6deee9e5798a22070069ceefa28d7f055412464"
+      "sha256": "938bc168f2ce69295e609a1091bef7351e4d44c75d38c3f6521d9c79d67688e6"
     },
     {
       "path": "docs/06-API/01-API_Conventions.md",
-      "sha256": "5fe1ef47651e17ecdc35f005c4b4602a06a9af1c91298c5c359c2fd3485a46e9"
+      "sha256": "143a5b330e1c4e7d9b3ef1b7aace0f7300e67472e5fd98802d8696d2a905fab7"
     },
     {
       "path": "docs/06-API/02-Authentication_and_Authorization.md",
-      "sha256": "b2c044326d9351718233bbecef989575fafa0e6fe84d4ed33d26bcdfc72c3ef6"
+      "sha256": "37666b407b387945de2fd56512bace7016c56e264b5e9e8acdcdc147dc8a2256"
     },
     {
       "path": "docs/06-API/03-Error_Model.md",
-      "sha256": "98420241e9241a48a97ccb3040f349ab1f11e4e6443c4760ac80c77b70558761"
+      "sha256": "5bb52934b54c58f3df9cef46f0611a61d355dd47207059157e53e78bd39948f5"
     },
     {
       "path": "docs/06-API/04-Pagination_Filtering_and_Sorting.md",
-      "sha256": "41270551fcb90175762c28dbcb74c80b28fc4a094e82269253ddffa812406596"
+      "sha256": "9d1d28d6a6986d8f49a65428b8180855e8754a9aafa15ab05e5a5649ba8c5439"
     },
     {
       "path": "docs/06-API/05-Idempotency.md",
-      "sha256": "e81a1ce146b3a74c95914b53fee00ead7d23abe053101e81d60999ae76beef29"
+      "sha256": "d35efa08edec6cd48f8ffe9ab208105b557b8ee0b628123ad10a2e061c919e4b"
     },
     {
       "path": "docs/06-API/06-Async_Operations.md",
-      "sha256": "41b3c196fa51dfe079dc576a3f48d105b8c83a226478d57ff04c508af5233cd8"
+      "sha256": "7a1d6b6b5118c28f15dfc9042743c7250674a3c523f1e4fa64ebb55c96888c5a"
     },
     {
       "path": "docs/06-API/07-Webhooks.md",
-      "sha256": "25d108a9af4283ca9b0dbe6944a92d91087266231f48f379cfe6b20aaf16a6f8"
+      "sha256": "263a7595e6a2cab131221384a9b477f9b5c447d237369c385ebe3baf85cb11d7"
     },
     {
       "path": "docs/06-API/08-API_Versioning_and_Deprecation.md",
-      "sha256": "c538af3e351f228e3388b0a3fccdd313a527b7ca0f3c75ff2eff816b77923e99"
+      "sha256": "9187645a2bb5d98f698394192dd89ba38b4f97e9771f98f79c5d3f7b6f52b73f"
     },
     {
       "path": "docs/06-API/09-OpenAPI_Governance.md",
-      "sha256": "5d04d566836bd994f2542ec4459c6c358375cbd56cf23b8e0162f084a41bea2c"
+      "sha256": "244d30df44157536249d50c72aa7402c150e5c640b0ea6c2bac3e27ff0c25f65"
     },
     {
       "path": "docs/06-API/10-Internal_API_Catalog.md",
-      "sha256": "f76e370f2af0e51d0a225c21e32005ce79dc5805c24b0db7838014df14d03df7"
+      "sha256": "a1ffa5d2d36e7467e7e1da3edf4bae9c19932fd625ea3dedbcea3333a5ea6254"
     },
     {
       "path": "docs/06-API/11-Partner_API_Catalog.md",
-      "sha256": "db51d6967f5e409b5ae9a3f679847ca76757f09da9224dcb95506a6001f3c69e"
+      "sha256": "369260cd2a461a2f54e5df2958f25378fbb61e26be477ba946f18574b3dab156"
     },
     {
       "path": "docs/06-API/12-MVP_Contract_Baseline.md",
-      "sha256": "a15354716d9a7d44591c7e1fd5107471f5645b3d3c5b790be770b2b89872bf7c"
+      "sha256": "69e9122080d0ff4dea810dfe25b2d323700ffb4fc6e8888d19eb273e515718ef"
     },
     {
       "path": "docs/06-API/13-Phone_Change_Contract.md",
-      "sha256": "175f0a171868bc61fb3021015a9066958d17393f537413b7fb3c6ddcdfeb5609"
+      "sha256": "5aab8420efb61c635ccc8dbc501531ae7f5fc90eb4576f88597a1e5acc40fa81"
+    },
+    {
+      "path": "docs/06-API/14-Request_Workflow_State_Machine.md",
+      "sha256": "110a30e5a9de515cfcea8d7a7281d1dd33b20521ab7b33c68d98842f9a04eb5e"
+    },
+    {
+      "path": "docs/06-API/15-Audit_Event_Query.md",
+      "sha256": "ee2b6180b10e24a75f23234e8a0713da6c7f143dafd425d29ebe351b9f1457d0"
+    },
+    {
+      "path": "docs/06-API/16-Case_Management.md",
+      "sha256": "b97dabf9b9ebccab21982187a99f6a37c9f2f4e35569d195834f7166671bc3d7"
+    },
+    {
+      "path": "docs/06-API/17-Case_Annotations.md",
+      "sha256": "55e947e8b20959d6b68d41be7074c38d05287efaaa476c4398a7fb23bcaca341"
+    },
+    {
+      "path": "docs/06-API/18-Notifications.md",
+      "sha256": "65ce798fe83a7c584b9da974fef5a7a231cb12b62a87d667bd9234dad5439c1f"
     },
     {
       "path": "docs/06-API/CHANGELOG.md",
-      "sha256": "784187339ad5b6a1c8e9d3cd45168182beed4c8750b1f703068649f3af919711"
+      "sha256": "1da8d5a5b920b34698914f0a55120ef29317eacf61c80fbec35a4505d4e67107"
     },
     {
       "path": "docs/06-API/README.md",
-      "sha256": "dd810d74e65ad16de8322876958a0a322be9bb576b9a60b6e95275dff337f6ba"
+      "sha256": "8f1b448e891c0e93555bb20b4a88f108587fb792c9e12deb3119c88c9f81cb07"
     },
     {
       "path": "docs/07-Database/01-Database_Architecture.md",
-      "sha256": "b40683b1e8e939aa08d1b18a7c325a7fa6e5b5e0d7369e38984be1158242497f"
+      "sha256": "99f8a8f385347376d40460a5fb6341f9a1c441c5e96a9bcbfeb4fb81700e3293"
     },
     {
       "path": "docs/07-Database/02-Data_Ownership_Model.md",
-      "sha256": "b94a4c43de83dd7f31151d1766bfff9a06912efd5ddeaab82e6b88ba483ef8f0"
+      "sha256": "3306d473daa322f10ab868e6f9e9e0087990280415d64c337827e6a7563fda6c"
     },
     {
       "path": "docs/07-Database/03-Logical_Data_Model.md",
-      "sha256": "fb59b090c23a6f9b594134cbceeb2afd9dd654a8012272b1e1718eaae281180a"
+      "sha256": "895a10cc99db88e2c35c37c3b9478e736b472e271d1256e184b5dea53abcb1d7"
     },
     {
       "path": "docs/07-Database/04-Naming_Conventions.md",
-      "sha256": "acdedefe307e150e850be36696c29f89bb0d2fa7d5c34cf05594c2a0fe658a79"
+      "sha256": "7b59f47220839a75703445f3a354bd663e32cbfd7aa1165a1b4c62cec629ff38"
     },
     {
       "path": "docs/07-Database/05-Primary_Key_and_Identifier_Strategy.md",
-      "sha256": "28dc2a18b41747d25503be78cd58cbdf8cb27041d3b29ee87ea1157894f8a277"
+      "sha256": "cde4530824e20d5263a34b3591979404387ffe1177b094424a0545d51c6171d7"
     },
     {
       "path": "docs/07-Database/06-Multi_Tenant_Data_Model.md",
-      "sha256": "314bc66fe51f5462285e29cc94af4d41cf5056c796dd0062da12b46d4f2e4b39"
+      "sha256": "a0406f3da4bd2293e8e7d7e1a7681224c5188037bf8ec52cff8a63557340eccd"
     },
     {
       "path": "docs/07-Database/07-Migration_Strategy.md",
-      "sha256": "aee44e2a00d56692bc39ee09b9f7c0a28cd4f0ab31cfc0de1b59afeba3bb0fe8"
+      "sha256": "3deaff3a0ab39e0c2846508a13056eb055479bec8c00902395c0b1cc9a618c51"
     },
     {
       "path": "docs/07-Database/08-Indexing_and_Query_Strategy.md",
-      "sha256": "9ebd4e2f6befe362b4242d1540c07f4953170efca340a8e7b2e509cfce14f51b"
+      "sha256": "f0e423076dc7ec039949fae57700fceb88e65a3073e61fb84b50eef5d656968c"
     },
     {
       "path": "docs/07-Database/09-Data_Retention_and_Archival.md",
-      "sha256": "291ba72e689c8d82f38de85bfa21363376bad444c4c4a6c933532c7f2e0b7546"
+      "sha256": "d1977ec9e0faca4f7225ffd1c69374717beb29f6283977360a2ce47e11f39911"
     },
     {
       "path": "docs/07-Database/10-Backup_and_Recovery.md",
-      "sha256": "cbcbe5d3f1e81e030d8f06f52fbf71bb4beaf62dc9fc0852bb71d9b0b2648dd7"
+      "sha256": "85ce243cf11d8825a30f17eb684b0b6e54c404433ce413debf057d6e19b68dba"
     },
     {
       "path": "docs/07-Database/11-Audit_Data_Model.md",
-      "sha256": "57edb6d0b5e1fe236603c3ec17d72cc61f62f2cd4c3d88ca04df00807f02278d"
+      "sha256": "06018bb9322a5ad64cc48636715c2346374cd17c8007f07b6377dfc9ce3400a3"
     },
     {
       "path": "docs/07-Database/12-Reference_Data_Model.md",
-      "sha256": "7f6591f6708bad838804504d0aa8c7630925f7157f999d2d935953c959b06738"
+      "sha256": "af498f26231a30b532e23cf6f4015ff8434566a03f707ff743d4bae42dbb81f8"
     },
     {
       "path": "docs/07-Database/13-Data_Classification.md",
-      "sha256": "79fab896277cbac9b45d3fc1d012460a921455d8a58aa0050ee5747f214a3cef"
+      "sha256": "868e6b09fae4827c2b79dd7c003e75938dfa7dd75c8145615b65ef312794f0c0"
     },
     {
       "path": "docs/07-Database/14-Schema_Governance.md",
-      "sha256": "1595518ea01cc856e8ea7b16f313385ec73fb83c78d14ed90b6e9727f0ae87e4"
+      "sha256": "4db6b33dc228281ca23ab7fc78dc49309ac5a4e7036ce85663c6af90416d1cbf"
     },
     {
       "path": "docs/07-Database/CHANGELOG.md",
-      "sha256": "74d9d1ec260612b1ec0ec7ee68f0bcaaeeadc4b2931b7e6212b23c4e977f1a40"
+      "sha256": "dcefc86478d474a506f40732538670a36988d0bb917b56b51cb432389f1f532c"
     },
     {
       "path": "docs/07-Database/README.md",
-      "sha256": "e60383df0e116192226a4b122776f8bfd2228b19fb0cade13143368eb7a34cca"
+      "sha256": "d8f386e381491699d9920b8fcf490effe13edab572259fd5f97a8feb4c60b5fa"
     },
     {
       "path": "docs/08-UX/01-UX_Principles.md",
-      "sha256": "b368cfe488bae876e693f4e9d1e49db2ddbcf605498e6f639ec9004753a5ec25"
+      "sha256": "9fef4a4e18274f38f80c973d9dbcc4b11a574641613c92a5c4198a69ec1a8587"
     },
     {
       "path": "docs/08-UX/02-Information_Architecture.md",
-      "sha256": "9e8f06337e8a1074155db9d9c1a5654e4ce9ca43fc9c277eb5d7d1075b6bc636"
+      "sha256": "c86b9a31370095bc1d39265e637306ef056de76122aab89b24a36883c4f75eb1"
     },
     {
       "path": "docs/08-UX/03-Navigation_Standards.md",
-      "sha256": "058bd483160fb231888bf81a056fc997958a5867b397bf0072d9eb7ed5b3f48e"
+      "sha256": "cc7b3283a9df8faebda2e46d5dc6ecadf2a5066e40785dd81bc1e3fbd7eddc86"
     },
     {
       "path": "docs/08-UX/04-Design_System.md",
-      "sha256": "7c6c35fac1fa3f8ac8311548d76ecca6d683d1bd4dab34479a235ba9e740cc2f"
+      "sha256": "1778cb9e868bf67fec0f93ca51fd5375982dee5a4ab3178657c53e4660dd2b08"
     },
     {
       "path": "docs/08-UX/05-Forms_and_Data_Entry.md",
-      "sha256": "2e47cb480b8813a71cfef6219e4007a5798888e810aff19d83ba28b9e7128804"
+      "sha256": "4ac432e1784742ca32ad062e70a376fc1a124944b930c81d9f78df1df89ababc"
     },
     {
       "path": "docs/08-UX/06-Tables_and_Data_Grids.md",
-      "sha256": "05bae69ccb2cfc50967faf0be1475e09df2812cd9f4a0905502b3aba1ee2ecd7"
+      "sha256": "835c735debe11d30309217275d2e8777f47b4b9f7f280669e300297519f42bd8"
     },
     {
       "path": "docs/08-UX/07-Workflow_and_Approval_UX.md",
-      "sha256": "60b3ebf7ca1963381c684787fb14938ef32b5e9d3b9cae4a658ed2225d23eb86"
+      "sha256": "f7ca7255758e7866ee8f0c1b4652aa2b77d8db373c47b759d190117fc9231842"
     },
     {
       "path": "docs/08-UX/08-Error_and_Status_UX.md",
-      "sha256": "0b8bc753fca34bde5066bd04b10bbb56aca5dcb3f6135f4ccd00f782f16785ef"
+      "sha256": "8189162ad16415ee4de068695809b9c3f813853e934721b1cfd963afd0d397b2"
     },
     {
       "path": "docs/08-UX/09-Accessibility.md",
-      "sha256": "0b287a12c06bedc5f42dac175d6f052f4e11e89f527296ce53152923e3f421aa"
+      "sha256": "eb9d03a20a3880aff1da1f323edcbe5cc47687b34ecf0f92e7b43f5fffa3599b"
     },
     {
       "path": "docs/08-UX/10-Responsive_Design.md",
-      "sha256": "59e143a2e63069413e561ead0c1d970e53ee5f0e6ce8068e531a023948a9897c"
+      "sha256": "5dc7fa8fa3c29b0bee329b9572d17fd19e56acfa4eaac0ee336b016bca936805"
     },
     {
       "path": "docs/08-UX/11-Staff_Portal_UX.md",
-      "sha256": "45e1611c5e0c467e86d7f37ab502b889f6dfe140b67ae44dbaa2395695f2d84b"
+      "sha256": "eb010c708301ef5f8e353c727efd66ae9246403bd8491dfe39d65b60bc35a6f8"
     },
     {
       "path": "docs/08-UX/12-Partner_Portal_UX.md",
-      "sha256": "f113f0de70b5ab6fc1673c505cc9b575233c25600c81554c919f1dcac4e431fe"
+      "sha256": "23d6f76cd42c8ce17f9a41f47b3ef2c62487f5fedc188eba8c3f99a951759bc4"
     },
     {
       "path": "docs/08-UX/13-Digital_Channel_UX.md",
-      "sha256": "132eef64f653068a86509932b0919d9569c4c4156da7ce4622f7b6b668fb81fb"
+      "sha256": "5e41a6f8efee9742a3feabd018dfe3acae2c09b789c17aa2d10684a48cca074b"
+    },
+    {
+      "path": "docs/08-UX/14-Designer_Screen_Specification.md",
+      "sha256": "d77a90db8dd153e8258bc836393aca0731cd44bc8bcb8be74dfbf25812ab4970"
     },
     {
       "path": "docs/08-UX/CHANGELOG.md",
-      "sha256": "e45301c9e15eb404fe293435b7d3e6f52163ef9217433d35a47dd0f2cf3b0775"
+      "sha256": "5df6de868cf78aaa09321d31cbecd5465d3cf47bfc50c4eee948ef1b27ad5f5a"
     },
     {
       "path": "docs/08-UX/README.md",
-      "sha256": "b3cdad2a240cd40561511a3f7f150ba68772f761d2a8716b0bf8fb0df06be354"
+      "sha256": "efc6f8203bb873a297657f8efcc930ed47303d81938dfa0ec547e38fc9f509b2"
     },
     {
       "path": "docs/09-Implementation/01-Implementation_Strategy.md",
-      "sha256": "a0db67388ee3f17904acba3140961c2304c6c569fb7f5476b6b0553c87416ded"
+      "sha256": "68aa5af3209ce06a161c4652621007699324b8c021879d995ed88934baa2a6fa"
     },
     {
       "path": "docs/09-Implementation/02-Environment_Strategy.md",
-      "sha256": "3eeccafb78f82cfaac4fffd3834f9a73016401528b59b73f21bf18d47552f735"
+      "sha256": "892c065c5cd76e5c2ea5ed808a3f46c08623b6337e3e923066a5d10c0a36f7bb"
     },
     {
       "path": "docs/09-Implementation/03-Infrastructure_Baseline.md",
-      "sha256": "31ffe6ad9e4f9bf66eca072b0cc697e18835d9f27f46678d2bb6a741b4569783"
+      "sha256": "c0c59c4eaeb85772f78e2eb929030498414a4eae583c60e2cb246669c5dbc632"
     },
     {
       "path": "docs/09-Implementation/04-Service_Implementation_Guide.md",
-      "sha256": "435f520f38ea301de890fa155ceeb33abb1febc2a4f1b1e73658aac769663035"
+      "sha256": "ccec77c0a0b152190a6d1a8bddfcd035e403947aabcbbef541e7b9ec2637e59b"
     },
     {
       "path": "docs/09-Implementation/05-Frontend_Implementation_Guide.md",
-      "sha256": "09826eccc95cf5c6523cfad2d57bac838b8c30d199e74b4d30d4d5be563e2f1f"
+      "sha256": "f459160a0a5484add84f907af90b8f056edff865eea0067cbb8e6582a4d19044"
     },
     {
       "path": "docs/09-Implementation/06-Database_Implementation_Guide.md",
-      "sha256": "3762635df31d405a630386f142c47dc44f6119655a064a0c1718aeb65abc5e71"
+      "sha256": "ca2f612138a223fb7d6fb9999dc40ef4820d7e5b9f05c8e625336f8ece42d294"
     },
     {
       "path": "docs/09-Implementation/07-Integration_Implementation_Guide.md",
-      "sha256": "2cad03828e0053745f8e47b62315429203253a6a90caf2af15a2862f9e5da504"
+      "sha256": "acf57e70869daf9e82760a8d24b62f965555b6578e85eb8de314339fa53e8d15"
     },
     {
       "path": "docs/09-Implementation/08-Security_Implementation_Guide.md",
-      "sha256": "ca7a59e67ffe22f7626c7545c21ae0746d734e6c282e5174113ae57d013fdacf"
+      "sha256": "b61477ea5187fe007d75d96cb0f06d3eda20f4200a722b890214cf9bd24ca7a4"
     },
     {
       "path": "docs/09-Implementation/09-Observability_Implementation_Guide.md",
-      "sha256": "26eca9823418c444b214bc3fd83153f89bef5006cea33a917c139cd66af8ddae"
+      "sha256": "50c295de6153773d40a1153e2bdca71790cd328213793c6747230215a2b8631d"
     },
     {
       "path": "docs/09-Implementation/10-CI_CD_Implementation_Guide.md",
-      "sha256": "0dab6b2c08c288d4cb820d4042901073f160db760fc5295122e2551c5b46b728"
+      "sha256": "4caf8a47c0114c5796392fcb6da873130419c54303c5c16f3b8c7a312a3acbd5"
     },
     {
       "path": "docs/09-Implementation/11-Testing_and_Release_Gates.md",
-      "sha256": "8e34050dbd0a2840db98865ce43b0fc8b15a02f5cc8576088acbf646b5bfa075"
+      "sha256": "a54a460767fd74c9787215b335da11ee4cc3406cb0512d94fef1defe84c049bc"
     },
     {
       "path": "docs/09-Implementation/12-Deployment_and_Rollback.md",
-      "sha256": "c2139615df09d12b5995b26212bf5f84397feeb3b8027440f0a410f12553daa8"
+      "sha256": "2b76a6323f73af1bbd3ba76f041e5947dc53dfb2a1e01228ff5eaf6ccb7a39df"
     },
     {
       "path": "docs/09-Implementation/13-Implementation_Checklists.md",
-      "sha256": "919ea0371e2fcbe9c2ed878f5377a14ca5886255c3df59e8df6e2b7f5c16d0bb"
+      "sha256": "a28b89d75ff30c54d2add320615a49176a7b365998c2ce6f09caed6914f673dc"
     },
     {
       "path": "docs/09-Implementation/14-Oracle_VPS_Deployment_Plan.md",
-      "sha256": "cf85a638193e5690acd157685c12676152906f35d3a5978cbb5986cdbb1a314a"
+      "sha256": "6ba5386ded03d30fb6141078d958ed4828ff4cb2985706b7e34ba71517f6a817"
     },
     {
       "path": "docs/09-Implementation/15-Practical_Engineering_Backlog.md",
-      "sha256": "e0923878110deab2595849506977a21e13d3ddcbc3b766f20ac182df91abb640"
+      "sha256": "1c203590ffbb9d17322ba11c009ed93764d73ceaa25a4db15bfc7e0ade10611f"
     },
     {
       "path": "docs/09-Implementation/16-IDE_Build_Handoff.md",
-      "sha256": "0f94d0cccbd0c74f7adc42a309f35218236c95f89a3ed2f7f0957f6fd472a30a"
+      "sha256": "2896b18c81f5e419fbe876e8916f71e8339fcc5d4a1fcdaf80dd5ddf2d3114c0"
     },
     {
       "path": "docs/09-Implementation/17-Full_Platform_Build_Program.md",
-      "sha256": "60f9e6ea1c80b360164ce87ffda227a7fbf79266e054d15d83346b2a76a4f8b7"
+      "sha256": "68c26d983290e4b53aca8119653da22e41afc9899a87f50d4e6a49d189c26057"
     },
     {
       "path": "docs/09-Implementation/18-Module_Engineering_Catalog.md",
-      "sha256": "96a259ddc1c3a54f6b8eaee035c626b6ba88b5a85c1af11d8b33dc31709daf96"
+      "sha256": "fda74fc5a4c16b0ad7fbac15aa91564a6085e2040eb1777284071ff4b5fbf9e5"
     },
     {
       "path": "docs/09-Implementation/19-Module_Contract_Pack.md",
-      "sha256": "fd3f5b4dfd738c196e2a508802781e05862213266cdb03d5694ca3a2d5bb75ee"
+      "sha256": "9870ea61cdf5bf75a0c089d80098836736823c817bc649d442edc3b3f7cc1491"
     },
     {
       "path": "docs/09-Implementation/20-Full_Build_Decision_Register.md",
-      "sha256": "52dcc139f5df0d4571ab7771511cff63c5984c6d46b82c8c76ddbdb232f96d94"
+      "sha256": "bbb300b7b2d7ef932b183ec0189da1314acc8db0a4afc927940f2f7db3c3d295"
     },
     {
       "path": "docs/09-Implementation/21-GitHub_Delivery_Workflow.md",
-      "sha256": "04eb21715d9c09208c07aa6f4ceae147c306daa8d6c91bfd8d7874e92e0bd23c"
+      "sha256": "0c926e13e10dfd6c1995082a6d7a4318144b802c0928763c1a1e1dc97a435eb5"
+    },
+    {
+      "path": "docs/09-Implementation/22-CBA_Independent_Build_Sequence.md",
+      "sha256": "2d2da2c42a662c6a1ae46159621b2ff0f717b15f991d9653557ffd32d768d3b0"
     },
     {
       "path": "docs/09-Implementation/CHANGELOG.md",
-      "sha256": "a96dc261e74c2c06bc9ff28f09cc50a42deb9416cf256ba1a048abb787a0a019"
+      "sha256": "14e017e9d6e7f64f4dd0f3c0df6d535610a72d7bfd88463b934b0f2bef454e6a"
     },
     {
       "path": "docs/09-Implementation/README.md",
-      "sha256": "7a18c8a698796cd9ab1d1b295ab37e1727405fe3f292aae6f1bf409cfe354348"
+      "sha256": "4f3d643422762787ebf9dc39a8f4f2d991487770008ecb1c0a2ffb88e0789ffc"
     },
     {
       "path": "docs/10-Operations/01-Production_Operations_Model.md",
-      "sha256": "0d467bf62cf1d743bf572c012dd4f94bd8e089bec8a35c17647b8ac56d2f5859"
+      "sha256": "d191bc597d32bd40e5ff874180bf4c5f1998457b78a0353045b1baf6e5bc66af"
     },
     {
       "path": "docs/10-Operations/02-Incident_Management.md",
-      "sha256": "75683b7a29a41232a9ff7addd58bce840cd5a52cc0ceef4868d5e2d0f20fbe6e"
+      "sha256": "fa43aa142d4aedbd40f68fd0fab27219e3275aa5710bd2f4b77cf23cc335c1bf"
     },
     {
       "path": "docs/10-Operations/03-Monitoring_and_Alerting.md",
-      "sha256": "bc8d706282a2e9cc5f7864dc2f38a32d696f52e7d78248cf725fb21a9b760a32"
+      "sha256": "be75bf191ad2214324abf8154c5fa06347df5f084ff62948f5bc22b5acbbed41"
     },
     {
       "path": "docs/10-Operations/04-Service_Ownership_and_On_Call.md",
-      "sha256": "9bcc0546764041bd3020c40aeba85e6ebbedac00fd7337f866499292fff9b6ac"
+      "sha256": "b89ec6dbd15ee24e6b5163548f403d46efe924a0a404b9d59673401dc49ae58f"
     },
     {
       "path": "docs/10-Operations/05-Production_Access_Management.md",
-      "sha256": "8ed29b9f672c99482190c301e4a863e7aea180af0278c38b4f1bb0d486ce61d4"
+      "sha256": "fbcd1d338d6198e5e262d00ae9c919dd4da29cbe3d893dabdc217346e01b8be9"
     },
     {
       "path": "docs/10-Operations/06-Change_and_Maintenance_Management.md",
-      "sha256": "9f783dd73d71b097219f14aa81e15f93e977c931a6d081112a006fefbd2b4f1e"
+      "sha256": "7f6a740dfa4d8fb7b6b2dcfcddb6572565eb9da3a597764b323c7a91557c3e23"
     },
     {
       "path": "docs/10-Operations/07-Backup_and_Restore_Operations.md",
-      "sha256": "96820ca664577b764d2780387867b2af8da3576081ad69cc756927fd633848e2"
+      "sha256": "d351bd16f9d550acad8b1a5a68aad60847e4a6267b2cd5093cc7c9e00b2dc37f"
     },
     {
       "path": "docs/10-Operations/08-Disaster_Recovery.md",
-      "sha256": "78fd060f5cf6c62f4030442fd4ccfdf1372537a74e4099e2d558d00fd1a4518f"
+      "sha256": "53d7f68ef15a41c2fca418ddad60224e29b5e41306deb1a6009637a7fdcbdcba"
     },
     {
       "path": "docs/10-Operations/09-Capacity_and_Performance_Management.md",
-      "sha256": "e39923f52d337dcc916c53e2c7469a0cb22d57701be09b3c53bab3505ab750c3"
+      "sha256": "b90a8ee79384f7280900514e91ac89915f0cf582653ed5fb2240e97b5c52cc93"
     },
     {
       "path": "docs/10-Operations/10-Dependency_and_Integration_Operations.md",
-      "sha256": "2b4e07736a8280d6c344ca8d3a73f765a87358d90b83b69b2327869e21470abf"
+      "sha256": "0a5f581cbae0995448581e1844214066c7f98f37b0b2fdf7f275be94c7f54d71"
     },
     {
       "path": "docs/10-Operations/11-Security_Operations.md",
-      "sha256": "c494613db288e9c9deed321f3c806ee7ee300ed0738b038ff359379af7162aa1"
+      "sha256": "c5a33cab95ef6989448f2e6276fda823078b992307b6a50a11a23150349d29f7"
     },
     {
       "path": "docs/10-Operations/12-Operational_Runbook_Standards.md",
-      "sha256": "2f822a0e1810eeb91f25d5119d84062107dff11a3f68661ddfd73f5cded8d8d9"
+      "sha256": "edddfb372bf987eeb3425d4edb35d33aa828a655114ca74bf82afb281cb70b92"
     },
     {
       "path": "docs/10-Operations/13-Post_Incident_Review.md",
-      "sha256": "43efd0a55801d6ff7d0539e8142911d62da8d9f198c76e85a6f27fe7b71a9e30"
+      "sha256": "726d5a7071eac7faab386458c8f3b21753bf426e45fd1f4a908067bfcc8213e9"
     },
     {
       "path": "docs/10-Operations/14-Operational_Readiness_Review.md",
-      "sha256": "fb7aff469e783f371e88ce3b2cbc593761ab3da5a0e33eb73c1057703f84e688"
+      "sha256": "dc32147be91173db3e10123baa85b57bf755a4c5cf323be9a68b854bd0dbe692"
     },
     {
       "path": "docs/10-Operations/CHANGELOG.md",
-      "sha256": "cf25034a22563ec4ecfb4227f3ebe550ef292b9ccf05ba20e40eec8ad58fc88d"
+      "sha256": "98f541ed86823dbed0108bb6b36a30002ccbcd8758fa48d160180d83435d6375"
     },
     {
       "path": "docs/10-Operations/README.md",
-      "sha256": "703458acfeadb42f5fc05c36ca86304e07cc4046f16a81ae8c5bfd29e988496c"
+      "sha256": "6c50c6d36c6c6b7fb49425a20ade88db8b4054f49af282601cb438625ca10191"
+    },
+    {
+      "path": "docs/11-Build-Packs/README.md",
+      "sha256": "96af775486b02d77357dd4ef3f452c463cd7a8623dc4a5513058c5f170ae2da7"
     },
     {
       "path": "eslint.config.mjs",
@@ -888,28 +1132,40 @@
       "sha256": "ea96b48b1790ed8490379b60f81e053421e4a08490dce96a7bfd3cb0387aac92"
     },
     {
+      "path": "infra/compose/docker-compose.test.yml",
+      "sha256": "3efa431b6be20f9cadb04adcb3bf7bfe75747085445fa1ea51e8a00cbb1c823a"
+    },
+    {
       "path": "infra/keycloak/README.md",
       "sha256": "825b9fe395ce4b66afce026a30851f6619345a78d38498fc40067aee80ea0c08"
     },
     {
       "path": "ops/runbooks/README.md",
-      "sha256": "83407aa63f93c2170aeb53f685de457e517f3f2d40dc507c264906558bb2faa2"
+      "sha256": "edd8c455d6d0c551458a97a189665a7ec49189eefa3e2626a91c1d47e0faefcc"
+    },
+    {
+      "path": "ops/runbooks/notification-worker.md",
+      "sha256": "3b0da3e368eb5eba462bb2021ebe56384ddc6b9aa98a76cb062afbf5f7a8e959"
     },
     {
       "path": "package-lock.json",
-      "sha256": "3da4a4922881ea575d048d5990c2006704a0035531e98eb894cdf36c48352157"
+      "sha256": "63abc10102cb0bcb10521eb32d8e6a612a6e6ff67304431b4fd3b5b1f5ac2f9d"
     },
     {
       "path": "package.json",
-      "sha256": "86ba37955f6a3dd102363e7dcf19594f6aa7fb2f211dbaf268c7307bf3476196"
+      "sha256": "3210a91d10673c85dee7295d622af8c58922a56898e94eedc0823d5415b909fd"
     },
     {
       "path": "packages/adapter-fineract/package.json",
-      "sha256": "5d410f549c38a0fb59322fd81befe96ab54370e4e6fa388950516e4e45cef457"
+      "sha256": "c80fb94e5ef6a43c75666af8c3883fe7bd5396e230bb41ec6026c28f53f77243"
     },
     {
       "path": "packages/adapter-fineract/src/index.ts",
       "sha256": "f85d972da094289dfb79d130936a3c970595b1772298b5b59fe4ba4d03995d5e"
+    },
+    {
+      "path": "packages/adapter-fineract/src/probe.ts",
+      "sha256": "166b9bf99a2e927ca1af0a050f5199723bd61a87d348a03566f437f744961ed6"
     },
     {
       "path": "packages/adapter-fineract/tsconfig.json",
@@ -917,11 +1173,11 @@
     },
     {
       "path": "packages/contracts/package.json",
-      "sha256": "57b7e242671b0bf6a4b03ecf829fd931b02cfa57784054c707d8e1a84020e17a"
+      "sha256": "271c68007d2fa88222d15cef854b395ad131a3d070530ebc169372a33ac3ce9d"
     },
     {
       "path": "packages/contracts/src/index.ts",
-      "sha256": "87149440bd0b1bf0025e8734b67a713c14929d488bd71670163557faa90dfdf5"
+      "sha256": "1f86fb7a69929d6093f745031829811e4bf1d34218e9e868fefdf2c80bb981b0"
     },
     {
       "path": "packages/contracts/tsconfig.json",
@@ -929,23 +1185,43 @@
     },
     {
       "path": "schemas/events/README.md",
-      "sha256": "7bf2b88b77fac7b085ac730f0ea3d08a12b27a910cc2d224da46476dac82c4bf"
+      "sha256": "f9f84986b92cc8905b3385df4867c029533d37d26e02f789180beb08909abd5f"
     },
     {
       "path": "schemas/events/operational-request-outcome.v0.1.schema.json",
-      "sha256": "ba8572b427c33f0bc4ba136a9804bbedff0a83fb4d871b99d0cb11797c3771a1"
+      "sha256": "ff09ed768e49d42df23565c0ccb3e4c0988707dbf3140e7141d6c3d3dd102c72"
     },
     {
       "path": "schemas/openapi/README.md",
-      "sha256": "029adcf4ce706802c27c12b69bbfbee3de2e0cccce5ef4c8a4282b8fcac70dc7"
+      "sha256": "2f08e40859f69f7df2e3b15e8a4ad51917b895dfcf768e46141d08ede7cb4d76"
     },
     {
       "path": "schemas/openapi/mvp-read-and-status.openapi.json",
-      "sha256": "c197c87c5ab04b169eb18245bf49557d3f20f57f6cdd9085d85b9bae205ea2d0"
+      "sha256": "3a97f68a95318f9d856d43f7a332260f4b76a095ea2dd0cf57445d0d8c2f903a"
+    },
+    {
+      "path": "scripts/cba-probe.mjs",
+      "sha256": "03989c2cb3276055d94b5a0fa8e3ef8617e674839e407937c2fa455c3330b446"
+    },
+    {
+      "path": "scripts/db-test.sh",
+      "sha256": "058f74e34a2926cab6bd87a5f33f3f0354a35d09d70f17ca3f89de19ba2f957a"
+    },
+    {
+      "path": "scripts/db.sh",
+      "sha256": "19f1035590d30a6f08300a6d3e99dd23df1aebba3d202ba982ded8f4ab737b8e"
     },
     {
       "path": "scripts/fineract-probe.mjs",
-      "sha256": "bcbd7a1e40b1fbb80e0b0842362d82554ea8e2a58664fde0d2cf716e883da3e9"
+      "sha256": "8b679972c35bee56e5cf47e813ed73d6ffa7ae78d50e3d050d15804098301c07"
+    },
+    {
+      "path": "scripts/generate-release-manifest.mjs",
+      "sha256": "14d7e9d5be3c2a6b1ef7502416db204dc7fc05924be16f18a3054ba3811e7683"
+    },
+    {
+      "path": "scripts/verify.sh",
+      "sha256": "8183a818d77a259f1aa7ef076a0cb190e69ac2f3b5eb6b5d52754c9359a5e33e"
     },
     {
       "path": "scripts/vps-inventory.sh",
@@ -953,11 +1229,155 @@
     },
     {
       "path": "templates/Module_Implementation_Pack.md",
-      "sha256": "dc86d803e2a519bdfc3d262d7a1264eef94d6a642d697d05f756e3b6c77a94f2"
+      "sha256": "f0de60162d99fae302c5643822c01afea55c276adcb3cc16cf013d9b6d095bb9"
+    },
+    {
+      "path": "tests/api/app.test.mjs",
+      "sha256": "745ed6ffa2db91caf0ff7e552bbe2281b66611974f841b5e0eb52615d632c952"
+    },
+    {
+      "path": "tests/api/audit-route.test.mjs",
+      "sha256": "11580dc731f3d476d1b1ee2ae88eab08a6b124be73e30cc2eaec0c375cda3427"
+    },
+    {
+      "path": "tests/api/audit.test.mjs",
+      "sha256": "756673d1463f0575df91e0b1b1d3f966bdd0a2d0d7d2cc47b8e66be685a81edf"
+    },
+    {
+      "path": "tests/api/auth-middleware.test.mjs",
+      "sha256": "936b486395c53bf7d8404cdb1ddf8d4257f7265c7bbf6c3af9a2a45f6ac6492d"
+    },
+    {
+      "path": "tests/api/authorize.test.mjs",
+      "sha256": "833722e57ea15a5d35c21bdb2241fd2b4cf490655f681da0bccf2c23c09075e2"
+    },
+    {
+      "path": "tests/api/case-annotation-route.test.mjs",
+      "sha256": "1ecd97a3b5daf227797f81ad7b032e00a95afc7bd40848ece886e8dc1d60b7fa"
+    },
+    {
+      "path": "tests/api/case-annotations.test.mjs",
+      "sha256": "c896c9a30f06b67eeef03a243bbc930e501d8d876b7fe8e62b9cb7cf5dc6a5e6"
+    },
+    {
+      "path": "tests/api/case-route.test.mjs",
+      "sha256": "b6440c38ec4caa969424034c3a5fedade1f7dba58f393cd1b3824b8d13d8d417"
+    },
+    {
+      "path": "tests/api/case.test.mjs",
+      "sha256": "5a644ebf928b03989d9f3cacb419906d5c7856a679ef082613b70e4165022e2a"
+    },
+    {
+      "path": "tests/api/errors.test.mjs",
+      "sha256": "874617c64d05e01973a45b9bae530d351a193f30ee6a0932ef5230f2c0f1919e"
+    },
+    {
+      "path": "tests/api/idempotency.test.mjs",
+      "sha256": "ccb4320ae604c0dad861a8b624024bbb419641fdaf6d4177dd645128aefa0b95"
+    },
+    {
+      "path": "tests/api/logging.test.mjs",
+      "sha256": "b760b22dd7171783521c90fa8a6e4c3ccff208a79e913e70ad29924773aea34d"
+    },
+    {
+      "path": "tests/api/notification-route.test.mjs",
+      "sha256": "435d44a01d5380f3b268ea331031d0686bb0a3fac0597823d7b28a6038047e9a"
+    },
+    {
+      "path": "tests/api/notification-worker-status.test.mjs",
+      "sha256": "a474a5262b7b1708c402df9b8bc72d9821325d4a6a526f367bf85edc80e2ba4b"
+    },
+    {
+      "path": "tests/api/notification-worker.test.mjs",
+      "sha256": "ddec83d711aa58d1b0d2b3677e681ded751c631a3e212b4fb8f76b9f46354518"
+    },
+    {
+      "path": "tests/api/notification.test.mjs",
+      "sha256": "b9ee59a9a1b243ca7777de7449993bb703e7b6bc58e9f96f7418dc88ae246a41"
+    },
+    {
+      "path": "tests/api/outbox.test.mjs",
+      "sha256": "0c2fbc58c267734c9a96fdc93dfa33088f20e7bd42250334bd616bd70b8a3cbc"
+    },
+    {
+      "path": "tests/api/request-workflow.test.mjs",
+      "sha256": "1f7d2d1d4edcf2c8818e2d7c8f17bbdc1e09354680d6727ae34801d9db75a31b"
+    },
+    {
+      "path": "tests/api/token-fixture.mjs",
+      "sha256": "1163f3e5ec7c9d8a79c38d1a110647352f12406dfea97874d9a750f48481db1c"
+    },
+    {
+      "path": "tests/api/token.test.mjs",
+      "sha256": "f26c9bd0f667f9e94400a4e77c922a49ddedfe032f0b6f296b2f77e69a84d8e6"
+    },
+    {
+      "path": "tests/api/validation.test.mjs",
+      "sha256": "5546d9bacf7d29a973f48b5ea522eff5c52bb057277316255d523286ba469024"
+    },
+    {
+      "path": "tests/contract/cba-boundary.test.mjs",
+      "sha256": "eb2c209796ff12989c79666df1ea4cac218c5f3850c095e62c246c695c0c055d"
+    },
+    {
+      "path": "tests/contract/openapi.test.mjs",
+      "sha256": "226c2f51fe084ca461be314dcd513e0634a51d7ae04bfafd41398540ad76c3a8"
     },
     {
       "path": "tests/contract/probe.test.mjs",
-      "sha256": "354d14a110a43a7558e5a4bf7881a64097814775510a99f708b6c55bb5017b6c"
+      "sha256": "5ddde22954e03225d56aa94b7f3b575f547b8dee6ae474654bd9d6d00460fb30"
+    },
+    {
+      "path": "tests/contract/release-manifest.test.mjs",
+      "sha256": "2a3ecd5b879e381e06c998f615b3dd4f849b2aabcb014cba983b35eda5231a72"
+    },
+    {
+      "path": "tests/db/audit-route.test.mjs",
+      "sha256": "6c6f0077d25c2602431cec33b591b9780bdfb60dcbb366b6f0ad06cb84328954"
+    },
+    {
+      "path": "tests/db/audit-store.test.mjs",
+      "sha256": "084b39290c71fb61a283d358c652d1fc5ade60af6ffa7826b880dbf0d86fe626"
+    },
+    {
+      "path": "tests/db/case-annotation-store.test.mjs",
+      "sha256": "dae6837672c056370c71883113aff41e587d9d4891ff66ab847b5ab4662f85bd"
+    },
+    {
+      "path": "tests/db/case-store.test.mjs",
+      "sha256": "f8d1342c3dae513ef0e2e6141c54ee6cb798aee5c8f2b1222f9ee6dae192a9db"
+    },
+    {
+      "path": "tests/db/harness.mjs",
+      "sha256": "c3edfbf2895179ed7c7dbf0ce1b301cff22b61c9b0f99c01164be84c2a808733"
+    },
+    {
+      "path": "tests/db/idempotency-store.test.mjs",
+      "sha256": "7360dc4e8d0bcefc17833761382674d1aad08ff344ad6600be64b988280fb2fc"
+    },
+    {
+      "path": "tests/db/migrations.test.mjs",
+      "sha256": "564ac7fcc554e6040f007735adfd6b6c0217308d38e426338a4b0b883c07a10c"
+    },
+    {
+      "path": "tests/db/notification-store.test.mjs",
+      "sha256": "deb2944f3224207e1dcabe6dc6ef6bd038d3ec435f69435eaddd72c0838eca4a"
+    },
+    {
+      "path": "tests/db/notification-worker-status.test.mjs",
+      "sha256": "b63645c7eea8ce34a2eea5e52cea46a478652eba02b2cbec6ae878d0e235b7f8"
+    },
+    {
+      "path": "tests/db/notification-worker.test.mjs",
+      "sha256": "e2635f629575cee52335f5fb65ca9a0b28b51149781143267afab46d0dc52f4a"
+    },
+    {
+      "path": "tests/db/outbox-publisher.test.mjs",
+      "sha256": "775fb0f13e9acf8ad384d18d81895c11e11259b67d99b8b8a6de1dc1189dbedd"
+    },
+    {
+      "path": "tests/db/request-workflow-store.test.mjs",
+      "sha256": "26e185603ffff1201c31cb0201ff388ef8f8804184793ad4f9ffc3dec1fd2794"
     },
     {
       "path": "tests/e2e/README.md",

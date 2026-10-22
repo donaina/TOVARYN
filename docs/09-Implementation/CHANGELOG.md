@@ -1,7 +1,7 @@
 ---
 id: BOS-IMPL-CHANGELOG-001
 title: Implementation Documentation Changelog
-version: 1.12.0
+version: 1.13.0
 status: Active
 owner: Engineering Architecture
 category: Implementation
@@ -532,6 +532,17 @@ worker backlog/failure snapshot with optional threshold exits. It is the
 buildable B28 subset and does not claim dashboards, alert routing,
 unknown-outcome, auth-denial or Fineract health metrics. Full B28 remains blocked
 on B17/B26 and a CBA health source.
+
+## 1.13.0 — 2026-10-22
+
+Restored the release-manifest governance artifact and created the missing
+`docs/11-Build-Packs/` home. Added `npm run manifest:release`, which writes the
+manifest from `git ls-files`, sorts paths, hashes each tracked file with SHA-256,
+excludes the manifest itself and refuses secret-like filenames. Added a test that
+fails on missing/extra paths, wrong checksums, duplicates or version drift.
+Regenerated the manifest at version `0.14.0-draft` with 346 tracked files.
+Created the build-pack index with the required layout and an explicit statement
+that no module pack is approved. No release gate was claimed.
 
 ## 1.12.0 — 2026-10-22
 

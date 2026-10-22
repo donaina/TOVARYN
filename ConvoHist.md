@@ -302,14 +302,17 @@ Still-open discrepancies to flag (confirm before relying):
   local, never as a CI pass. Re-enable with `gh workflow enable check` once
   billing is resolved.
 - **Tracked work items (GitHub issues):**
-  - **#5** `type:security` — **resolved by PR
-    [#53](https://github.com/donaina/TOVARYN/pull/53):** Next.js `14.2.35`
-    upgraded to `16.4.2`, React to `19.3.1`, and `npm audit --audit-level=high`
-    now reports 0 vulnerabilities.
+  - **#5** `type:security` — **closed** by merge of PR
+    [#53](https://github.com/donaina/TOVARYN/pull/53) as `3eb18d9`: Next.js
+    `14.2.35` upgraded to `16.4.2`, React to `19.3.1`, and
+    `npm audit --audit-level=high` now reports 0 vulnerabilities.
   - **#6** `type:feature` — enforce the CBA-agnostic boundary ("works with any
     CBA"): the neutral `CbaAdapter` seam/guard and the neutral `probe:cba` runner
     are merged. Remaining: concrete adapter injection, capability method
     contracts (need B03 probes), and a second adapter target.
+  - **#54** `documentation` — restore the release manifest and build-pack
+    directory; draft PR [#55](https://github.com/donaina/TOVARYN/pull/55)
+    opened, not self-merged.
   - **#34** `type:feature` — B12.2 audit retention enforcement, **blocked on
     decision register D15** (the bank must choose the period; no duration is
     invented).
@@ -323,12 +326,14 @@ Still-open discrepancies to flag (confirm before relying):
   CBA-derived (B04b, B05b, B09, B10, B11, B15, B18–B24, B29) **stays behind
   B00 → B02 → B03**. Reference MVP §7.1/§7.2: TOVARYN owns workflow/approvals/
   cases/audit/outbox — no core needed to design or build those.
-- `docs/11-Build-Packs/` (referenced by the contract-pack spec) does not exist yet.
+- `docs/11-Build-Packs/` now exists with an index, required layout and review
+  rules. No module release pack has been reviewed or approved.
 - Branch protection / a `main` ruleset was **not** enabled: a required status
   check must have run successfully at least once, which cannot happen while
   Actions is deferred.
-- `docs/00-Governance/RELEASE_MANIFEST.json` checksums are **stale** (pre-rename)
-  and the manifest lists files not present in the tree; regenerate at next packaging.
+- `docs/00-Governance/RELEASE_MANIFEST.json` is regenerated from `git ls-files`
+  at `0.14.0-draft` (346 tracked files) and test-enforced for paths, checksums
+  and version drift. Run `npm run manifest:release` after any tracked-file change.
 - `package.json` engines, README and `.nvmrc` are aligned on Node 22 (>=22.0.0).
 
 ---
@@ -407,6 +412,29 @@ has barely started *building*. Judge progress by verified evidence in
 
 > Append newest entries at the **top** of this section. Format:
 > `### YYYY-MM-DD — <short title>` then bullet facts (state, changes, blockers, next).
+
+### 2026-10-22 — Release manifest restored; build-pack directory created
+- **Issue #54:** branch `chore/54-release-manifest`, draft PR
+  [#55](https://github.com/donaina/TOVARYN/pull/55) opened, not self-merged.
+- **Generator:** `npm run manifest:release` reads `git ls-files`, excludes the
+  manifest itself, sorts paths, hashes every tracked file with SHA-256 and
+  refuses secret-like paths (`.env`, `.pem`, `.key`, `.p12`, `.pfx`).
+- **Manifest:** regenerated at `0.14.0-draft` from 346 tracked files; no
+  self-entry and no untracked/build-output paths.
+- **Guard:** `tests/contract/release-manifest.test.mjs` fails on missing/extra
+  paths, duplicates, a self-entry, stale checksums or version drift from the
+  root changelog.
+- **Build packs:** created `docs/11-Build-Packs/README.md` with the required
+  layout, naming and review rules. No module release pack is approved.
+- **Evidence:** `npm ci` PASS (0 vulnerabilities); `npm run verify` PASS (lint,
+  typecheck, 313/313, build); `npm run test:db` 175/175. A deliberately removed
+  manifest entry made the test exit `1` with `missing: README.md`; the backup was
+  restored and the test passed 4/4.
+- **Caveats:** local gate only; no CI pass claimed. `npm run db:verify` remains
+  unavailable because Docker and `psql` are missing. No release baseline or
+  module pack approval is claimed.
+- **Next:** review/merge PR #55. Then return to issue #6 remaining work or the
+  next unblocked ticket.
 
 ### 2026-10-22 — Web security upgrade; Next.js 16 / React 19
 - **Issue #5:** branch `fix/5-next-security-upgrade`, draft PR
