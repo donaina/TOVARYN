@@ -14,8 +14,7 @@
 
 import { after, before, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
-
-import { recordAuditEvent } from "../../apps/api/src/persistence/audit-store.ts";
+import { randomUUID } from "node:crypto";
 import {
   createRetentionStore,
   readRetentionStatus
@@ -74,19 +73,22 @@ async function versionRows(pool) {
   return rows;
 }
 
-async function insertAudit(pool, resourceId, occurredAt, tenant = TENANT) {
-  await recordAuditEvent(pool, {
-    scope: "TENANT",
-    tenantId: tenant,
-    eventType: "BUSINESS_CONTROL",
-    action: "test.event",
-    outcome: "SUCCEEDED",
-    actor: { type: "SERVICE", id: "synthetic-service" },
-    resourceType: "OPERATIONAL_REQUEST",
-    resourceId,
-    sourceModule: "synthetic-test",
-    occurredAt
-  });
+/**
+ * Insert a synthetic event with explicit business and ingestion times. The
+ * public writer always lets the database set `recorded_at`; these fixtures need
+ * an old ingestion time to exercise retention, so they use a direct insert with
+ * synthetic values. Redaction is irrelevant to these plain test fields.
+ */
+async function insertAudit(pool, resourceId, { occurredAt, recordedAt = occurredAt, tenant = TENANT }) {
+  await pool.query(
+    `INSERT INTO audit_event
+       (id, scope, tenant_id, event_type, action, outcome, actor_type, actor_id,
+        resource_type, resource_id, source_module, occurred_at, recorded_at)
+     VALUES ($1, 'TENANT', $2, 'BUSINESS_CONTROL', 'test.event', 'SUCCEEDED',
+             'SERVICE', 'synthetic-service', 'OPERATIONAL_REQUEST', $3,
+             'synthetic-test', $4, $5)`,
+    [randomUUID(), tenant, resourceId, new Date(occurredAt), new Date(recordedAt)]
+  );
 }
 
 describe("retention store and status (PostgreSQL)", { skip: !hasDatabase }, () => {
@@ -331,11 +333,54 @@ describe("retention store and status (PostgreSQL)", { skip: !hasDatabase }, () =
     assert.equal(status.dueCount, 0);
   });
 
+  it("uses ingestion time, not producer event time, for eligibility", async () => {
+    await store.createPolicy(TENANT, policy(), ACTOR, AT);
+    await insertAudit(pool, "REQ-BACKDATED", {
+      occurredAt: "2026-01-01T00:00:00.000Z",
+      recordedAt: "2026-10-20T00:00:00.000Z"
+    });
+    await insertAudit(pool, "REQ-LATE-INGEST", {
+      occurredAt: "2026-10-20T00:00:00.000Z",
+      recordedAt: "2026-09-01T00:00:00.000Z"
+    });
+
+    const status = await store.status(TENANT, AUDIT_RETENTION_CATEGORY, AS_OF);
+    assert.equal(status.archiveCutoff, "2026-10-01T00:00:00.000Z");
+    assert.equal(status.dueCount, 1);
+    assert.equal(status.heldCount, 0);
+    assert.equal(status.eligibleCount, 1);
+  });
+
+  it("applies a time-scoped hold to ingestion time, not producer event time", async () => {
+    await store.createPolicy(TENANT, policy(), ACTOR, AT);
+    await insertAudit(pool, "REQ-1", {
+      occurredAt: "2026-10-20T00:00:00.000Z",
+      recordedAt: "2026-09-01T00:00:00.000Z"
+    });
+    await insertAudit(pool, "REQ-2", {
+      occurredAt: "2026-09-02T00:00:00.000Z",
+      recordedAt: "2026-09-02T00:00:00.000Z"
+    });
+    await store.createHold(
+      TENANT,
+      hold({
+        scopeFrom: "2026-09-01T00:00:00.000Z",
+        scopeTo: "2026-09-02T00:00:00.000Z"
+      }),
+      ACTOR
+    );
+
+    const status = await store.status(TENANT, AUDIT_RETENTION_CATEGORY, AS_OF);
+    assert.equal(status.dueCount, 2);
+    assert.equal(status.heldCount, 1);
+    assert.equal(status.eligibleCount, 1);
+  });
+
   it("counts due audit evidence at the archive cutoff and a category hold protects all of it", async () => {
     await store.createPolicy(TENANT, policy(), ACTOR, AT);
-    await insertAudit(pool, "REQ-1", "2026-09-01T00:00:00.000Z");
-    await insertAudit(pool, "REQ-2", "2026-09-02T00:00:00.000Z");
-    await insertAudit(pool, "REQ-3", "2026-10-15T00:00:00.000Z");
+    await insertAudit(pool, "REQ-1", { occurredAt: "2026-09-01T00:00:00.000Z" });
+    await insertAudit(pool, "REQ-2", { occurredAt: "2026-09-02T00:00:00.000Z" });
+    await insertAudit(pool, "REQ-3", { occurredAt: "2026-10-15T00:00:00.000Z" });
 
     const beforeHold = await store.status(TENANT, AUDIT_RETENTION_CATEGORY, AS_OF);
     assert.equal(beforeHold.archiveCutoff, "2026-10-01T00:00:00.000Z");
@@ -352,9 +397,9 @@ describe("retention store and status (PostgreSQL)", { skip: !hasDatabase }, () =
 
   it("matches a resource hold only to that resource and ignores a future hold", async () => {
     await store.createPolicy(TENANT, policy(), ACTOR, AT);
-    await insertAudit(pool, "REQ-1", "2026-09-01T00:00:00.000Z");
-    await insertAudit(pool, "REQ-2", "2026-09-02T00:00:00.000Z");
-    await insertAudit(pool, "REQ-3", "2026-09-03T00:00:00.000Z");
+    await insertAudit(pool, "REQ-1", { occurredAt: "2026-09-01T00:00:00.000Z" });
+    await insertAudit(pool, "REQ-2", { occurredAt: "2026-09-02T00:00:00.000Z" });
+    await insertAudit(pool, "REQ-3", { occurredAt: "2026-09-03T00:00:00.000Z" });
 
     await store.createHold(
       TENANT,
@@ -387,7 +432,7 @@ describe("retention store and status (PostgreSQL)", { skip: !hasDatabase }, () =
   it("isolates status by tenant and does not count another tenant's evidence or holds", async () => {
     await store.createPolicy(TENANT, policy(), ACTOR, AT);
     await store.createPolicy(OTHER_TENANT, policy(), ACTOR, AT);
-    await insertAudit(pool, "REQ-OTHER", "2026-09-01T00:00:00.000Z", OTHER_TENANT);
+    await insertAudit(pool, "REQ-OTHER", { occurredAt: "2026-09-01T00:00:00.000Z", tenant: OTHER_TENANT });
     await store.createHold(OTHER_TENANT, hold(), ACTOR);
 
     const status = await store.status(TENANT, AUDIT_RETENTION_CATEGORY, AS_OF);

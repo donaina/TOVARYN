@@ -338,6 +338,10 @@ async function loadHold(
 /**
  * Read-only eligibility snapshot. The caller owns the transaction; the CLI wraps
  * it in `BEGIN READ ONLY` so a status query cannot write through a mistake.
+ *
+ * Eligibility uses `recorded_at`, not the producer-supplied `occurred_at`. A
+ * backdated event must not become immediately deletable. Time-scoped holds use
+ * the same ingestion clock.
  */
 export async function readRetentionStatus(
   db: RetentionQueryable,
@@ -397,9 +401,9 @@ export async function readRetentionStatus(
   const cutoff = retentionCutoff(policy, asOf);
   const { rows } = await db.query(
     `SELECT
-       count(*) FILTER (WHERE e.occurred_at < $2)::int AS due,
+       count(*) FILTER (WHERE e.recorded_at < $2)::int AS due,
        count(*) FILTER (
-         WHERE e.occurred_at < $2
+         WHERE e.recorded_at < $2
            AND EXISTS (
              SELECT 1
                FROM retention_hold h
@@ -409,8 +413,8 @@ export async function readRetentionStatus(
                 AND h.effective_from <= $4
                 AND (h.resource_type IS NULL
                      OR (h.resource_type = e.resource_type AND h.resource_id = e.resource_id))
-                AND (h.scope_from IS NULL OR e.occurred_at >= h.scope_from)
-                AND (h.scope_to IS NULL OR e.occurred_at < h.scope_to)
+                AND (h.scope_from IS NULL OR e.recorded_at >= h.scope_from)
+                AND (h.scope_to IS NULL OR e.recorded_at < h.scope_to)
            )
        )::int AS held
      FROM audit_event e

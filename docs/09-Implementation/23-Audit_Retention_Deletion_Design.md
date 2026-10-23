@@ -1,7 +1,7 @@
 ---
 id: BOS-IMPL-RETENTION-DELETION-001
 title: Audit Retention Deletion Design (B12.2b)
-version: 0.1.0
+version: 0.1.1
 status: Draft
 owner: Architecture, Data & Security
 category: Implementation
@@ -45,14 +45,14 @@ reference build.
 
 ## 3. Findings that must be resolved first
 
-### 3.1 The status query uses the wrong clock for deletion
+### 3.1 The status query originally used the wrong clock for deletion
 
-B12.2a computes the cutoff and time-scoped hold matches from `occurred_at`.
+B12.2a computed the cutoff and time-scoped hold matches from `occurred_at`.
 `occurred_at` is supplied by the producer; a backdated event would appear due
 immediately. Deletion must use `recorded_at`, which the database sets when the
 row is inserted.
 
-**Required correction (B12.2a.1):**
+**Correction implemented by B12.2a.1 (issue #62):**
 
 - Use `recorded_at` for the archive cutoff and for `scope_from`/`scope_to` hold
   matching.
@@ -60,7 +60,9 @@ row is inserted.
 - Update the status response wording, runbook, tests and audit data-model text.
 - Keep `occurred_at` for search, display and cursor pagination.
 
-No deletion should be implemented on the current `occurred_at` query.
+The correction changes the read-only status query and the hold predicate only.
+No deletion path is added. A deletion implementation must still use
+`recorded_at`; reusing `occurred_at` would reintroduce the backdating defect.
 
 ### 3.2 Platform-scope events have no tenant policy
 
@@ -71,10 +73,11 @@ indefinitely retained until a separate platform-scope policy is approved.
 
 ### 3.3 Hold time basis is ambiguous
 
-The schema calls the range a record-time range, but the current query applies it
-to the business event time. This design assumes `recorded_at` for time-scoped
-holds. A legal requirement for business-time holds would need an explicit basis
-field and a separate review.
+The schema calls the range a record-time range. B12.2a originally applied it to
+the business event time; B12.2a.1 corrected that to `recorded_at` for both the
+status query and the pure hold-scope helper. This design assumes `recorded_at`
+for time-scoped holds. A legal requirement for business-time holds would need an
+explicit basis field and a separate review.
 
 ### 3.4 Backups are outside the boundary
 
@@ -310,7 +313,8 @@ No test uses real customer data. Fixtures are synthetic.
 
 ## 11. Rollout
 
-1. Merge B12.2a.1 (recorded-time correction) and verify the status query.
+1. B12.2a.1 (recorded-time correction) is implemented and verified; keep the
+   status query and any future deletion path on `recorded_at`.
 2. Accept or reject ADR-0013.
 3. If accepted, implement the role placeholders, `retention_run`, function and
    job behind disabled gates.
@@ -325,7 +329,9 @@ No test uses real customer data. Fixtures are synthetic.
 ## 12. Open decisions
 
 - Option A versus Option B.
-- `recorded_at` as the deletion clock and the B12.2a.1 correction.
+- `recorded_at` as the deletion clock. The B12.2a.1 correction has switched the
+  read-only status and time-scoped holds; ADR-0013 must still accept the clock
+  for deletion.
 - How `retention_run` itself is retained.
 - Platform-scope audit evidence.
 - Role ownership and credential provisioning.

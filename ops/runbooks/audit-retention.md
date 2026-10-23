@@ -4,12 +4,13 @@ This runbook covers the **read-only** audit retention snapshot. It is not a
 deletion job. No retention duration is seeded and no audit row is removed by this
 command.
 
-**Current limitation.** The B12.2a status query measures the cutoff and
-time-scoped holds from `occurred_at`, which is supplied by the producer. B12.2b
-requires database-controlled `recorded_at` and a B12.2a.1 correction before any
-deletion path is built. Do not treat the current due count as authorization to
-delete. See [ADR-0013](../../adr/ADR-0013-audit-retention-deletion-boundary.md)
-and the [B12.2b design](../../docs/09-Implementation/23-Audit_Retention_Deletion_Design.md).
+**Time basis.** B12.2a.1 corrected the cutoff and time-scoped holds to use
+database-controlled `recorded_at`, not the producer-supplied `occurred_at`. A
+backdated event therefore cannot appear immediately due. Do not treat the due
+count as authorization to delete: deletion is still absent, and B12.2b remains
+blocked on ADR-0013 acceptance and **D15**. See
+[ADR-0013](../../adr/ADR-0013-audit-retention-deletion-boundary.md) and the
+[B12.2b design](../../docs/09-Implementation/23-Audit_Retention_Deletion_Design.md).
 
 ## What exists
 
@@ -48,9 +49,9 @@ holds. The command opens a `READ ONLY` transaction.
 
 - **Policy: not configured** — no duration has been supplied. Nothing is due.
 - **enabled: false** — a policy exists but the future job must not act on it.
-- **Archive cutoff** — records with `occurred_at` earlier than this are due under
-  the supplied policy. `occurred_at` is the event time supplied by the producer,
-  not the database recording time.
+- **Archive cutoff (recorded_at)** — records with `recorded_at` earlier than this
+  are due under the supplied policy. `recorded_at` is the database ingestion
+  time, not the producer-supplied business event time.
 - **Due / held / eligible** — all due, due and covered by an active hold, and
   due minus held.
 - **Active holds** — holds effective at `--as-of` and not released.
@@ -66,7 +67,7 @@ released hold cannot be reopened. Release requires an actor and a reason.
 
 A hold applies while `effective_from <= as-of` and `released_at IS NULL`. It is
 category-wide unless it names a `resource_type` + `resource_id` pair and/or a
-half-open record-time range.
+half-open record-time range; that range is matched against `recorded_at`.
 
 ## Configuration boundary
 

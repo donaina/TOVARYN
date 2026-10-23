@@ -1,5 +1,21 @@
 # TOVARYN Database Changelog
 
+## v1.8.1-draft — 2026-10-23
+
+Corrected retention eligibility to use ingestion time (ticket B12.2a.1, issue
+#62).
+
+`0012_audit_recorded_time_index.sql`:
+
+- Adds `audit_event_tenant_recorded_idx` on `(tenant_id, recorded_at, id)`.
+- Supports the status cutoff and future deletion filter by tenant and ingestion
+  time.
+
+The status query and time-scoped hold predicate now use `recorded_at` rather than
+the producer-supplied `occurred_at`. A backdated business event cannot become
+immediately eligible. The append-only triggers, retention tables and seeded
+state are unchanged; no row is deleted and no duration is added.
+
 ## v1.8.0-draft — 2026-10-23
 
 Added retention configuration and legal hold (ticket B12.2a).

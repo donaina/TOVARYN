@@ -15,6 +15,7 @@ import {
   validateRetentionPolicyInput
 } from "../../apps/api/src/domain/retention.ts";
 import {
+  formatRetentionStatus,
   parseRetentionStatusCommand,
   RetentionStatusUsageError
 } from "../../apps/api/src/worker/retention-status.ts";
@@ -134,7 +135,7 @@ test("hold effect covers resource and time bounds without leaking past the half-
     holdCovers(scoped, {
       resourceType: "OPERATIONAL_REQUEST",
       resourceId: "REQ-1",
-      occurredAt: "2026-10-01T12:00:00.000Z"
+      recordedAt: "2026-10-01T12:00:00.000Z"
     }),
     true
   );
@@ -142,7 +143,7 @@ test("hold effect covers resource and time bounds without leaking past the half-
     holdCovers(scoped, {
       resourceType: "OPERATIONAL_REQUEST",
       resourceId: "REQ-2",
-      occurredAt: "2026-10-01T12:00:00.000Z"
+      recordedAt: "2026-10-01T12:00:00.000Z"
     }),
     false
   );
@@ -150,7 +151,7 @@ test("hold effect covers resource and time bounds without leaking past the half-
     holdCovers(scoped, {
       resourceType: "OPERATIONAL_REQUEST",
       resourceId: "REQ-1",
-      occurredAt: "2026-10-02T00:00:00.000Z"
+      recordedAt: "2026-10-02T00:00:00.000Z"
     }),
     false
   );
@@ -162,6 +163,25 @@ test("cutoff is computed from the supplied archive duration, not a default", () 
     "2026-10-01T00:00:00.000Z"
   );
   assert.throws(() => retentionCutoff({ archiveRetentionDays: 30 }, "not-a-time"), RangeError);
+});
+
+test("status output names the ingestion clock and never implies deletion", () => {
+  const output = formatRetentionStatus({
+    tenantId: TENANT,
+    dataCategory: AUDIT_RETENTION_CATEGORY,
+    asOf: "2026-10-31T00:00:00.000Z",
+    supported: true,
+    configured: true,
+    enabled: false,
+    policyVersion: 1,
+    archiveCutoff: "2026-10-01T00:00:00.000Z",
+    dueCount: 2,
+    heldCount: 1,
+    eligibleCount: 1,
+    activeHoldCount: 1
+  });
+  assert.match(output, /Archive cutoff \(recorded_at\): 2026-10-01T00:00:00\.000Z/);
+  assert.match(output, /Deletion: not implemented in B12\.2a/);
 });
 
 test("status command requires an explicit tenant and defaults only the category", () => {

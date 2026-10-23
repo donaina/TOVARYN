@@ -1,7 +1,7 @@
 ---
 id: BOS-IMPL-CHANGELOG-001
 title: Implementation Documentation Changelog
-version: 1.17.0
+version: 1.18.0
 status: Active
 owner: Engineering Architecture
 category: Implementation
@@ -532,6 +532,18 @@ worker backlog/failure snapshot with optional threshold exits. It is the
 buildable B28 subset and does not claim dashboards, alert routing,
 unknown-outcome, auth-denial or Fineract health metrics. Full B28 remains blocked
 on B17/B26 and a CBA health source.
+
+## 1.18.0 — 2026-10-23
+
+Corrected the B12.2a retention clock (B12.2a.1, issue #62). The read-only status
+cutoff and time-scoped legal-hold predicate now use database-controlled
+`recorded_at`, not the producer-supplied `occurred_at`; a backdated event can no
+longer appear immediately due. Added
+`0012_audit_recorded_time_index.sql` with `(tenant_id, recorded_at, id)`, changed
+the pure `holdCovers` helper to take `recordedAt`, and added regression tests for
+both backdated and late-ingested events. Updated the audit/retention docs,
+runbook and ADR-0013 status notes without accepting the ADR. No deletion path,
+role grant or duration is added.
 
 ## 1.17.0 — 2026-10-23
 
