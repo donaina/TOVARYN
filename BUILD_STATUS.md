@@ -9,7 +9,7 @@ production banking operation is enabled.
 
 - **B01** repository scaffold, workspace packages, lint/typecheck/test/build.
 - **Governance artifacts (issue #54)** reproducible release manifest generated
-  from 363 tracked files and test-enforced for path, checksum and version drift;
+  from 365 tracked files and test-enforced for path, checksum and version drift;
   `docs/11-Build-Packs/` index created. No module release pack is approved and no
   release baseline is claimed.
 - **Web security baseline (issue #5)** Next.js 16.4.2 and React 19.3.1;
@@ -80,9 +80,12 @@ production banking operation is enabled.
   variables, template body or error message. Full B28 remains blocked.
 
 Current local evidence: `npm run verify` passes lint, typecheck, 347/347 pure
-tests and the build; `npm run test:db` passes 210/210 against a disposable
-PostgreSQL and applies all eleven migrations from empty in its scratch databases.
-`npm run db:verify` could not run because the Docker daemon is unavailable in
+tests and the build. The B12.2a final gate also passed `npm run test:db` 210/210
+against a disposable PostgreSQL, applying all eleven migrations from empty in its
+scratch databases. The later docs-only B12.2b design slice re-ran `npm run verify`
+(347/347) but did not rerun the database suite: the disposable server was no
+longer running (`ECONNREFUSED 127.0.0.1:54331`). No code changed in that slice.
+`npm run db:verify` still cannot run because the Docker daemon is unavailable in
 this shell (`postgres:16-alpine` cannot be started); `psql` is also not installed.
 That is a missing local tool, not a passing gate.
 
@@ -96,6 +99,9 @@ That is a missing local tool, not a passing gate.
 - **B12.2b** audit retention deletion/archival: decision register D15 must supply
   durations and the append-only/operator-role design must be reviewed before a
   deletion job is enabled. B12.2a configuration, holds and status are implemented.
+  The proposed boundary is ADR-0013 and the B12.2b design; both are
+  proposed/draft, not accepted. The design also requires B12.2a.1 to switch the
+  eligibility clock from `occurred_at` to `recorded_at` before any deletion.
 - **B27b.2** business-event triggers and known-vs-provisional timing: the
   request workflow emits audit/outbox events (B13c) and withdrawal has an HTTP
   command path, but there is still no approval/execution command path, no

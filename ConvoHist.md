@@ -321,11 +321,12 @@ Still-open discrepancies to flag (confirm before relying):
   - **#58** `type:feature` — **closed** by merge of PR
     [#59](https://github.com/donaina/TOVARYN/pull/59) as `ef1b48d`: B04a.2 maker
     withdrawal with idempotency and transactional evidence.
-  - **#34** `type:feature` — B12.2 audit retention. **B12.2a** implements
-    configuration, legal hold and read-only status in draft PR
-    [#60](https://github.com/donaina/TOVARYN/pull/60); **B12.2b** deletion/archival
-    remains blocked on the append-only/operator-role design and **D15**. No
-    duration is invented.
+  - **#34** `type:feature` — B12.2 audit retention. **B12.2a** merged as
+    `248f445` (PR [#60](https://github.com/donaina/TOVARYN/pull/60)):
+    configuration, legal hold and read-only status. **B12.2b** deletion/archival
+    remains blocked on the append-only/operator-role design and **D15**. ADR-0013
+    and the B12.2b design are proposed/draft, not accepted. No duration is
+    invented.
   - **#39** `type:feature` — B25b internal comments and append-only evidence
     references; closes on merge of its PR.
 - **Re-sequenced build order (2026-10-18):** see
@@ -342,7 +343,7 @@ Still-open discrepancies to flag (confirm before relying):
   check must have run successfully at least once, which cannot happen while
   Actions is deferred.
 - `docs/00-Governance/RELEASE_MANIFEST.json` is regenerated from `git ls-files`
-  at `0.14.0-draft` (363 tracked files) and test-enforced for paths, checksums
+  at `0.14.0-draft` (365 tracked files) and test-enforced for paths, checksums
   and version drift. Run `npm run manifest:release` after any tracked-file change.
 - `package.json` engines, README and `.nvmrc` are aligned on Node 22 (>=22.0.0).
 
@@ -423,10 +424,40 @@ has barely started *building*. Judge progress by verified evidence in
 > Append newest entries at the **top** of this section. Format:
 > `### YYYY-MM-DD — <short title>` then bullet facts (state, changes, blockers, next).
 
+### 2026-10-23 — B12.2b deletion/archival design package
+- **Issue #34:** branch `docs/34-retention-deletion-design`; draft PR pending.
+  This is a design-only slice; #34 remains open.
+- **Artifacts:** proposed
+  [ADR-0013](adr/ADR-0013-audit-retention-deletion-boundary.md) and
+  `docs/09-Implementation/23-Audit_Retention_Deletion_Design.md`. Both are
+  proposed/draft, not accepted.
+- **Proposed boundary:** row-level controlled deletion through a dedicated
+  retention role and an owned `SECURITY DEFINER` function, disabled by default,
+  one append-only `retention_run` row per batch. Partition drop is the deferred
+  scale option. No option is approved.
+- **Critical finding:** B12.2a's status query uses producer-supplied `occurred_at`
+  for the cutoff and time-scoped holds. Deletion must use database-controlled
+  `recorded_at`; a B12.2a.1 correction is required before any deletion path.
+- **Other gaps surfaced:** platform-scope events have no tenant policy; hold
+  time-basis is ambiguous; backups/replicas are outside a primary delete; the
+  reference build has no production role split; policy/hold administration still
+  has no public route.
+- **Not included:** no migration, function, job, API route, role grant or
+  duration. `audit_event` remains append-only and no row is deleted.
+- **Evidence:** `npm run verify` passed lint, typecheck, 347/347 pure tests and
+  the build; the release manifest covers 365 tracked files; changed-document
+  relative links resolve. `npm run test:db` was not a pass: the disposable
+  PostgreSQL was no longer running (`ECONNREFUSED 127.0.0.1:54331`). No code
+  changed, and the B12.2a final gate had passed 210/210 before the server stopped.
+- **Next:** open the draft PR against #34 and request architecture/security/data
+  review. No self-merge. No deletion implementation until ADR-0013, D15 and the
+  enablement gates are resolved.
+
 ### 2026-10-23 — B12.2a retention configuration and legal hold
-- **Issue #34:** branch `feat/34-retention-config`; draft PR
-  [#60](https://github.com/donaina/TOVARYN/pull/60) opened at `614e30c`, not
-  self-merged. This is the non-destructive half; #34 stays open for B12.2b.
+- **Issue #34:** **merged** in PR
+  [#60](https://github.com/donaina/TOVARYN/pull/60) as `248f445` on 2026-10-23.
+  Branch deleted locally and remotely. This is the non-destructive half; #34
+  stays open for B12.2b.
 - **Scope:** policy configuration, immutable policy versions, legal holds and a
   read-only eligibility status. No deletion, archival, API route or seeded
   duration.
@@ -453,8 +484,8 @@ has barely started *building*. Judge progress by verified evidence in
   tracked files. The status CLI was smoke-tested against a scratch database with
   no policy and reported no cutoff, zero due and zero holds. This is local
   evidence, not a CI pass.
-- **Next:** request human review of PR #60; do not self-merge. #34 stays open for
-  B12.2b deletion/archival after the operator-role/partition design and D15.
+- **Next:** B12.2b design package opened for review; no deletion implementation.
+  #34 stays open until the design, D15 and the enablement gates are resolved.
 
 ### 2026-10-22 — B04a.2 maker withdrawal
 - **Issue #58:** **merged** in PR

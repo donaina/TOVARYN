@@ -4,6 +4,13 @@ This runbook covers the **read-only** audit retention snapshot. It is not a
 deletion job. No retention duration is seeded and no audit row is removed by this
 command.
 
+**Current limitation.** The B12.2a status query measures the cutoff and
+time-scoped holds from `occurred_at`, which is supplied by the producer. B12.2b
+requires database-controlled `recorded_at` and a B12.2a.1 correction before any
+deletion path is built. Do not treat the current due count as authorization to
+delete. See [ADR-0013](../../adr/ADR-0013-audit-retention-deletion-boundary.md)
+and the [B12.2b design](../../docs/09-Implementation/23-Audit_Retention_Deletion_Design.md).
+
 ## What exists
 
 - `retention_policy` — per-tenant, per-category active and archive durations,

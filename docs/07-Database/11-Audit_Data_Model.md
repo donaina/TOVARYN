@@ -838,7 +838,7 @@ production has no equivalent path in the application.
    now provides per-category configuration, append-only policy versions, legal
    holds and a read-only eligibility status (57.8). The deletion/archival job,
    audited deletion and its metrics remain **B12.2b**; they must not bypass the
-   append-only guard until the operator-role and archive design is reviewed.
+   append-only guard until the operator-role and archive design is reviewed.\n   [ADR-0013](../../adr/ADR-0013-audit-retention-deletion-boundary.md) and the\n   [B12.2b design](../09-Implementation/23-Audit_Retention_Deletion_Design.md)\n   are **Proposed/Draft**, not accepted. The design also identifies that the\n   deletion clock must be `recorded_at`, not the producer-supplied\n   `occurred_at`; B12.2a's status query needs that correction before deletion.
 2. **Cryptographic integrity** (§51). Mechanism requires architecture review.
 3. **Secondary resource references** (§12).
 4. **Export and evidence packages** (§49/§50).
@@ -885,7 +885,10 @@ of B12.2. They seed nothing and delete nothing.
   design a controlled exception or partition lifecycle, keep it disabled by
   default, record one audited run per batch, and preserve retention evidence
   from its own deletion. Deployment role separation is part of that review, not
-  an assumption of this slice.
+  an assumption of this slice. The proposed boundary is in
+  [ADR-0013](../../adr/ADR-0013-audit-retention-deletion-boundary.md) and the
+  [B12.2b design](../09-Implementation/23-Audit_Retention_Deletion_Design.md).
+  Neither is accepted, and neither authorizes deletion.
 - **No durations.** D15 remains open. The read-only status may report a cutoff
   for a synthetic test policy, but no production policy, hold or duration is
   shipped in this repository.

@@ -37,7 +37,7 @@
     },
     {
       "path": "BUILD_STATUS.md",
-      "sha256": "7c931c3ee6a4daede278121951584edaebf46184dbadcee56391282d574d398c"
+      "sha256": "210fe81fc73b2902717b5b1188974adb28e54b3668f4ba6479fb872ab79f12d2"
     },
     {
       "path": "CHANGELOG.md",
@@ -53,7 +53,7 @@
     },
     {
       "path": "ConvoHist.md",
-      "sha256": "e49d1375a42bdeefb3bcf1023d107604eaf5e0ef87f871be020d8504163289a8"
+      "sha256": "58a413a344ab8b5efb5d178b6ad7952e4242d3421f1dc6c9bd9b97948895c1fd"
     },
     {
       "path": "LICENSE",
@@ -112,8 +112,12 @@
       "sha256": "bf1c6da3e68f12d4711dce03c41f519c971daa432a90631024c890ef858939e7"
     },
     {
+      "path": "adr/ADR-0013-audit-retention-deletion-boundary.md",
+      "sha256": "ca3e0efcedf5d03ca304055c6584e1e4b35260eeadf5123d82386c9c470f53d2"
+    },
+    {
       "path": "adr/README.md",
-      "sha256": "66c6fcbb260d8be63eb5540fa5fda1796379889893a2f3f77c438ccfb2035c0e"
+      "sha256": "232db9b897c932bdc89ca036edea3bb6c452a6e7c87899edd733f6153b46f3c2"
     },
     {
       "path": "apps/api/package.json",
@@ -409,7 +413,7 @@
     },
     {
       "path": "docs/00-Governance/Master_Documentation_Index.md",
-      "sha256": "dfafb85d816c137abedeb797be8aec1486bf1fcb487ea224057dae3e712a6d85"
+      "sha256": "8da21e0b5707e4295473d2c51b752f0c5b54e05784ff559b2ca56aadde4e6760"
     },
     {
       "path": "docs/00-Governance/Release_Baseline_and_Closure.md",
@@ -713,7 +717,7 @@
     },
     {
       "path": "docs/04-Architecture/CHANGELOG.md",
-      "sha256": "00a7a7f3648f18ae9ea28abd9cf42b989aaa8ea7f86434121feec0a6af4b54af"
+      "sha256": "5ce10a86db29391633a581a372f50bcf638b06203c39591c654a3b2db63afaf8"
     },
     {
       "path": "docs/04-Architecture/README.md",
@@ -901,7 +905,7 @@
     },
     {
       "path": "docs/07-Database/09-Data_Retention_and_Archival.md",
-      "sha256": "b85e09fe8ba7492b098051fc3c9f63866fa957ea96f1920445a194e4ebb4f050"
+      "sha256": "53456650dae8d8f221e5290dd70119e9493eafa98942c2f3cb0de81ef1c97aa1"
     },
     {
       "path": "docs/07-Database/10-Backup_and_Recovery.md",
@@ -909,7 +913,7 @@
     },
     {
       "path": "docs/07-Database/11-Audit_Data_Model.md",
-      "sha256": "97198549594f610d727b4fd0fb4fcaa2c0226e922d2dc997e98f3aac323a07dc"
+      "sha256": "62eadb28b41ba124ffff1b5a1f56a975dfb98e8d063525f2a54d22e3cd991bb7"
     },
     {
       "path": "docs/07-Database/12-Reference_Data_Model.md",
@@ -1073,7 +1077,7 @@
     },
     {
       "path": "docs/09-Implementation/20-Full_Build_Decision_Register.md",
-      "sha256": "bbb300b7b2d7ef932b183ec0189da1314acc8db0a4afc927940f2f7db3c3d295"
+      "sha256": "c7777d8e9104a5b2d3750c3b6e1a1f591450438fad518c92460716884514d7b7"
     },
     {
       "path": "docs/09-Implementation/21-GitHub_Delivery_Workflow.md",
@@ -1081,11 +1085,15 @@
     },
     {
       "path": "docs/09-Implementation/22-CBA_Independent_Build_Sequence.md",
-      "sha256": "6d7894dd5cd5432d5d407d5590b0217bcd548c65c6ecdcf07a28a1194e4bdc68"
+      "sha256": "6d3106488a49c528e04aef8387bd4c7f49001c9c5cb695c48fc5416713b9b54d"
+    },
+    {
+      "path": "docs/09-Implementation/23-Audit_Retention_Deletion_Design.md",
+      "sha256": "d0cbdbc403cea0eeed9eed8231766c5f31f3140cea9cb5f0e258f6cdfa21aff9"
     },
     {
       "path": "docs/09-Implementation/CHANGELOG.md",
-      "sha256": "f46bebe20b57584c614196a182e84f2f6edf43b2c8fb152731a146fa0616a2da"
+      "sha256": "a4c0f83898c6d7559e9c95f2da4b789bbf35c2de1961bb5ca51d3ed2e5c8bfa4"
     },
     {
       "path": "docs/09-Implementation/README.md",
@@ -1185,7 +1193,7 @@
     },
     {
       "path": "ops/runbooks/audit-retention.md",
-      "sha256": "f12700c852e95dd4b64f6d5d2479a230b0beb3a1c06d6f62e1ffa2bc94e1fd1e"
+      "sha256": "145a0f0c61dd1284180fa0685a012f27a428c30bceeb6c05ed4fc1dde61ebad2"
     },
     {
       "path": "ops/runbooks/notification-worker.md",
