@@ -324,9 +324,10 @@ Still-open discrepancies to flag (confirm before relying):
   - **#34** `type:feature` — B12.2 audit retention. **B12.2a** merged as
     `248f445` (PR [#60](https://github.com/donaina/TOVARYN/pull/60)):
     configuration, legal hold and read-only status. **B12.2b** deletion/archival
-    remains blocked on the append-only/operator-role design and **D15**. ADR-0013
-    and the B12.2b design are proposed/draft, not accepted. No duration is
-    invented.
+    remains blocked on the append-only/operator-role design and **D15**.
+    ADR-0013 and the B12.2b design are proposed/draft in PR
+    [#61](https://github.com/donaina/TOVARYN/pull/61), not accepted. No duration
+    is invented.
   - **#39** `type:feature` — B25b internal comments and append-only evidence
     references; closes on merge of its PR.
 - **Re-sequenced build order (2026-10-18):** see
@@ -425,8 +426,9 @@ has barely started *building*. Judge progress by verified evidence in
 > `### YYYY-MM-DD — <short title>` then bullet facts (state, changes, blockers, next).
 
 ### 2026-10-23 — B12.2b deletion/archival design package
-- **Issue #34:** branch `docs/34-retention-deletion-design`; draft PR pending.
-  This is a design-only slice; #34 remains open.
+- **Issue #34:** branch `docs/34-retention-deletion-design`; draft PR
+  [#61](https://github.com/donaina/TOVARYN/pull/61) opened at `d2d5232`, not
+  self-merged. This is a design-only slice; #34 remains open.
 - **Artifacts:** proposed
   [ADR-0013](adr/ADR-0013-audit-retention-deletion-boundary.md) and
   `docs/09-Implementation/23-Audit_Retention_Deletion_Design.md`. Both are
