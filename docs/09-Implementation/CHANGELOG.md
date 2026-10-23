@@ -1,7 +1,7 @@
 ---
 id: BOS-IMPL-CHANGELOG-001
 title: Implementation Documentation Changelog
-version: 1.14.0
+version: 1.15.0
 status: Active
 owner: Engineering Architecture
 category: Implementation
@@ -532,6 +532,21 @@ worker backlog/failure snapshot with optional threshold exits. It is the
 buildable B28 subset and does not claim dashboards, alert routing,
 unknown-outcome, auth-denial or Fineract health metrics. Full B28 remains blocked
 on B17/B26 and a CBA health source.
+
+## 1.15.0 — 2026-10-22
+
+Implemented B04a.2, the reviewed maker withdrawal command. Added
+`POST /api/v1/phone-change-requests/{requestId}/withdraw` with authentication but
+no static permission, tenant/branch/maker enforcement in the domain, required
+`expected_version` and `Idempotency-Key`, normalized body validation, and a
+`200 CANCELLED` receipt. The state change, `request.withdrawn` audit event,
+`workflow.instance.withdrawn` outbox event and completed idempotency record commit
+in one transaction. Same-key replay returns the terminal state without a second
+effect; a failed command rolls the claim back. Added API boundary and PostgreSQL
+tests for denial, stale version, terminal state, replay, payload conflict, retry
+and concurrent same-key submission. Approval, rejection and creation routes
+remain unmounted. No CBA call, operation lifecycle or notification trigger was
+added.
 
 ## 1.14.0 — 2026-10-22
 

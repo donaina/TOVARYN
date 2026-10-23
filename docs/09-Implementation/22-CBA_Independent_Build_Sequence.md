@@ -74,7 +74,7 @@ prototyped against the CBA-independent state machine but not released.
 | Ticket | State |
 |---|---|
 | B05a, B06, B07 | Implemented and locally verified. |
-| B04a (request contract) | Contract implemented. **B04a.1** implements the read-only detail and tenant queue routes; approval, rejection, withdrawal and creation routes remain unmounted. The mutation contract still needs product/integration review; approval also needs B15. |
+| B04a (request contract) | Contract implemented. **B04a.1** implements the read-only detail and tenant queue routes; **B04a.2** implements the reviewed maker withdrawal command with idempotency and transactional evidence. Approval, rejection and creation routes remain unmounted; rejection still needs product/integration review and approval needs B15. |
 | B08a (authorization core) | Implemented; real claim mapping and Keycloak remain B08b. |
 | B12 (audit) | Implemented: append-only writer, redaction, authorized query. |
 | B13a, B13a.1, B13b | Implemented. |

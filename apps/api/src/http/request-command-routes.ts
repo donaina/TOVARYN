@@ -1,0 +1,203 @@
+// Maker withdrawal route (ticket B04a.2).
+//
+// POST /api/v1/phone-change-requests/{requestId}/withdraw
+//
+// The contract deliberately declares no required permission: retracting your own
+// undecided request is object-controlled. The route therefore authenticates, but
+// does not add a capability. The domain's `withdraw` rule is the authorization:
+// tenant scope, branch scope and "only the maker".
+//
+// The route is a boundary only. It validates the allowlisted body and the
+// Idempotency-Key, then hands a normalized command to RequestCommandService,
+// which owns the transaction that couples the state change, evidence and key.
+
+import type { Express, Request, RequestHandler } from "express";
+
+import { authenticate, principalOf } from "../auth/middleware.js";
+import type { TokenVerifier } from "../auth/verify.js";
+import { validateIdempotencyKey, requestFingerprint } from "../domain/idempotency.js";
+import type { RequestCommandIdempotency } from "../domain/request-workflow.js";
+import type { RequestCommandError, RequestCommandService } from "../persistence/request-command-service.js";
+import { correlationIdOf } from "./correlation.js";
+import { workflowErrorToApiError, idempotencyKeyErrorToApiError } from "./domain-error-mapping.js";
+import {
+  ApiError,
+  idempotencyKeyReusedError,
+  idempotencyRecordExpiredError,
+  invalidStateError,
+  tenantContextRequiredError,
+  validationError
+} from "./errors.js";
+import type { ErrorDetail } from "./errors.js";
+import { unknownKeys, validateObject } from "./validation.js";
+
+export interface RequestCommandRoutesOptions {
+  verifier: TokenVerifier;
+  service: RequestCommandService;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const WITHDRAW_FIELDS = ["expected_version", "reason"] as const;
+
+interface WithdrawBody {
+  expectedVersion: number;
+  reason?: string;
+}
+
+type IdempotencyRead =
+  | { ok: true; value: RequestCommandIdempotency }
+  | { ok: false; error: ApiError };
+
+function parseWithdrawBody(req: Request): WithdrawBody | ErrorDetail[] {
+  const body: unknown = req.body ?? {};
+  if (body === null || typeof body !== "object" || Array.isArray(body)) {
+    return [{ field: "body", code: "must_be_object", message: "The request body must be a JSON object." }];
+  }
+
+  const details = [
+    ...unknownKeys(body, WITHDRAW_FIELDS),
+    ...validateObject(body, [
+      { field: "expected_version", required: true, type: "number" },
+      { field: "reason", type: "string", maxLength: 500 }
+    ])
+  ];
+
+  const source = body as Record<string, unknown>;
+  if (source.reason === null) {
+    details.push({ field: "reason", code: "must_be_string", message: "reason must be a string." });
+  }
+
+  const expectedVersion = source.expected_version;
+  if (typeof expectedVersion === "number") {
+    if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 0) {
+      details.push({
+        field: "expected_version",
+        code: "invalid",
+        message: "expected_version must be a non-negative integer."
+      });
+    }
+  }
+
+  if (details.length > 0) return details;
+
+  // Trim only for the optional human reason. The domain also trims before
+  // storage, so the fingerprint and the stored note describe the same command.
+  const rawReason = source.reason;
+  const reason =
+    typeof rawReason === "string" && rawReason.trim() !== "" ? rawReason.trim() : undefined;
+
+  return {
+    expectedVersion: expectedVersion as number,
+    ...(reason === undefined ? {} : { reason })
+  };
+}
+
+/**
+ * §6/§23: a keyed operation must carry a key. §10: the fingerprint covers the
+ * tenant, target and normalized payload, so a key reused for a different request
+ * or body is a conflict, not a silent replay of the wrong effect.
+ */
+function readIdempotency(req: Request, operation: string, payload: unknown): IdempotencyRead {
+  const validated = validateIdempotencyKey(req.header("idempotency-key"));
+  if (!validated.ok) return { ok: false, error: idempotencyKeyErrorToApiError(validated.error) };
+
+  return {
+    ok: true,
+    value: {
+      key: validated.key,
+      operation,
+      fingerprint: requestFingerprint(payload),
+      at: new Date().toISOString()
+    }
+  };
+}
+
+function toApiError(error: RequestCommandError): ApiError {
+  if (error.kind === "workflow") return workflowErrorToApiError(error.error);
+
+  switch (error.outcome) {
+    case "conflict":
+      return idempotencyKeyReusedError();
+    case "expired":
+      return idempotencyRecordExpiredError();
+    case "in_progress":
+      return invalidStateError("A request with this Idempotency-Key is still in progress.");
+    case "unknown_outcome":
+      return invalidStateError(
+        "The original request's outcome is unknown; resolve it by enquiry before retrying."
+      );
+  }
+}
+
+export function mountRequestCommandRoutes(app: Express, options: RequestCommandRoutesOptions): void {
+  const { verifier, service } = options;
+
+  const withdraw: RequestHandler = (req, res, next) => {
+    void (async () => {
+      const requestId = req.params.requestId;
+      if (typeof requestId !== "string" || !UUID.test(requestId)) {
+        next(
+          validationError([
+            { field: "requestId", code: "invalid_format", message: "requestId must be a UUID." }
+          ])
+        );
+        return;
+      }
+
+      const principal = principalOf(res);
+      if (principal === null) throw new Error("request command route reached without a principal");
+      if (principal.tenantId === null) {
+        next(tenantContextRequiredError());
+        return;
+      }
+
+      const parsed = parseWithdrawBody(req);
+      if (Array.isArray(parsed)) {
+        next(validationError(parsed));
+        return;
+      }
+
+      const idem = readIdempotency(req, "request.withdraw", {
+        tenant_id: principal.tenantId,
+        request_id: requestId,
+        expected_version: parsed.expectedVersion,
+        reason: parsed.reason ?? null
+      });
+      if (!idem.ok) {
+        next(idem.error);
+        return;
+      }
+
+      const correlationId = correlationIdOf(res);
+      const result = await service.withdraw(
+        principal,
+        principal.tenantId,
+        requestId,
+        {
+          expectedVersion: parsed.expectedVersion,
+          ...(parsed.reason === undefined ? {} : { reason: parsed.reason }),
+          correlationId
+        },
+        idem.value
+      );
+
+      if (!result.ok) {
+        next(toApiError(result.error));
+        return;
+      }
+
+      res.status(200).json({
+        request_id: result.state.requestId,
+        // The command only succeeds by moving the request to CANCELLED; the
+        // service also refuses a replay whose state is not CANCELLED.
+        status: "CANCELLED",
+        request_version: result.state.version,
+        ...(correlationId === null ? {} : { correlation_id: correlationId })
+      });
+    })().catch(next);
+  };
+
+  // No `protect`: withdrawal has no static permission by contract. Authentication
+  // is still mandatory, and the domain re-checks tenant, branch and maker.
+  app.post("/api/v1/phone-change-requests/:requestId/withdraw", authenticate(verifier), withdraw);
+}

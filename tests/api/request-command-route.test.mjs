@@ -1,0 +1,398 @@
+// Withdrawal API boundary (ticket B04a.2).
+//
+// The command service is faked, so these tests are about the boundary:
+// authentication without a static permission, tenant context, allowlisted body,
+// required Idempotency-Key, fingerprint normalization, correlation propagation
+// and error-envelope mapping. Transactions and durable evidence are covered in
+// tests/db/request-command-service.test.mjs.
+
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import { createApp } from "../../apps/api/src/app.ts";
+import { requestFingerprint } from "../../apps/api/src/domain/idempotency.ts";
+
+const TENANT = "11111111-1111-1111-1111-111111111111";
+const REQUEST_ID = "22222222-0000-0000-0000-000000000002";
+const AT = "2026-10-19T10:00:00.000Z";
+const KEY = "withdraw-key-0001";
+
+const silentLogger = { info: () => {}, warn: () => {}, error: () => {} };
+
+function principal(overrides = {}) {
+  return {
+    subject: "staff-maker-1",
+    clientId: "tovaryn-web",
+    tenantId: TENANT,
+    branchIds: [],
+    roles: [],
+    // Deliberately empty: withdrawal is maker/object controlled.
+    permissions: [],
+    expiresAt: Math.floor(Date.now() / 1000) + 300,
+    kind: "staff",
+    ...overrides
+  };
+}
+
+function state(overrides = {}) {
+  return {
+    requestId: REQUEST_ID,
+    tenantId: TENANT,
+    branchId: null,
+    status: "CANCELLED",
+    version: 1,
+    makerSubject: "staff-maker-1",
+    assigneeSubject: null,
+    createdAt: AT,
+    updatedAt: AT,
+    slaDueAt: null,
+    decidedAt: AT,
+    decidedBy: "staff-maker-1",
+    decisionNote: "changed my mind",
+    outcomeStatus: "NOT_ATTEMPTED",
+    ...overrides
+  };
+}
+
+function fakeService(overrides = {}) {
+  const calls = { withdraw: [] };
+  const service = {
+    withdraw: async (...args) => {
+      calls.withdraw.push(args);
+      return overrides.withdraw ?? { ok: true, state: state(), replayed: false };
+    }
+  };
+  return { service, calls };
+}
+
+async function withServer(service, verifier, run) {
+  const app = createApp({ logger: silentLogger, requestCommands: { verifier, service } });
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((resolve) => server.once("listening", resolve));
+  const { port } = server.address();
+  try {
+    await run(`http://127.0.0.1:${port}`);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
+const withdrawUrl = (base, id = REQUEST_ID) =>
+  `${base}/api/v1/phone-change-requests/${id}/withdraw`;
+
+function auth(key = KEY, correlation = "corr_withdraw-1") {
+  const headers = {
+    authorization: "Bearer test-token",
+    "x-correlation-id": correlation
+  };
+  if (key !== null) headers["idempotency-key"] = key;
+  return headers;
+}
+
+const body = (overrides = {}) => ({ expected_version: 0, ...overrides });
+
+// ── Authentication and tenant context ───────────────────────────────────────
+
+test("an unauthenticated withdrawal is refused before the service", async () => {
+  const { service, calls } = fakeService();
+  const verifier = { verify: async () => principal() };
+
+  await withServer(service, verifier, async (base) => {
+    const res = await fetch(withdrawUrl(base), {
+      method: "POST",
+      headers: { "content-type": "application/json", "idempotency-key": KEY },
+      body: JSON.stringify(body())
+    });
+    assert.equal(res.status, 401);
+    assert.equal((await res.json()).error.code, "BANKOS_AUTH_INVALID_TOKEN");
+  });
+
+  assert.equal(calls.withdraw.length, 0);
+});
+
+test("withdrawal needs no static permission; the maker rule is the control", async () => {
+  const { service, calls } = fakeService();
+  const verifier = { verify: async () => principal({ permissions: [] }) };
+
+  await withServer(service, verifier, async (base) => {
+    const res = await fetch(withdrawUrl(base), {
+      method: "POST",
+      headers: { ...auth(), "content-type": "application/json" },
+      body: JSON.stringify(body())
+    });
+    assert.equal(res.status, 200);
+    assert.equal((await res.json()).status, "CANCELLED");
+  });
+
+  assert.equal(calls.withdraw.length, 1);
+});
+
+test("a tenant-less principal cannot withdraw", async () => {
+  const { service, calls } = fakeService();
+  const verifier = {
+    verify: async () => principal({ tenantId: null, permissions: ["platform.cross_tenant"] })
+  };
+
+  await withServer(service, verifier, async (base) => {
+    const res = await fetch(withdrawUrl(base), {
+      method: "POST",
+      headers: { ...auth(), "content-type": "application/json" },
+      body: JSON.stringify(body())
+    });
+    assert.equal(res.status, 403);
+    const error = (await res.json()).error;
+    assert.equal(error.code, "BANKOS_AUTH_TENANT_MISMATCH");
+    assert.match(error.message, /tenant context/i);
+  });
+
+  assert.equal(calls.withdraw.length, 0);
+});
+
+test("a malformed request id is a validation error before the service", async () => {
+  const { service, calls } = fakeService();
+  const verifier = { verify: async () => principal() };
+
+  await withServer(service, verifier, async (base) => {
+    const res = await fetch(withdrawUrl(base, "not-a-uuid"), {
+      method: "POST",
+      headers: { ...auth(), "content-type": "application/json" },
+      body: JSON.stringify(body())
+    });
+    assert.equal(res.status, 400);
+    assert.equal((await res.json()).error.details[0].field, "requestId");
+  });
+
+  assert.equal(calls.withdraw.length, 0);
+});
+
+// ── Idempotency header ──────────────────────────────────────────────────────
+
+test("withdrawal requires an Idempotency-Key before the service", async () => {
+  const { service, calls } = fakeService();
+  const verifier = { verify: async () => principal() };
+
+  await withServer(service, verifier, async (base) => {
+    const res = await fetch(withdrawUrl(base), {
+      method: "POST",
+      headers: { ...auth(null), "content-type": "application/json" },
+      body: JSON.stringify(body())
+    });
+    assert.equal(res.status, 400);
+    assert.equal((await res.json()).error.code, "BANKOS_IDEMPOTENCY_KEY_REQUIRED");
+  });
+
+  assert.equal(calls.withdraw.length, 0);
+});
+
+test("an out-of-contract Idempotency-Key is refused before the service", async () => {
+  const { service, calls } = fakeService();
+  const verifier = { verify: async () => principal() };
+
+  await withServer(service, verifier, async (base) => {
+    const res = await fetch(withdrawUrl(base), {
+      method: "POST",
+      headers: { ...auth("short"), "content-type": "application/json" },
+      body: JSON.stringify(body())
+    });
+    assert.equal(res.status, 400);
+    const error = (await res.json()).error;
+    assert.equal(error.code, "BANKOS_IDEMPOTENCY_KEY_INVALID");
+    assert.equal(error.details[0].field, "Idempotency-Key");
+  });
+
+  assert.equal(calls.withdraw.length, 0);
+});
+
+// ── Body validation ────────────────────────────────────────────────────────
+
+test("withdrawal rejects body shapes and fields outside the contract", async () => {
+  const { service, calls } = fakeService();
+  const verifier = { verify: async () => principal() };
+
+  await withServer(service, verifier, async (base) => {
+    const cases = [
+      { payload: [], field: "body" },
+      { payload: { expected_version: 0, extra: true }, field: "extra" },
+      { payload: {}, field: "expected_version" },
+      { payload: { expected_version: -1 }, field: "expected_version" },
+      { payload: { expected_version: 1.5 }, field: "expected_version" },
+      { payload: { expected_version: "0" }, field: "expected_version" },
+      { payload: { expected_version: 0, reason: 7 }, field: "reason" },
+      { payload: { expected_version: 0, reason: null }, field: "reason" },
+      { payload: { expected_version: 0, reason: "x".repeat(501) }, field: "reason" }
+    ];
+
+    for (const { payload, field } of cases) {
+      const res = await fetch(withdrawUrl(base), {
+        method: "POST",
+        headers: { ...auth(), "content-type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      assert.equal(res.status, 400, JSON.stringify(payload));
+      const error = (await res.json()).error;
+      assert.equal(error.code, "BANKOS_VALIDATION_ERROR", JSON.stringify(payload));
+      assert.ok(
+        error.details.some((detail) => detail.field === field),
+        `${JSON.stringify(payload)} did not report ${field}: ${JSON.stringify(error.details)}`
+      );
+    }
+  });
+
+  assert.equal(calls.withdraw.length, 0);
+});
+
+// ── Successful command and wire contract ────────────────────────────────────
+
+test("withdrawal normalizes the body, fingerprints it and returns the receipt", async () => {
+  const { service, calls } = fakeService();
+  const verifier = { verify: async () => principal() };
+
+  await withServer(service, verifier, async (base) => {
+    const res = await fetch(withdrawUrl(base), {
+      method: "POST",
+      headers: { ...auth(KEY, "corr_withdraw-9"), "content-type": "application/json" },
+      body: JSON.stringify({ expected_version: 4, reason: "  changed my mind  " })
+    });
+
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("x-correlation-id"), "corr_withdraw-9");
+    assert.deepEqual(await res.json(), {
+      request_id: REQUEST_ID,
+      status: "CANCELLED",
+      request_version: 1,
+      correlation_id: "corr_withdraw-9"
+    });
+  });
+
+  assert.equal(calls.withdraw.length, 1);
+  const [calledPrincipal, tenantId, requestId, input, idempotency] = calls.withdraw[0];
+  assert.equal(calledPrincipal.subject, "staff-maker-1");
+  assert.equal(tenantId, TENANT);
+  assert.equal(requestId, REQUEST_ID);
+  assert.deepEqual(input, {
+    expectedVersion: 4,
+    reason: "changed my mind",
+    correlationId: "corr_withdraw-9"
+  });
+  assert.equal(idempotency.key, KEY);
+  assert.equal(idempotency.operation, "request.withdraw");
+  assert.match(idempotency.at, /^\d{4}-\d{2}-\d{2}T/);
+  assert.equal(
+    idempotency.fingerprint,
+    requestFingerprint({
+      tenant_id: TENANT,
+      request_id: REQUEST_ID,
+      expected_version: 4,
+      reason: "changed my mind"
+    })
+  );
+});
+
+test("an omitted or blank reason is not sent as a material value", async () => {
+  const { service, calls } = fakeService();
+  const verifier = { verify: async () => principal() };
+
+  await withServer(service, verifier, async (base) => {
+    for (const payload of [{ expected_version: 0 }, { expected_version: 0, reason: "   " }]) {
+      const res = await fetch(withdrawUrl(base), {
+        method: "POST",
+        headers: { ...auth(), "content-type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      assert.equal(res.status, 200);
+    }
+  });
+
+  assert.equal(calls.withdraw.length, 2);
+  for (const [, , , input, idempotency] of calls.withdraw) {
+    assert.equal("reason" in input, false);
+    assert.equal(
+      idempotency.fingerprint,
+      requestFingerprint({
+        tenant_id: TENANT,
+        request_id: REQUEST_ID,
+        expected_version: 0,
+        reason: null
+      })
+    );
+  }
+});
+
+test("a replay returns the same 200 receipt shape", async () => {
+  const { service } = fakeService({
+    withdraw: { ok: true, state: state({ version: 3 }), replayed: true }
+  });
+  const verifier = { verify: async () => principal() };
+
+  await withServer(service, verifier, async (base) => {
+    const res = await fetch(withdrawUrl(base), {
+      method: "POST",
+      headers: { ...auth(), "content-type": "application/json" },
+      body: JSON.stringify(body())
+    });
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), {
+      request_id: REQUEST_ID,
+      status: "CANCELLED",
+      request_version: 3,
+      correlation_id: "corr_withdraw-1"
+    });
+  });
+});
+
+// ── Error mapping ──────────────────────────────────────────────────────────
+
+test("workflow refusals map to the documented error envelope", async () => {
+  const cases = [
+    [{ code: "not_found", message: "missing" }, 404, "BANKOS_REQUEST_NOT_FOUND"],
+    [{ code: "version_conflict", message: "stale" }, 409, "BANKOS_RESOURCE_VERSION_CONFLICT"],
+    [{ code: "invalid_transition", message: "cancelled" }, 409, "BANKOS_INVALID_STATE"],
+    [{ code: "not_the_maker", message: "not maker" }, 403, "BANKOS_AUTH_PERMISSION_DENIED"],
+    [{ code: "tenant_mismatch", message: "other tenant" }, 403, "BANKOS_AUTH_TENANT_MISMATCH"],
+    [{ code: "out_of_scope_branch", message: "branch" }, 403, "BANKOS_AUTH_PERMISSION_DENIED"],
+    [{ code: "unknown_actor", message: "no staff row" }, 403, "BANKOS_AUTH_PERMISSION_DENIED"]
+  ];
+
+  for (const [workflowError, status, code] of cases) {
+    const { service } = fakeService({
+      withdraw: { ok: false, error: { kind: "workflow", error: workflowError } }
+    });
+    const verifier = { verify: async () => principal() };
+
+    await withServer(service, verifier, async (base) => {
+      const res = await fetch(withdrawUrl(base), {
+        method: "POST",
+        headers: { ...auth(), "content-type": "application/json" },
+        body: JSON.stringify(body())
+      });
+      assert.equal(res.status, status, workflowError.code);
+      assert.equal((await res.json()).error.code, code, workflowError.code);
+    });
+  }
+});
+
+test("idempotency failures map to conflict codes, never a fresh effect", async () => {
+  const cases = [
+    ["conflict", "BANKOS_IDEMPOTENCY_KEY_REUSED"],
+    ["expired", "BANKOS_IDEMPOTENCY_RECORD_EXPIRED"],
+    ["in_progress", "BANKOS_INVALID_STATE"],
+    ["unknown_outcome", "BANKOS_INVALID_STATE"]
+  ];
+
+  for (const [outcome, code] of cases) {
+    const { service } = fakeService({
+      withdraw: { ok: false, error: { kind: "idempotency", outcome } }
+    });
+    const verifier = { verify: async () => principal() };
+
+    await withServer(service, verifier, async (base) => {
+      const res = await fetch(withdrawUrl(base), {
+        method: "POST",
+        headers: { ...auth(), "content-type": "application/json" },
+        body: JSON.stringify(body())
+      });
+      assert.equal(res.status, 409, outcome);
+      assert.equal((await res.json()).error.code, code, outcome);
+    });
+  }
+});

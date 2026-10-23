@@ -314,9 +314,13 @@ Still-open discrepancies to flag (confirm before relying):
     [#55](https://github.com/donaina/TOVARYN/pull/55) as `9719c05`: the release
     manifest is reproducible and test-enforced, and `docs/11-Build-Packs/`
     exists. No module pack is approved.
-  - **#56** `type:feature` — B04a.1 read-only request detail and queue routes;
-    branch `feat/56-request-read-routes`, draft PR
-    [#57](https://github.com/donaina/TOVARYN/pull/57) opened, not self-merged.
+  - **#56** `type:feature` — **closed** by merge of PR
+    [#57](https://github.com/donaina/TOVARYN/pull/57) as `f79d70d`: B04a.1
+    read-only request detail and queue routes, with boundary and PostgreSQL
+    tests.
+  - **#58** `type:feature` — B04a.2 maker withdrawal route; branch
+    `feat/58-withdraw-request`, draft PR
+    [#59](https://github.com/donaina/TOVARYN/pull/59) opened, not self-merged.
   - **#34** `type:feature` — B12.2 audit retention enforcement, **blocked on
     decision register D15** (the bank must choose the period; no duration is
     invented).
@@ -336,7 +340,7 @@ Still-open discrepancies to flag (confirm before relying):
   check must have run successfully at least once, which cannot happen while
   Actions is deferred.
 - `docs/00-Governance/RELEASE_MANIFEST.json` is regenerated from `git ls-files`
-  at `0.14.0-draft` (351 tracked files) and test-enforced for paths, checksums
+  at `0.14.0-draft` (355 tracked files) and test-enforced for paths, checksums
   and version drift. Run `npm run manifest:release` after any tracked-file change.
 - `package.json` engines, README and `.nvmrc` are aligned on Node 22 (>=22.0.0).
 
@@ -416,6 +420,37 @@ has barely started *building*. Judge progress by verified evidence in
 
 > Append newest entries at the **top** of this section. Format:
 > `### YYYY-MM-DD — <short title>` then bullet facts (state, changes, blockers, next).
+
+### 2026-10-22 — B04a.2 maker withdrawal
+- **Issue #58:** branch `feat/58-withdraw-request`, draft PR
+  [#59](https://github.com/donaina/TOVARYN/pull/59) opened at `7d7a8c4`, not
+  self-merged.
+- **Scope:** only the reviewed maker withdrawal command. Rejection remains gated
+  for product/integration review; approval remains blocked on B15; creation is
+  B04b.
+- **Route:** `POST /api/v1/phone-change-requests/{requestId}/withdraw`,
+  authenticated without a static permission. The domain enforces tenant, branch
+  and maker identity; `expected_version` is required.
+- **Idempotency:** `request.withdraw`, fingerprint over tenant/request/version
+  and normalized reason. Same-key replay returns the terminal state without a
+  second effect; a failed command rolls the claim back.
+- **Evidence:** state change, `request.withdrawn` audit,
+  `workflow.instance.withdrawn` outbox and completed key commit through one
+  client. No operation row; outcome stays `NOT_ATTEMPTED`.
+- **Tests:** 12 API boundary tests and 9 PostgreSQL tests covering success,
+  replay, payload conflict, denial, unprovisioned subject, stale version, terminal
+  state, failed-attempt retry and concurrent same-key submission.
+- **Local gate (2026-10-22):** `npm ci` passed with 0 vulnerabilities;
+  `npm run verify` passed lint, typecheck, all 337 pure tests and the build;
+  `npm run test:db` passed 193/193 against disposable PostgreSQL. The regenerated
+  release manifest covers 355 tracked files. `npm run db:verify` was not run
+  because Docker and `psql` are unavailable in this shell. This is a local run,
+  not a CI pass.
+- **Open note:** an in-progress duplicate is `409 BANKOS_INVALID_STATE` because
+  the endpoint contract defines no `202`; retention remains **D11/D15**.
+- **Next:** request human review of PR #59; do not self-merge. After merge, fetch
+  and fast-forward `main`, delete the branch, verify #58 closed, then take the
+  next cleared slice only.
 
 ### 2026-10-22 — B04a.1 read-only request routes
 - **Issue #56:** branch `feat/56-request-read-routes`, draft PR

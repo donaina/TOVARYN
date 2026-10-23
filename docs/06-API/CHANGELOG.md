@@ -1,5 +1,31 @@
 # TOVARYN API Changelog
 
+## v1.10.3-draft — 2026-10-22
+
+Implemented the reviewed maker withdrawal command (ticket B04a.2). The contract
+and schemas are unchanged.
+
+Added:
+
+- `POST /api/v1/phone-change-requests/{requestId}/withdraw`, authenticated
+  without a static permission and restricted by the domain rule to the maker of
+  a `PENDING_APPROVAL` request.
+- Required `expected_version` and `Idempotency-Key`, with the fingerprint bound to
+  tenant, request, version and normalized reason.
+- One transaction for the state change, `request.withdrawn` audit event,
+  `workflow.instance.withdrawn` outbox event and completed idempotency record.
+- `200` receipt with `request_id`, `status: CANCELLED`, `request_version` and
+  `correlation_id`; same-key replay returns the same terminal receipt without a
+  second effect.
+
+Not included:
+
+- Approval, rejection and request-creation routes.
+- Operation creation, CBA calls or notification triggers.
+- An idempotency retention duration (**D11/D15**).
+- A `202` response for an in-progress duplicate; this route uses `409` because
+  the withdrawal contract defines no `202` response.
+
 ## v1.10.2-draft — 2026-10-22
 
 Implemented the read-only half of the B04a request contract (ticket B04a.1).

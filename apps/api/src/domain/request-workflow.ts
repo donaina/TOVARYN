@@ -179,6 +179,18 @@ export type RequestWorkflowCommand = AssignCommand | DecisionCommand | WithdrawC
 export type WorkflowAction = RequestWorkflowCommand["type"];
 
 /**
+ * The validated idempotency values a request command carries into the store.
+ * The HTTP layer owns the header and fingerprint; the store owns the claim.
+ */
+export interface RequestCommandIdempotency {
+  key: string;
+  operation: string;
+  fingerprint: string;
+  /** Caller-supplied "now", so the command and its claim share one clock. */
+  at: string;
+}
+
+/**
  * Capability required per action.
  *
  * `withdraw` requires none: retracting your own undecided submission is not a

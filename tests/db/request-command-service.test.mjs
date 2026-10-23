@@ -1,0 +1,475 @@
+// Durable, idempotent maker withdrawal (ticket B04a.2).
+//
+// Requires DATABASE_URL and a disposable PostgreSQL:
+//
+//     DATABASE_URL=... npm run test:db
+//
+// These tests prove the property the route cannot prove on its own: the state
+// change, audit event, outbox event and idempotency record are one transaction.
+// They also exercise the failure and concurrency paths, because a withdrawal is
+// a decision record even though it moves no money.
+
+import { after, before, beforeEach, describe, it } from "node:test";
+import assert from "node:assert/strict";
+
+import { requestFingerprint } from "../../apps/api/src/domain/idempotency.ts";
+import { createRequestCommandService } from "../../apps/api/src/persistence/request-command-service.ts";
+import {
+  applyMigrations,
+  createScratchDatabase,
+  dropScratchDatabase,
+  hasDatabase,
+  truncateAll
+} from "./harness.mjs";
+
+const DB = "tovaryn_command_test";
+const TENANT = "11111111-1111-1111-1111-111111111111";
+const MAKER_SUBJECT = "user:maker";
+const CHECKER_SUBJECT = "user:checker";
+
+const REQ = "cccccccc-1111-0000-0000-000000000001";
+const REQ_RETRY = "cccccccc-1111-0000-0000-000000000002";
+const REQ_STALE = "cccccccc-1111-0000-0000-000000000003";
+const REQ_TERMINAL = "cccccccc-1111-0000-0000-000000000004";
+const REQ_CONCURRENT = "cccccccc-1111-0000-0000-000000000005";
+const REQ_UNPROVISIONED = "cccccccc-1111-0000-0000-000000000006";
+
+const T1 = "2026-10-19T10:00:00.000Z";
+const T2 = "2026-10-19T10:05:00.000Z";
+const T3 = "2026-10-19T10:06:00.000Z";
+const KEY = "withdraw-key-0001";
+
+const staff = {
+  maker: "22222222-0000-0000-0000-000000000001",
+  checker: "22222222-0000-0000-0000-000000000002"
+};
+
+function principal(overrides = {}) {
+  return {
+    subject: MAKER_SUBJECT,
+    clientId: "tovaryn-web",
+    tenantId: TENANT,
+    branchIds: [],
+    roles: [],
+    // Withdrawal has no static permission by contract.
+    permissions: [],
+    expiresAt: 9_999_999_999,
+    kind: "staff",
+    ...overrides
+  };
+}
+
+function idem(
+  key,
+  requestId = REQ,
+  expectedVersion = 0,
+  reason = null,
+  at = T2
+) {
+  return {
+    key,
+    operation: "request.withdraw",
+    fingerprint: requestFingerprint({
+      tenant_id: TENANT,
+      request_id: requestId,
+      expected_version: expectedVersion,
+      reason
+    }),
+    at
+  };
+}
+
+async function insertRequest(
+  pool,
+  {
+    id,
+    status = "PENDING_APPROVAL",
+    version = 0,
+    makerSubject = MAKER_SUBJECT,
+    createdAt = T1,
+    decisionNote = null
+  }
+) {
+  const makerId = makerSubject === CHECKER_SUBJECT ? staff.checker : staff.maker;
+  const terminal = status !== "PENDING_APPROVAL";
+
+  await pool.query(
+    `INSERT INTO operational_request
+       (id, tenant_id, request_type, status, outcome_status, version, created_by,
+        created_at, updated_at, sla_due_at, decided_at, decided_by, decision_note)
+     VALUES ($1, $2, 'PHONE_CHANGE', $3, 'NOT_ATTEMPTED', $4, $5, $6, $6, $7, $8, $9, $10)`,
+    [
+      id,
+      TENANT,
+      status,
+      version,
+      makerId,
+      createdAt,
+      new Date(Date.parse(createdAt) + 24 * 60 * 60 * 1000).toISOString(),
+      terminal ? createdAt : null,
+      terminal ? makerId : null,
+      decisionNote
+    ]
+  );
+}
+
+async function auditRows(pool) {
+  const { rows } = await pool.query(
+    `SELECT action, actor_id, resource_type, resource_id, correlation_id,
+            before_state, after_state, reason, source_module
+       FROM audit_event
+      ORDER BY occurred_at, id`
+  );
+  return rows;
+}
+
+async function outboxRows(pool) {
+  const { rows } = await pool.query(
+    `SELECT event_type, aggregate_type, aggregate_id, correlation_id, producer,
+            event_version, payload
+       FROM outbox_event
+      ORDER BY occurred_at, id`
+  );
+  return rows;
+}
+
+async function idempotencyRows(pool) {
+  const { rows } = await pool.query(
+    `SELECT operation, scope, status, request_id, response_reference, expires_at
+       FROM idempotency_record
+      ORDER BY created_at, id`
+  );
+  return rows;
+}
+
+describe("request command service (PostgreSQL)", { skip: !hasDatabase }, () => {
+  let pool;
+  let service;
+
+  before(async () => {
+    pool = await createScratchDatabase(DB);
+    await applyMigrations(pool);
+    service = createRequestCommandService(pool);
+  });
+
+  after(async () => {
+    if (pool) await pool.end();
+    await dropScratchDatabase(DB);
+  });
+
+  beforeEach(async () => {
+    await truncateAll(
+      pool,
+      `idempotency_record, processed_event, audit_event, outbox_event, operational_request, operation,
+       workflow_approval, workflow_task, workflow_instance, case_record, staff_user, tenant`
+    );
+    await pool.query(
+      `INSERT INTO tenant (id, code, display_name) VALUES ($1, 'T1', 'Test Bank')`,
+      [TENANT]
+    );
+    await pool.query(
+      `INSERT INTO staff_user (id, tenant_id, external_subject, display_name) VALUES
+         ($1, $3, $4, 'Maker'),
+         ($2, $3, $5, 'Checker')`,
+      [staff.maker, staff.checker, TENANT, MAKER_SUBJECT, CHECKER_SUBJECT]
+    );
+  });
+
+  it("withdraws, persists CANCELLED and writes state, audit, outbox and key together", async () => {
+    await insertRequest(pool, { id: REQ });
+
+    const result = await service.withdraw(
+      principal(),
+      TENANT,
+      REQ,
+      { expectedVersion: 0, reason: "changed my mind", correlationId: "corr_withdraw-1" },
+      idem(KEY, REQ, 0, "changed my mind")
+    );
+
+    assert.equal(result.ok, true);
+    assert.equal(result.replayed, false);
+    assert.equal(result.state.status, "CANCELLED");
+    assert.equal(result.state.version, 1);
+    assert.equal(result.state.decidedBy, MAKER_SUBJECT);
+    assert.equal(result.state.decisionNote, "changed my mind");
+    assert.equal(result.state.outcomeStatus, "NOT_ATTEMPTED");
+
+    const { rows: requestRows } = await pool.query(
+      `SELECT r.status, r.version, r.outcome_status, r.decision_note,
+              d.external_subject AS decided_by
+         FROM operational_request r
+         LEFT JOIN staff_user d ON d.id = r.decided_by
+        WHERE r.id = $1`,
+      [REQ]
+    );
+    assert.deepEqual(requestRows[0], {
+      status: "CANCELLED",
+      version: 1,
+      outcome_status: "NOT_ATTEMPTED",
+      decision_note: "changed my mind",
+      decided_by: MAKER_SUBJECT
+    });
+
+    const audits = await auditRows(pool);
+    assert.equal(audits.length, 1);
+    assert.equal(audits[0].action, "request.withdrawn");
+    assert.equal(audits[0].actor_id, MAKER_SUBJECT);
+    assert.equal(audits[0].resource_type, "OPERATIONAL_REQUEST");
+    assert.equal(audits[0].resource_id, REQ);
+    assert.equal(audits[0].correlation_id, "corr_withdraw-1");
+    assert.equal(audits[0].reason, "changed my mind");
+    assert.equal(audits[0].source_module, "tovaryn-api");
+    assert.deepEqual(audits[0].before_state, {
+      status: "PENDING_APPROVAL",
+      version: 0,
+      assignee_subject: null,
+      outcome_status: "NOT_ATTEMPTED"
+    });
+    assert.deepEqual(audits[0].after_state, {
+      status: "CANCELLED",
+      version: 1,
+      assignee_subject: null,
+      outcome_status: "NOT_ATTEMPTED"
+    });
+
+    const events = await outboxRows(pool);
+    assert.equal(events.length, 1);
+    assert.equal(events[0].event_type, "workflow.instance.withdrawn");
+    assert.equal(events[0].aggregate_type, "OPERATIONAL_REQUEST");
+    assert.equal(events[0].aggregate_id, REQ);
+    assert.equal(events[0].correlation_id, "corr_withdraw-1");
+    assert.equal(events[0].producer, "tovaryn-api");
+    assert.equal(events[0].event_version, "1.0");
+    assert.deepEqual(events[0].payload, {
+      request_id: REQ,
+      status: "CANCELLED",
+      version: 1,
+      outcome_status: "NOT_ATTEMPTED"
+    });
+    assert.equal(JSON.stringify(events[0].payload).includes("changed my mind"), false);
+
+    const keys = await idempotencyRows(pool);
+    assert.equal(keys.length, 1);
+    assert.equal(keys[0].operation, "request.withdraw");
+    assert.equal(keys[0].scope, "tovaryn-web");
+    assert.equal(keys[0].status, "COMPLETED");
+    assert.equal(keys[0].request_id, REQ);
+    assert.equal(keys[0].response_reference, REQ);
+    assert.equal(keys[0].expires_at, null);
+
+    const { rows: operations } = await pool.query(`SELECT id FROM operation`);
+    assert.equal(operations.length, 0);
+  });
+
+  it("replays the same key and payload without a second effect", async () => {
+    await insertRequest(pool, { id: REQ });
+
+    const first = await service.withdraw(
+      principal(),
+      TENANT,
+      REQ,
+      { expectedVersion: 0, reason: null, correlationId: "corr_withdraw-1" },
+      idem(KEY, REQ, 0, null)
+    );
+    assert.equal(first.ok, true);
+    assert.equal(first.replayed, false);
+
+    const replay = await service.withdraw(
+      principal(),
+      TENANT,
+      REQ,
+      { expectedVersion: 0, reason: null, correlationId: "corr_withdraw-2" },
+      idem(KEY, REQ, 0, null, T3)
+    );
+
+    assert.equal(replay.ok, true);
+    assert.equal(replay.replayed, true);
+    assert.equal(replay.state.status, "CANCELLED");
+    assert.equal(replay.state.version, 1);
+
+    assert.equal((await auditRows(pool)).length, 1);
+    assert.equal((await outboxRows(pool)).length, 1);
+    assert.equal((await idempotencyRows(pool)).length, 1);
+  });
+
+  it("rejects the same key with a different payload and changes nothing", async () => {
+    await insertRequest(pool, { id: REQ });
+
+    await service.withdraw(
+      principal(),
+      TENANT,
+      REQ,
+      { expectedVersion: 0, reason: "first reason", correlationId: null },
+      idem(KEY, REQ, 0, "first reason")
+    );
+
+    const conflict = await service.withdraw(
+      principal(),
+      TENANT,
+      REQ,
+      { expectedVersion: 0, reason: "different reason", correlationId: null },
+      idem(KEY, REQ, 0, "different reason")
+    );
+
+    assert.deepEqual(conflict, {
+      ok: false,
+      error: { kind: "idempotency", outcome: "conflict" }
+    });
+
+    assert.equal((await auditRows(pool)).length, 1);
+    assert.equal((await outboxRows(pool)).length, 1);
+    assert.equal((await idempotencyRows(pool)).length, 1);
+
+    const { rows } = await pool.query(`SELECT status, version FROM operational_request WHERE id = $1`, [REQ]);
+    assert.deepEqual(rows[0], { status: "CANCELLED", version: 1 });
+  });
+
+  it("rolls back a failed attempt, leaving the key free for a corrected retry", async () => {
+    await insertRequest(pool, { id: REQ_RETRY });
+
+    const failed = await service.withdraw(
+      principal(),
+      TENANT,
+      REQ_RETRY,
+      { expectedVersion: 99, reason: null, correlationId: null },
+      idem(KEY, REQ_RETRY, 99, null)
+    );
+
+    assert.equal(failed.ok, false);
+    assert.equal(failed.error.kind, "workflow");
+    assert.equal(failed.error.error.code, "version_conflict");
+    assert.equal((await idempotencyRows(pool)).length, 0);
+    assert.equal((await auditRows(pool)).length, 0);
+    assert.equal((await outboxRows(pool)).length, 0);
+
+    const retry = await service.withdraw(
+      principal(),
+      TENANT,
+      REQ_RETRY,
+      { expectedVersion: 0, reason: null, correlationId: null },
+      idem(KEY, REQ_RETRY, 0, null, T3)
+    );
+
+    assert.equal(retry.ok, true);
+    assert.equal(retry.replayed, false);
+    assert.equal((await idempotencyRows(pool)).length, 1);
+    assert.equal((await auditRows(pool)).length, 1);
+  });
+
+  it("refuses a non-maker and leaves no idempotency record", async () => {
+    await insertRequest(pool, { id: REQ });
+
+    const result = await service.withdraw(
+      principal({ subject: CHECKER_SUBJECT }),
+      TENANT,
+      REQ,
+      { expectedVersion: 0, reason: null, correlationId: null },
+      idem(KEY, REQ, 0, null)
+    );
+
+    assert.equal(result.ok, false);
+    assert.equal(result.error.kind, "workflow");
+    assert.equal(result.error.error.code, "not_the_maker");
+    assert.equal((await idempotencyRows(pool)).length, 0);
+    assert.equal((await auditRows(pool)).length, 0);
+
+    const { rows } = await pool.query(`SELECT status, version FROM operational_request WHERE id = $1`, [REQ]);
+    assert.deepEqual(rows[0], { status: "PENDING_APPROVAL", version: 0 });
+  });
+
+  it("refuses an unprovisioned subject before any evidence", async () => {
+    await insertRequest(pool, { id: REQ_UNPROVISIONED });
+
+    // The maker is provisioned by construction (the load joins staff_user), so a
+    // subject with no staff row cannot also be the maker. It is denied by the
+    // maker rule before the store's unknown-actor guard is reachable.
+    const result = await service.withdraw(
+      principal({ subject: "user:ghost" }),
+      TENANT,
+      REQ_UNPROVISIONED,
+      { expectedVersion: 0, reason: null, correlationId: null },
+      idem(KEY, REQ_UNPROVISIONED, 0, null)
+    );
+
+    assert.equal(result.ok, false);
+    assert.equal(result.error.kind, "workflow");
+    assert.equal(result.error.error.code, "not_the_maker");
+    assert.equal((await idempotencyRows(pool)).length, 0);
+    assert.equal((await auditRows(pool)).length, 0);
+    assert.equal((await outboxRows(pool)).length, 0);
+  });
+
+  it("refuses a stale version without evidence", async () => {
+    await insertRequest(pool, { id: REQ_STALE });
+
+    const result = await service.withdraw(
+      principal(),
+      TENANT,
+      REQ_STALE,
+      { expectedVersion: 1, reason: null, correlationId: null },
+      idem(KEY, REQ_STALE, 1, null)
+    );
+
+    assert.equal(result.ok, false);
+    assert.equal(result.error.kind, "workflow");
+    assert.equal(result.error.error.code, "version_conflict");
+    assert.equal((await idempotencyRows(pool)).length, 0);
+    assert.equal((await auditRows(pool)).length, 0);
+    assert.equal((await outboxRows(pool)).length, 0);
+  });
+
+  it("refuses a terminal request with a new key", async () => {
+    await insertRequest(pool, {
+      id: REQ_TERMINAL,
+      status: "CANCELLED",
+      version: 1,
+      decisionNote: "already withdrawn"
+    });
+
+    const result = await service.withdraw(
+      principal(),
+      TENANT,
+      REQ_TERMINAL,
+      { expectedVersion: 1, reason: null, correlationId: null },
+      idem(KEY, REQ_TERMINAL, 1, null)
+    );
+
+    assert.equal(result.ok, false);
+    assert.equal(result.error.kind, "workflow");
+    assert.equal(result.error.error.code, "invalid_transition");
+    assert.equal((await idempotencyRows(pool)).length, 0);
+    assert.equal((await outboxRows(pool)).length, 0);
+  });
+
+  it("serializes concurrent same-key submissions into one effect", async () => {
+    await insertRequest(pool, { id: REQ_CONCURRENT });
+
+    const run = () =>
+      service.withdraw(
+        principal(),
+        TENANT,
+        REQ_CONCURRENT,
+        { expectedVersion: 0, reason: null, correlationId: null },
+        idem(KEY, REQ_CONCURRENT, 0, null)
+      );
+
+    const [first, second] = await Promise.all([run(), run()]);
+
+    assert.equal(first.ok, true);
+    assert.equal(second.ok, true);
+    assert.deepEqual(
+      [first.state.version, second.state.version],
+      [1, 1]
+    );
+    assert.equal([first, second].filter((result) => result.replayed === true).length, 1);
+
+    assert.equal((await auditRows(pool)).length, 1);
+    assert.equal((await outboxRows(pool)).length, 1);
+    assert.equal((await idempotencyRows(pool)).length, 1);
+
+    const { rows } = await pool.query(`SELECT status, version FROM operational_request WHERE id = $1`, [
+      REQ_CONCURRENT
+    ]);
+    assert.deepEqual(rows[0], { status: "CANCELLED", version: 1 });
+  });
+});
