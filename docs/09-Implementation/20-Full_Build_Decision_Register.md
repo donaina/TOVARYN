@@ -59,5 +59,6 @@ ship with **no seeded durations** (`docs/07-Database/11-Audit_Data_Model.md`
 (deletion/archival) remains blocked on D15 and on review of
 [ADR-0013](../../adr/ADR-0013-audit-retention-deletion-boundary.md) and the
 [B12.2b design](23-Audit_Retention_Deletion_Design.md). The design proposes
-`recorded_at` as the deletion clock and identifies a required B12.2a.1 correction
-before any deletion path is built.
+`recorded_at` as the deletion clock. B12.2a.1 has switched the read-only status
+cutoff and time-scoped holds to `recorded_at`; ADR-0013 must still accept that
+clock for deletion. No deletion path exists.

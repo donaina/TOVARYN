@@ -1,7 +1,7 @@
 ---
 id: BOS-DB-RET-001
 title: Data Retention and Archival
-version: 1.1.0
+version: 1.1.1
 status: Draft
 owner: Data Governance, Security & Engineering
 category: Database
@@ -723,7 +723,7 @@ Data Retention and Archival are acceptable when:
 
 ---
 
-# 67. Implementation Status (B12.2a)
+# 67. Implementation Status (B12.2a / B12.2a.1)
 
 This section records what the reference build actually provides. It is not an
 institution's retention schedule.
@@ -748,8 +748,12 @@ institution's retention schedule.
   default, record an audited run per batch, and preserve deletion evidence. The
   proposed boundary is [ADR-0013](../../adr/ADR-0013-audit-retention-deletion-boundary.md)
   and the [B12.2b design](../09-Implementation/23-Audit_Retention_Deletion_Design.md);
-  both are proposed/draft, not accepted. The design requires deletion eligibility
-  to use `recorded_at`, not the producer-supplied `occurred_at`, so B12.2a's
-  status query needs a correction before any deletion path is built.
+  both are proposed/draft, not accepted.
+- B12.2a.1 corrected retention eligibility to use database-controlled
+  `recorded_at`, not the producer-supplied `occurred_at`. The archive cutoff and
+  time-scoped legal holds now use ingestion time, and
+  `0012_audit_recorded_time_index.sql` indexes `(tenant_id, recorded_at, id)`.
+  Deletion is still absent; this correction only makes the read-only status
+  safe to build on.
 - D15 remains open. D12 (document legal hold/retention) is a separate decision
   and is not implemented here.

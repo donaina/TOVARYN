@@ -1,4 +1,4 @@
-# Build status — 2026-10-22
+# Build status — 2026-10-23
 
 Local verification only. GitHub Actions cannot start for this repository (account
 minutes/billing), so **no run below is a CI pass and no release gate has been
@@ -9,7 +9,7 @@ production banking operation is enabled.
 
 - **B01** repository scaffold, workspace packages, lint/typecheck/test/build.
 - **Governance artifacts (issue #54)** reproducible release manifest generated
-  from 365 tracked files and test-enforced for path, checksum and version drift;
+  from 366 tracked files and test-enforced for path, checksum and version drift;
   `docs/11-Build-Packs/` index created. No module release pack is approved and no
   release baseline is claimed.
 - **Web security baseline (issue #5)** Next.js 16.4.2 and React 19.3.1;
@@ -17,7 +17,7 @@ production banking operation is enabled.
   still builds and serves; `apps/web/next.config.ts` disables Next's automatic
   app-local agent-file generation. This is not a production web release.
 - **B05a/B06** CBA-independent PostgreSQL baseline, migration runner and
-  verification (`0001` baseline; migrations through `0011`).
+  verification (`0001` baseline; migrations through `0012`).
 - **B07** API foundation: request/correlation ids, boundary handling, standard
   error envelope, redacted access logs, health/readiness.
 - **B04a** request contract: rejection, tenant-scoped request/approval queue,
@@ -60,6 +60,11 @@ production banking operation is enabled.
   duration is seeded, policies default to disabled, and no deletion or archival
   path exists. **B12.2b** remains blocked on the append-only/operator-role design
   and **D15**.
+- **B12.2a.1** retention clock correction (issue #62): the read-only cutoff and
+  time-scoped legal-hold predicate now use database-controlled `recorded_at`, not
+  producer-supplied `occurred_at`. Added
+  `0012_audit_recorded_time_index.sql` and regression tests for backdated and
+  late-ingested events. No deletion, role grant or duration is added.
 - **B25a** minimal case spine: lifecycle, assignment, SLA/age, idempotent
   mutations and same-transaction audit.
 - **B25b** case annotations: internal comments and append-only evidence
@@ -79,14 +84,16 @@ production banking operation is enabled.
   failures; optional thresholds exit `1`. It opens no port and selects no address,
   variables, template body or error message. Full B28 remains blocked.
 
-Current local evidence: `npm run verify` passes lint, typecheck, 347/347 pure
-tests and the build. The B12.2a final gate also passed `npm run test:db` 210/210
-against a disposable PostgreSQL, applying all eleven migrations from empty in its
-scratch databases. The later docs-only B12.2b design slice re-ran `npm run verify`
-(347/347) but did not rerun the database suite: the disposable server was no
-longer running (`ECONNREFUSED 127.0.0.1:54331`). No code changed in that slice.
-`npm run db:verify` still cannot run because the Docker daemon is unavailable in
-this shell (`postgres:16-alpine` cannot be started); `psql` is also not installed.
+Current local evidence: `npm run verify` passes lint, typecheck, 348/348 pure
+tests and the build. The B12.2a.1 gate passed `npm run test:db` 213/213 against a
+disposable PostgreSQL 18.6, applying all twelve migrations from empty in its
+scratch databases and exercising the migration upgrade path. The two retention
+regressions prove that a backdated `occurred_at` is not eligible and that a
+time-scoped hold follows `recorded_at`. The earlier docs-only B12.2b design slice
+re-ran `npm run verify` (347/347) but did not run the database suite because the
+disposable server was down; no code changed in that slice. `npm run db:verify`
+still cannot run because the Docker daemon is unavailable in this shell
+(`postgres:16-alpine` cannot be started); `psql` is also not installed on `PATH`.
 That is a missing local tool, not a passing gate.
 
 ## Blocked
@@ -100,8 +107,8 @@ That is a missing local tool, not a passing gate.
   durations and the append-only/operator-role design must be reviewed before a
   deletion job is enabled. B12.2a configuration, holds and status are implemented.
   The proposed boundary is ADR-0013 and the B12.2b design; both are
-  proposed/draft, not accepted. The design also requires B12.2a.1 to switch the
-  eligibility clock from `occurred_at` to `recorded_at` before any deletion.
+  proposed/draft, not accepted. The B12.2a.1 eligibility clock correction is
+  implemented; deletion must use the same `recorded_at` clock.
 - **B27b.2** business-event triggers and known-vs-provisional timing: the
   request workflow emits audit/outbox events (B13c) and withdrawal has an HTTP
   command path, but there is still no approval/execution command path, no

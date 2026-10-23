@@ -99,7 +99,8 @@ describe("migrations applied to a database that already has data", { skip: !hasD
       "0008_idempotency_response_reference.sql",
       "0009_case_annotations.sql",
       "0010_notification_core.sql",
-      "0011_retention_policy_and_hold.sql"
+      "0011_retention_policy_and_hold.sql",
+      "0012_audit_recorded_time_index.sql"
     ]);
   });
 
@@ -518,5 +519,16 @@ describe("migrations applied to a database that already has data", { skip: !hasD
       ),
       /case_evidence_document_unique/
     );
+  });
+
+  it("0012 indexes ingestion time for retention eligibility", async () => {
+    const { rows } = await pool.query(
+      `SELECT indexdef FROM pg_indexes
+        WHERE schemaname = 'public'
+          AND tablename = 'audit_event'
+          AND indexname = 'audit_event_tenant_recorded_idx'`
+    );
+    assert.equal(rows.length, 1);
+    assert.match(rows[0].indexdef, /\(tenant_id, recorded_at, id\)/);
   });
 });

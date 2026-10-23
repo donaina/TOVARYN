@@ -1,7 +1,7 @@
 ---
 id: ADR-0013
 title: Audit retention deletion boundary
-version: 0.1.0
+version: 0.1.1
 status: Proposed
 owner: Architecture
 category: Architecture Decision Record
@@ -35,14 +35,15 @@ Several facts constrain the next step:
   a row `DELETE`. The current trigger comment already notes that the table owner
   can disable a trigger; deployment role separation is the real control.
 - **Two clocks exist.** `occurred_at` is supplied by the producer; `recorded_at`
-  is set by the database. B12.2a's read-only status uses `occurred_at` for the
+  is set by the database. B12.2a originally used `occurred_at` for the read-only
   cutoff and time-scoped holds. That is useful for a business-time question but
   unsafe as a deletion clock: a backdated event could appear due immediately.
-  `recorded_at` is the safer retention clock.
+  B12.2a.1 corrected the read-only status and hold matching to `recorded_at`.
+  `recorded_at` remains the proposed retention clock.
 - **Policies are tenant-scoped.** `audit_event` also supports `PLATFORM` events
   with no tenant. No tenant policy can govern those rows.
-- **Holds are row-scoped or category-wide.** A time-scoped hold currently means
-  a record-time range, but the B12.2a query applies it to `occurred_at`.
+- **Holds are row-scoped or category-wide.** A time-scoped hold is a record-time
+  range; B12.2a.1 applies it to `recorded_at`.
 - **Deletion is not erasure from backups.** A primary-database delete does not
   remove point-in-time recovery, replicas, exports or off-host backups. Restore
   can reintroduce deleted rows unless retention is reconciled after recovery.
@@ -287,10 +288,10 @@ then issue `DELETE`; revoking `DELETE` is the actual control, not the guard.
 
 ## Migration / implementation notes
 
-1. **Prerequisite correction (B12.2a.1):** change the read-only status query and
-   time-scoped hold matching from `occurred_at` to `recorded_at`; add the
-   `(tenant_id, recorded_at, id)` index; update the runbook, tests and the
-   "record-time" wording. No deletion is added in this correction.
+1. **Prerequisite correction (B12.2a.1, implemented):** the read-only status
+   query and time-scoped hold matching now use `recorded_at`; the
+   `(tenant_id, recorded_at, id)` index, runbook, tests and "record-time" wording
+   are updated. No deletion is added in this correction.
 2. **ADR acceptance:** choose Option A or B and record approvers. D15 durations
    may still be absent; the mechanism stays disabled.
 3. **Schema:** add `retention_run` with append-only guards; add the deletion
@@ -327,8 +328,8 @@ The decision is validated when:
 
 1. Accept Option A (row-level controlled deletion), Option B (partition drop) or
    a different boundary?
-2. Accept `recorded_at` as the retention clock and authorize the B12.2a.1
-   correction?
+2. Accept `recorded_at` as the retention clock for deletion? B12.2a.1 has
+   already applied it to the read-only status and time-scoped holds.
 3. What is the deletion evidence retention rule for `retention_run` itself?
 4. How are `PLATFORM` audit events governed? A platform policy needs a separate
    decision.

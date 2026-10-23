@@ -158,7 +158,9 @@ export function formatRetentionStatus(status: RetentionStatus): string {
     status.configured
       ? `Policy: version ${status.policyVersion}, ${status.enabled ? "enabled" : "disabled"}`
       : "Policy: not configured (no duration has been supplied)",
-    status.archiveCutoff === null ? "Archive cutoff: none" : `Archive cutoff: ${status.archiveCutoff}`,
+    status.archiveCutoff === null
+      ? "Archive cutoff (recorded_at): none"
+      : `Archive cutoff (recorded_at): ${status.archiveCutoff}`,
     `Due: ${status.dueCount} (held: ${status.heldCount}, eligible: ${status.eligibleCount})`,
     `Active holds: ${status.activeHoldCount}`,
     "Deletion: not implemented in B12.2a"

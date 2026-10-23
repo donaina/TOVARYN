@@ -1,7 +1,7 @@
 ---
 id: BOS-DB-AUDIT-001
 title: Audit Data Model
-version: 1.1.2-draft
+version: 1.1.3-draft
 status: Draft
 owner: Audit Platform, Security & Data Architecture
 category: Database
@@ -838,7 +838,12 @@ production has no equivalent path in the application.
    now provides per-category configuration, append-only policy versions, legal
    holds and a read-only eligibility status (57.8). The deletion/archival job,
    audited deletion and its metrics remain **B12.2b**; they must not bypass the
-   append-only guard until the operator-role and archive design is reviewed.\n   [ADR-0013](../../adr/ADR-0013-audit-retention-deletion-boundary.md) and the\n   [B12.2b design](../09-Implementation/23-Audit_Retention_Deletion_Design.md)\n   are **Proposed/Draft**, not accepted. The design also identifies that the\n   deletion clock must be `recorded_at`, not the producer-supplied\n   `occurred_at`; B12.2a's status query needs that correction before deletion.
+   append-only guard until the operator-role and archive design is reviewed.
+   [ADR-0013](../../adr/ADR-0013-audit-retention-deletion-boundary.md) and the
+   [B12.2b design](../09-Implementation/23-Audit_Retention_Deletion_Design.md)
+   are **Proposed/Draft**, not accepted. B12.2a.1 has corrected the status query
+   and time-scoped holds to use `recorded_at`, not the producer-supplied
+   `occurred_at`; deletion must use the same clock.
 2. **Cryptographic integrity** (§51). Mechanism requires architecture review.
 3. **Secondary resource references** (§12).
 4. **Export and evidence packages** (§49/§50).
@@ -848,7 +853,7 @@ production has no equivalent path in the application.
 8. **Sensitive customer-read auditing** (AUD-113). The writer is ready; B10 will
    call it when a customer read endpoint exists.
 
-## 57.8 Retention configuration and legal hold (B12.2a)
+## 57.8 Retention configuration and legal hold (B12.2a / B12.2a.1)
 
 `0011_retention_policy_and_hold.sql`, `apps/api/src/domain/retention.ts` and
 `apps/api/src/persistence/retention-store.ts` implement the non-destructive half
@@ -867,19 +872,22 @@ of B12.2. They seed nothing and delete nothing.
   identity and cannot be changed by an update.
 - **Legal hold.** `retention_hold` is category-wide by default and may optionally
   name a resource pair (`resource_type` + `resource_id`) and/or a half-open
-  record-time range (`scope_from` inclusive, `scope_to` exclusive). Creation and
-  release are audited (`retention.hold_created`, `retention.hold_released`);
-  release requires an actor and a reason and can happen once. A hold only
-  protects while `effective_from <= as_of` and `released_at IS NULL`. A trigger
-  refuses scope changes, deletion and reopening; the only permitted update is
-  the one-way release transition.
+  record-time range (`scope_from` inclusive, `scope_to` exclusive). The time
+  range is applied to `recorded_at` (the database ingestion time), not the
+  producer-supplied `occurred_at`. Creation and release are audited
+  (`retention.hold_created`, `retention.hold_released`); release requires an
+  actor and a reason and can happen once. A hold only protects while
+  `effective_from <= as_of` and `released_at IS NULL`. A trigger refuses scope
+  changes, deletion and reopening; the only permitted update is the one-way
+  release transition.
 - **Read-only status.** `readRetentionStatus` and
   `npm run retention:audit:status -- --tenant <uuid>` compute the archive cutoff
   from the supplied policy and count due, held and eligible `audit_event` rows at
-  a caller-supplied evaluation time. The CLI opens `BEGIN READ ONLY`, returns
-  counts only, and prints no audit payload, actor id or hold reason. A policy for
-  any category other than `audit_event` is reported as configured but
-  unsupported rather than guessed.
+  a caller-supplied evaluation time. Due and time-scoped hold matching use
+  `recorded_at`, so a backdated event cannot appear immediately eligible. The
+  CLI opens `BEGIN READ ONLY`, returns counts only, and prints no audit payload,
+  actor id or hold reason. A policy for any category other than `audit_event` is
+  reported as configured but unsupported rather than guessed.
 - **Deletion is absent.** The append-only triggers on `audit_event` are
   unchanged. No job, API route or migration deletes an audit row. B12.2b must
   design a controlled exception or partition lifecycle, keep it disabled by

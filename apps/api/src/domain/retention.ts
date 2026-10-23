@@ -259,17 +259,17 @@ export function validateRetentionHoldInput(input: RetentionHoldInput): Retention
  */
 export function holdCovers(
   hold: Pick<RetentionHold, "resourceType" | "resourceId" | "scopeFrom" | "scopeTo">,
-  event: { resourceType: string; resourceId: string; occurredAt: string }
+  event: { resourceType: string; resourceId: string; recordedAt: string }
 ): boolean {
   if (hold.resourceType !== null && hold.resourceType !== event.resourceType) return false;
   if (hold.resourceId !== null && hold.resourceId !== event.resourceId) return false;
-  if (hold.scopeFrom !== null && event.occurredAt < hold.scopeFrom) return false;
-  if (hold.scopeTo !== null && event.occurredAt >= hold.scopeTo) return false;
+  if (hold.scopeFrom !== null && event.recordedAt < hold.scopeFrom) return false;
+  if (hold.scopeTo !== null && event.recordedAt >= hold.scopeTo) return false;
   return true;
 }
 
 /**
- * The ordinary-deletion cutoff: records with `occurredAt < cutoff` are due.
+ * The ordinary-deletion cutoff: records with `recordedAt < cutoff` are due.
  * Nothing is deleted here; the status query and the future job share the rule.
  */
 export function retentionCutoff(
