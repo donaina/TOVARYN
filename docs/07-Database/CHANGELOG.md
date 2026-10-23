@@ -1,5 +1,32 @@
 # TOVARYN Database Changelog
 
+## v1.8.0-draft — 2026-10-23
+
+Added retention configuration and legal hold (ticket B12.2a).
+
+`0011_retention_policy_and_hold.sql`:
+
+- `retention_policy` — one row per `(tenant, data_category)`, with required
+  positive `active_retention_days` and `archive_retention_days`
+  (archive >= active), an explicit `enabled` flag defaulting to `false`, and an
+  optimistic `version`.
+- `retention_policy_version` — immutable insert-only history for every material
+  policy change, keyed by `(policy_id, version)`, with the creating actor and
+  effective time. `UPDATE`, `DELETE` and `TRUNCATE` are rejected.
+- `retention_hold` — category-wide by default, with an optional resource pair and
+  optional half-open record-time range, authority, reason, effective/released
+  timestamps and release actor/reason. A guard refuses scope changes, deletion
+  and reopening; only the one-way release transition is mutable. Active holds
+  are indexed for the status query.
+- No policy, duration or hold is seeded. No deletion or archival path is added;
+  the `audit_event` append-only triggers are unchanged.
+- `scripts/db.sh` now expects the three retention tables; the test harness
+  disables the policy-version trigger only while resetting a scratch database.
+- B12.2b owns the disabled-by-default deletion/archival job, audited runs and
+  metrics; it remains blocked on the append-only/operator-role design and **D15**.
+
+No existing table or column is changed.
+
 ## v1.7.0-draft — 2026-10-21
 
 Added the notification core (ticket B27a).

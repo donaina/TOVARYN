@@ -9,7 +9,7 @@ production banking operation is enabled.
 
 - **B01** repository scaffold, workspace packages, lint/typecheck/test/build.
 - **Governance artifacts (issue #54)** reproducible release manifest generated
-  from 355 tracked files and test-enforced for path, checksum and version drift;
+  from 363 tracked files and test-enforced for path, checksum and version drift;
   `docs/11-Build-Packs/` index created. No module release pack is approved and no
   release baseline is claimed.
 - **Web security baseline (issue #5)** Next.js 16.4.2 and React 19.3.1;
@@ -17,7 +17,7 @@ production banking operation is enabled.
   still builds and serves; `apps/web/next.config.ts` disables Next's automatic
   app-local agent-file generation. This is not a production web release.
 - **B05a/B06** CBA-independent PostgreSQL baseline, migration runner and
-  verification (`0001` baseline; migrations through `0010`).
+  verification (`0001` baseline; migrations through `0011`).
 - **B07** API foundation: request/correlation ids, boundary handling, standard
   error envelope, redacted access logs, health/readiness.
 - **B04a** request contract: rejection, tenant-scoped request/approval queue,
@@ -54,6 +54,12 @@ production banking operation is enabled.
 - **B14b/B14b.1** transactional outbox, publisher lease/claim, consumer inbox,
   and the reviewed envelope extension.
 - **B12.1** audit query window/filter echo.
+- **B12.2a** retention configuration and legal hold: per-category policy with
+  active/archive durations, immutable version rows, audited create/update and
+  hold lifecycle, and a read-only tenant-scoped eligibility status CLI. No
+  duration is seeded, policies default to disabled, and no deletion or archival
+  path exists. **B12.2b** remains blocked on the append-only/operator-role design
+  and **D15**.
 - **B25a** minimal case spine: lifecycle, assignment, SLA/age, idempotent
   mutations and same-transaction audit.
 - **B25b** case annotations: internal comments and append-only evidence
@@ -73,9 +79,9 @@ production banking operation is enabled.
   failures; optional thresholds exit `1`. It opens no port and selects no address,
   variables, template body or error message. Full B28 remains blocked.
 
-Current local evidence: `npm run verify` passes lint, typecheck, 337/337 pure
-tests and the build; `npm run test:db` passes 193/193 against a disposable
-PostgreSQL and applies all ten migrations from empty in its scratch databases.
+Current local evidence: `npm run verify` passes lint, typecheck, 347/347 pure
+tests and the build; `npm run test:db` passes 210/210 against a disposable
+PostgreSQL and applies all eleven migrations from empty in its scratch databases.
 `npm run db:verify` could not run because the Docker daemon is unavailable in
 this shell (`postgres:16-alpine` cannot be started); `psql` is also not installed.
 That is a missing local tool, not a passing gate.
@@ -87,12 +93,13 @@ That is a missing local tool, not a passing gate.
   human shell with environment access; Docker is unavailable here.
 - **B08b** Keycloak realm and OIDC session: needs a running identity provider.
 - **B05b/B09/B10/B11/B15** and the remaining CBA-derived work: gated on B03.
-- **B12.2** audit retention enforcement: decision register D15 must be answered
-  before a duration or deletion job is enabled.
+- **B12.2b** audit retention deletion/archival: decision register D15 must supply
+  durations and the append-only/operator-role design must be reviewed before a
+  deletion job is enabled. B12.2a configuration, holds and status are implemented.
 - **B27b.2** business-event triggers and known-vs-provisional timing: the
-  request workflow now emits audit/outbox events (B13c), but there is still no
-  HTTP command path, no operation lifecycle (B15), and recipient/consent policy
-  is **D16**.
+  request workflow emits audit/outbox events (B13c) and withdrawal has an HTTP
+  command path, but there is still no approval/execution command path, no
+  operation lifecycle (B15), and recipient/consent policy is **D16**.
 - **B28b / full B28** metrics, dashboards, alert routing, unknown-outcome and
   auth-denial signals and core-banking adapter health: B17/B26 are not built and
   there is no CBA health source. B28a only provides a one-shot

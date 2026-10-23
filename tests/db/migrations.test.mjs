@@ -98,7 +98,8 @@ describe("migrations applied to a database that already has data", { skip: !hasD
       "0007_case_lifecycle.sql",
       "0008_idempotency_response_reference.sql",
       "0009_case_annotations.sql",
-      "0010_notification_core.sql"
+      "0010_notification_core.sql",
+      "0011_retention_policy_and_hold.sql"
     ]);
   });
 
