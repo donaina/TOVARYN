@@ -1,7 +1,7 @@
 ---
 id: BOS-IMPL-CHANGELOG-001
 title: Implementation Documentation Changelog
-version: 1.16.0
+version: 1.17.0
 status: Active
 owner: Engineering Architecture
 category: Implementation
@@ -532,6 +532,19 @@ worker backlog/failure snapshot with optional threshold exits. It is the
 buildable B28 subset and does not claim dashboards, alert routing,
 unknown-outcome, auth-denial or Fineract health metrics. Full B28 remains blocked
 on B17/B26 and a CBA health source.
+
+## 1.17.0 — 2026-10-23
+
+Added the B12.2b deletion/archival design package without implementing deletion.
+The package comprises proposed ADR-0013 and
+`23-Audit_Retention_Deletion_Design.md`. It compares row-level controlled
+deletion with partition drop, defines the proposed retention/app/owner role
+boundary, `retention_run` evidence, batch and hold semantics, failure and restore
+behavior, and the disabled-by-default gates. It records that deletion must use
+`recorded_at`, not the producer-supplied `occurred_at`, so B12.2a.1 is a required
+correction before any deletion path. D15 remains open; no duration, migration,
+function or job is added. Also recorded the B12.2a merge and refreshed the D15
+note and ADR index.
 
 ## 1.16.0 — 2026-10-23
 

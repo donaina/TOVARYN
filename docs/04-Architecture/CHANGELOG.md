@@ -1,5 +1,13 @@
 # TOVARYN Architecture Changelog
 
+## v1.1.0-draft — 2026-10-23
+
+Added proposed ADR-0013, the audit retention deletion boundary. It frames the
+choice between row-level controlled deletion and time-partition drop, requires a
+dedicated retention role and function ownership, proposes `recorded_at` as the
+deletion clock, and records that no deletion is approved. D15 remains open and
+the B12.2b design stays Draft.
+
 ## v1.0.0-draft — 2026-09-21
 
 Initial comprehensive architecture specification set established.

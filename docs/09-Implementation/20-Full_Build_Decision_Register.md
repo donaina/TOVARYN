@@ -1,12 +1,12 @@
 ---
 id: BOS-IMPL-DECISIONS-001
 title: TOVARYN Full Build Decision Register
-version: 0.1.0
+version: 0.2.0
 status: Draft
 owner: Product and Architecture
 category: Implementation
 parent: TOVARYN Full Platform Build Program
-last_updated: 2026-09-29
+last_updated: 2026-10-23
 ---
 
 # Full build decision register
@@ -55,4 +55,9 @@ enforces no audit deletion and retains evidence indefinitely until D15 is
 answered, because `docs/07-Database/09-Data_Retention_and_Archival.md` §65
 forbids inventing a period. The mechanism is prepared as ticket B12.2 and must
 ship with **no seeded durations** (`docs/07-Database/11-Audit_Data_Model.md`
-§57.7).
+§57.7). B12.2a (configuration, legal hold, read-only status) is merged. B12.2b
+(deletion/archival) remains blocked on D15 and on review of
+[ADR-0013](../../adr/ADR-0013-audit-retention-deletion-boundary.md) and the
+[B12.2b design](23-Audit_Retention_Deletion_Design.md). The design proposes
+`recorded_at` as the deletion clock and identifies a required B12.2a.1 correction
+before any deletion path is built.

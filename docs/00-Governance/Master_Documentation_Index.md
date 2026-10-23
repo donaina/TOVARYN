@@ -1,12 +1,12 @@
 ---
 id: BOS-DOC-INDEX-001
 title: TOVARYN Master Documentation Index
-version: 1.0.0
+version: 1.0.1
 status: Draft
 owner: Architecture & Documentation Governance
 category: Repository Governance
 parent: TOVARYN
-last_updated: 2026-09-28
+last_updated: 2026-10-23
 ---
 
 # TOVARYN Master Documentation Index
@@ -239,8 +239,9 @@ The ADR backlog includes:
 | ADR-0010 | Search platform |
 | ADR-0011 | Observability stack |
 | ADR-0012 | AI gateway strategy |
+| ADR-0013 | Audit retention deletion boundary |
 
-ADR-0001 through ADR-0008 and ADR-0011 are accepted only for the reference MVP. ADR-0009, ADR-0010 and ADR-0012 remain proposed. Production bank deployments require separate review.
+ADR-0001 through ADR-0008 and ADR-0011 are accepted only for the reference MVP. ADR-0009, ADR-0010, ADR-0012 and ADR-0013 remain proposed. Production bank deployments require separate review.
 
 Documentation shall not silently substitute technology assumptions for unresolved ADRs.
 

@@ -1,12 +1,12 @@
 ---
 id: BOS-ADR-FRAMEWORK-001
 title: Architecture Decision Record Framework
-version: 1.0.0
+version: 1.1.0
 status: Draft
 owner: Architecture
 category: Architecture Governance
 parent: TOVARYN Architecture
-last_updated: 2026-09-21
+last_updated: 2026-10-23
 ---
 
 # TOVARYN Architecture Decision Record Framework
@@ -35,7 +35,7 @@ Architecture decisions shall be stored under:
 adr/
 ```
 
-Nine records are **Accepted for the reference MVP only** (ADR-0001 through ADR-0008 and ADR-0011). Document storage, search platform and AI gateway remain Proposed. A real bank deployment requires its own review. Filenames identify topics, not universal platform choices.
+Nine records are **Accepted for the reference MVP only** (ADR-0001 through ADR-0008 and ADR-0011). Document storage, search platform, AI gateway and the audit retention deletion boundary remain Proposed. A real bank deployment requires its own review. Filenames identify topics, not universal platform choices.
 
 | ADR | Decision area |
 |---|---|
@@ -51,6 +51,7 @@ Nine records are **Accepted for the reference MVP only** (ADR-0001 through ADR-0
 | [ADR-0010](ADR-0010-search-platform.md) | Search platform |
 | [ADR-0011](ADR-0011-observability-stack.md) | Observability stack |
 | [ADR-0012](ADR-0012-ai-gateway-strategy.md) | AI gateway strategy |
+| [ADR-0013](ADR-0013-audit-retention-deletion-boundary.md) | Audit retention deletion boundary |
 
 ---
 
@@ -521,6 +522,15 @@ Decide:
 - RAG
 - tool boundary
 - sensitive-data routing
+
+### ADR-0013 — Audit Retention Deletion Boundary
+
+Decide:
+
+- row-level controlled deletion versus partition drop
+- retention clock (`recorded_at`) and legal-hold time basis
+- database roles and function ownership
+- deletion evidence and restore reconciliation
 
 ---
 

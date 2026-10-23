@@ -745,6 +745,11 @@ institution's retention schedule.
 - No deletion/archival job exists. The audit table's append-only triggers are
   unchanged, and no production retention policy is shipped. B12.2b must design
   the controlled deletion or partition lifecycle, keep enforcement disabled by
-  default, record an audited run per batch, and preserve deletion evidence.
+  default, record an audited run per batch, and preserve deletion evidence. The
+  proposed boundary is [ADR-0013](../../adr/ADR-0013-audit-retention-deletion-boundary.md)
+  and the [B12.2b design](../09-Implementation/23-Audit_Retention_Deletion_Design.md);
+  both are proposed/draft, not accepted. The design requires deletion eligibility
+  to use `recorded_at`, not the producer-supplied `occurred_at`, so B12.2a's
+  status query needs a correction before any deletion path is built.
 - D15 remains open. D12 (document legal hold/retention) is a separate decision
   and is not implemented here.
