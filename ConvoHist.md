@@ -318,12 +318,13 @@ Still-open discrepancies to flag (confirm before relying):
     [#57](https://github.com/donaina/TOVARYN/pull/57) as `f79d70d`: B04a.1
     read-only request detail and queue routes, with boundary and PostgreSQL
     tests.
-  - **#58** `type:feature` — B04a.2 maker withdrawal route; branch
-    `feat/58-withdraw-request`, draft PR
-    [#59](https://github.com/donaina/TOVARYN/pull/59) opened, not self-merged.
-  - **#34** `type:feature` — B12.2 audit retention enforcement, **blocked on
-    decision register D15** (the bank must choose the period; no duration is
-    invented).
+  - **#58** `type:feature` — **closed** by merge of PR
+    [#59](https://github.com/donaina/TOVARYN/pull/59) as `ef1b48d`: B04a.2 maker
+    withdrawal with idempotency and transactional evidence.
+  - **#34** `type:feature` — B12.2 audit retention. **B12.2a** implements
+    configuration, legal hold and read-only status; **B12.2b** deletion/archival
+    remains blocked on the append-only/operator-role design and **D15**. No
+    duration is invented.
   - **#39** `type:feature` — B25b internal comments and append-only evidence
     references; closes on merge of its PR.
 - **Re-sequenced build order (2026-10-18):** see
@@ -340,7 +341,7 @@ Still-open discrepancies to flag (confirm before relying):
   check must have run successfully at least once, which cannot happen while
   Actions is deferred.
 - `docs/00-Governance/RELEASE_MANIFEST.json` is regenerated from `git ls-files`
-  at `0.14.0-draft` (355 tracked files) and test-enforced for paths, checksums
+  at `0.14.0-draft` (363 tracked files) and test-enforced for paths, checksums
   and version drift. Run `npm run manifest:release` after any tracked-file change.
 - `package.json` engines, README and `.nvmrc` are aligned on Node 22 (>=22.0.0).
 
@@ -421,10 +422,43 @@ has barely started *building*. Judge progress by verified evidence in
 > Append newest entries at the **top** of this section. Format:
 > `### YYYY-MM-DD — <short title>` then bullet facts (state, changes, blockers, next).
 
+### 2026-10-23 — B12.2a retention configuration and legal hold
+- **Issue #34:** branch `feat/34-retention-config`; draft PR pending. This is
+  the non-destructive half; #34 stays open for B12.2b.
+- **Scope:** policy configuration, immutable policy versions, legal holds and a
+  read-only eligibility status. No deletion, archival, API route or seeded
+  duration.
+- **Policy:** `retention_policy` is unique per tenant/category; active and
+  archive days are required positive integers with archive >= active; `enabled`
+  defaults to false. Updates use an optimistic version and cannot change the
+  category. Every create/update writes a version row and an ADMINISTRATIVE audit
+  event in one transaction.
+- **Hold:** `retention_hold` is category-wide by default, with optional resource
+  and half-open record-time scope. Create and release are audited; release
+  requires actor and reason and happens once. Active holds are evaluated at the
+  caller's `as_of`.
+- **Status:** `readRetentionStatus` and
+  `npm run retention:audit:status -- --tenant <uuid>` open a READ ONLY
+  transaction and report due/held/eligible counts plus active holds. No audit
+  payload, actor id or hold reason is returned. `audit_event` is the only
+  supported category; others report unsupported rather than guessed.
+- **Deletion absent:** the append-only audit triggers are unchanged. B12.2b must
+  design the controlled exception or partition lifecycle and role separation
+  before any row can be deleted. D15 remains open.
+- **Tests:** focused API rules 10/10 and PostgreSQL 17/17 passed. Full local gate
+  (2026-10-23): `npm run verify` passed lint, typecheck, 347/347 pure tests and
+  the build; `npm run test:db` passed 210/210; the release manifest covers 363
+  tracked files. The status CLI was smoke-tested against a scratch database with
+  no policy and reported no cutoff, zero due and zero holds. This is local
+  evidence, not a CI pass.
+- **Next:** open the draft PR against #34 and request review. #34 stays open for
+  B12.2b deletion/archival.
+
 ### 2026-10-22 — B04a.2 maker withdrawal
-- **Issue #58:** branch `feat/58-withdraw-request`, draft PR
-  [#59](https://github.com/donaina/TOVARYN/pull/59) opened at `7d7a8c4`, not
-  self-merged.
+- **Issue #58:** **merged** in PR
+  [#59](https://github.com/donaina/TOVARYN/pull/59) as `ef1b48d` on 2026-10-23.
+  Branch deleted locally and remotely; #58 closed. The entry below records the
+  pre-merge evidence.
 - **Scope:** only the reviewed maker withdrawal command. Rejection remains gated
   for product/integration review; approval remains blocked on B15; creation is
   B04b.

@@ -37,7 +37,7 @@
     },
     {
       "path": "BUILD_STATUS.md",
-      "sha256": "afce31c0018e3ac746e103f6713c8d7630764446f7fa8e9ac9538695550c525d"
+      "sha256": "7c931c3ee6a4daede278121951584edaebf46184dbadcee56391282d574d398c"
     },
     {
       "path": "CHANGELOG.md",
@@ -53,7 +53,7 @@
     },
     {
       "path": "ConvoHist.md",
-      "sha256": "d443214182eb34b8898365e8ff76b6bdbe771d4b146f3535d6cf3a07f26ab507"
+      "sha256": "56168b17b7455b1bf18c6fab2c801d7cc9b6a7d19a17a44352d95d257d00fb51"
     },
     {
       "path": "LICENSE",
@@ -61,7 +61,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "3b11f6cb45d34ed10a7c3918e25ba7823014cf13c3f246af198eddffadeb9c51"
+      "sha256": "9d1f835c3a2e350226106cd996247034e48053ed5afa818eda71362f38938abf"
     },
     {
       "path": "adr/ADR-0001-default-multi-tenancy-model.md",
@@ -172,6 +172,10 @@
       "sha256": "e38294bca2345f981d0a63df0e1586635a5b3f17c09ce371e1447ed244d6fed4"
     },
     {
+      "path": "apps/api/src/domain/retention.ts",
+      "sha256": "c16579a91df4a8908e018a9542d71f5c875db77995f30eae8ea34e763dbb4ac2"
+    },
+    {
       "path": "apps/api/src/http/audit-routes.ts",
       "sha256": "9ee3cb992e63dca5301aea70c5902865715d2d365a5570706886cfcad2c25df5"
     },
@@ -276,6 +280,10 @@
       "sha256": "75953c631bf6b58f60a236cd76da7e85fd7524ea8a398ee1b5861d775ec0965f"
     },
     {
+      "path": "apps/api/src/persistence/retention-store.ts",
+      "sha256": "c5b2c5b912906a33d75777685f0addca131eb87300206312a2e44a4c697c0378"
+    },
+    {
       "path": "apps/api/src/worker/notification-worker-config.ts",
       "sha256": "a91403a1194737d96313257206d5f238b6c2f69c6bf3898784cabeb84138f8e0"
     },
@@ -294,6 +302,14 @@
     {
       "path": "apps/api/src/worker/notification-worker-status.ts",
       "sha256": "5d7d5031ca7a8ddc74582fdef7f1bc41327e18931f638ee4bd61dedf8f06bc5e"
+    },
+    {
+      "path": "apps/api/src/worker/retention-status-cli.ts",
+      "sha256": "bd9e31a72f139083cdb6036d695299e4f6adf5ee1cfe129801ccbb55dbee6911"
+    },
+    {
+      "path": "apps/api/src/worker/retention-status.ts",
+      "sha256": "29c705a78567bd78e6445136c4533b1ffca37b52c472f5c7a298468c154b5cdd"
     },
     {
       "path": "apps/api/tsconfig.json",
@@ -376,8 +392,12 @@
       "sha256": "1cec707357de8d989ec7b7641bfda80904b233fca998cd3c015d68572c9cde9f"
     },
     {
+      "path": "db/migrations/0011_retention_policy_and_hold.sql",
+      "sha256": "ea277dd08cb6bd92e43981c157556fc886a0a484b8d2a7a585dbca30aa8a02bc"
+    },
+    {
       "path": "db/migrations/README.md",
-      "sha256": "125ab63443f87f88cc01a13c21f0e227927a58bc5dec0f445ce53ead1cc1ee78"
+      "sha256": "740f4ebaaf2d911c33969289a58df2bd0e3335b99da550263d8750b1007a5f93"
     },
     {
       "path": "docs/00-Governance/ASSEMBLY_REVIEW.md",
@@ -881,7 +901,7 @@
     },
     {
       "path": "docs/07-Database/09-Data_Retention_and_Archival.md",
-      "sha256": "d1977ec9e0faca4f7225ffd1c69374717beb29f6283977360a2ce47e11f39911"
+      "sha256": "b85e09fe8ba7492b098051fc3c9f63866fa957ea96f1920445a194e4ebb4f050"
     },
     {
       "path": "docs/07-Database/10-Backup_and_Recovery.md",
@@ -889,7 +909,7 @@
     },
     {
       "path": "docs/07-Database/11-Audit_Data_Model.md",
-      "sha256": "06018bb9322a5ad64cc48636715c2346374cd17c8007f07b6377dfc9ce3400a3"
+      "sha256": "97198549594f610d727b4fd0fb4fcaa2c0226e922d2dc997e98f3aac323a07dc"
     },
     {
       "path": "docs/07-Database/12-Reference_Data_Model.md",
@@ -905,7 +925,7 @@
     },
     {
       "path": "docs/07-Database/CHANGELOG.md",
-      "sha256": "dcefc86478d474a506f40732538670a36988d0bb917b56b51cb432389f1f532c"
+      "sha256": "3e62df7f59f09ed397eaa725f2c2f6037df8ffb5044df0bf9916b03e1ce30325"
     },
     {
       "path": "docs/07-Database/README.md",
@@ -1061,11 +1081,11 @@
     },
     {
       "path": "docs/09-Implementation/22-CBA_Independent_Build_Sequence.md",
-      "sha256": "4930a393984193cfd3b0dc3fadc0e81e8f2be6de6b90487304170e1466170d88"
+      "sha256": "6d7894dd5cd5432d5d407d5590b0217bcd548c65c6ecdcf07a28a1194e4bdc68"
     },
     {
       "path": "docs/09-Implementation/CHANGELOG.md",
-      "sha256": "cbe743d0c6c977df7744716ec7ab41fac7e242c19c078ae8e56855a213ee2a34"
+      "sha256": "f46bebe20b57584c614196a182e84f2f6edf43b2c8fb152731a146fa0616a2da"
     },
     {
       "path": "docs/09-Implementation/README.md",
@@ -1164,6 +1184,10 @@
       "sha256": "edd8c455d6d0c551458a97a189665a7ec49189eefa3e2626a91c1d47e0faefcc"
     },
     {
+      "path": "ops/runbooks/audit-retention.md",
+      "sha256": "f12700c852e95dd4b64f6d5d2479a230b0beb3a1c06d6f62e1ffa2bc94e1fd1e"
+    },
+    {
       "path": "ops/runbooks/notification-worker.md",
       "sha256": "3b0da3e368eb5eba462bb2021ebe56384ddc6b9aa98a76cb062afbf5f7a8e959"
     },
@@ -1173,7 +1197,7 @@
     },
     {
       "path": "package.json",
-      "sha256": "3210a91d10673c85dee7295d622af8c58922a56898e94eedc0823d5415b909fd"
+      "sha256": "ea73fd3e78c1ae601e7a7f2d365076b4906c50589072c506e2b120100dbee33e"
     },
     {
       "path": "packages/adapter-fineract/package.json",
@@ -1229,7 +1253,7 @@
     },
     {
       "path": "scripts/db.sh",
-      "sha256": "19f1035590d30a6f08300a6d3e99dd23df1aebba3d202ba982ded8f4ab737b8e"
+      "sha256": "0451cbe63402d8b5add06a2c49277128db14850ab49dac3cf2765061b7ca20be"
     },
     {
       "path": "scripts/fineract-probe.mjs",
@@ -1332,6 +1356,10 @@
       "sha256": "1f7d2d1d4edcf2c8818e2d7c8f17bbdc1e09354680d6727ae34801d9db75a31b"
     },
     {
+      "path": "tests/api/retention.test.mjs",
+      "sha256": "ae7bd6a879351a0c9acf4fb4834670eba584967b542d041618e4c011cc62e927"
+    },
+    {
       "path": "tests/api/token-fixture.mjs",
       "sha256": "1163f3e5ec7c9d8a79c38d1a110647352f12406dfea97874d9a750f48481db1c"
     },
@@ -1377,7 +1405,7 @@
     },
     {
       "path": "tests/db/harness.mjs",
-      "sha256": "c3edfbf2895179ed7c7dbf0ce1b301cff22b61c9b0f99c01164be84c2a808733"
+      "sha256": "4307484ee100a9698770dcc3459428c4ae007192b30894820a4b9d0fcb001411"
     },
     {
       "path": "tests/db/idempotency-store.test.mjs",
@@ -1385,7 +1413,7 @@
     },
     {
       "path": "tests/db/migrations.test.mjs",
-      "sha256": "564ac7fcc554e6040f007735adfd6b6c0217308d38e426338a4b0b883c07a10c"
+      "sha256": "20c36c5b0fedf8c0ac71e07a1f8d6f3fdb4335246e18b4048866bc5b3c5b26ac"
     },
     {
       "path": "tests/db/notification-store.test.mjs",
@@ -1414,6 +1442,10 @@
     {
       "path": "tests/db/request-workflow-store.test.mjs",
       "sha256": "26e185603ffff1201c31cb0201ff388ef8f8804184793ad4f9ffc3dec1fd2794"
+    },
+    {
+      "path": "tests/db/retention-store.test.mjs",
+      "sha256": "42be9b9c0b1873d6f1231922cd944cb68262c1f5547559ec5fe5e1293420b114"
     },
     {
       "path": "tests/e2e/README.md",

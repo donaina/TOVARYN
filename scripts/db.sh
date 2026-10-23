@@ -29,7 +29,8 @@ workflow_instance workflow_task
 workflow_approval operational_request operation idempotency_record outbox_event
 processed_event audit_event profile_config schema_migrations
 notification_template notification_template_version notification_request
-notification_delivery notification_receipt"
+notification_delivery notification_receipt
+retention_policy retention_policy_version retention_hold"
 
 # Two modes:
 #   * default        — the disposable container (docker compose), no host psql needed

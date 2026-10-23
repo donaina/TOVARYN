@@ -116,6 +116,13 @@ Migrations after the baseline:
   sandbox; D16 remains open, so the wording is not institution-approved. Template
   content is immutable and history rows reject `UPDATE`/`DELETE`/`TRUNCATE`
   (ticket B27a).
+- `0011_retention_policy_and_hold.sql` — per-category retention policy with
+  required active/archive durations, an explicit disabled-by-default `enabled`
+  flag and optimistic versions; immutable `retention_policy_version` history; and
+  `retention_hold` with optional resource and half-open record-time scope. Seeds
+  nothing, adds no deletion path and leaves the `audit_event` append-only
+  triggers unchanged (ticket B12.2a). B12.2b owns deletion/archival and still
+  waits for the operator-role design and D15.
 
 `external_links` and CBA-owned field mapping are deliberately **absent** — they are
 CBA-derived (B05b) and wait for the B03 contract probes. See

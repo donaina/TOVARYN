@@ -69,23 +69,23 @@ B17 (unknown-outcome operator path) and B16 depend on a CBA write (B15), so they
 stay gated even though their UI/workflow halves are neutral; their screens may be
 prototyped against the CBA-independent state machine but not released.
 
-## Status (2026-10-22)
+## Status (2026-10-23)
 
 | Ticket | State |
 |---|---|
 | B05a, B06, B07 | Implemented and locally verified. |
 | B04a (request contract) | Contract implemented. **B04a.1** implements the read-only detail and tenant queue routes; **B04a.2** implements the reviewed maker withdrawal command with idempotency and transactional evidence. Approval, rejection and creation routes remain unmounted; rejection still needs product/integration review and approval needs B15. |
 | B08a (authorization core) | Implemented; real claim mapping and Keycloak remain B08b. |
-| B12 (audit) | Implemented: append-only writer, redaction, authorized query. |
+| B12 (audit) | Implemented: append-only writer, redaction, authorized query. **B12.2a** adds per-category retention configuration, append-only policy versions, legal holds and a read-only eligibility status; no duration is seeded and no deletion path exists. **B12.2b** (deletion/archival) remains blocked on the append-only/operator-role design and **D15**. |
 | B13a, B13a.1, B13b | Implemented. |
-| B13c (workflow evidence) | Implemented: every durable `assign`/`approve`/`reject`/`withdraw` writes the state change, an append-only audit event and a transactional outbox event in one transaction. The HTTP command path remains absent. |
+| B13c (workflow evidence) | Implemented: every durable `assign`/`approve`/`reject`/`withdraw` writes the state change, an append-only audit event and a transactional outbox event in one transaction. Withdrawal now has an HTTP command path (B04a.2); assign, approve and reject do not. |
 | B14a, B14b, B14b.1 | Implemented. |
 | B12.1 | Implemented: the query echoes its effective window. |
 | B25a (case spine) | Implemented: lifecycle, assignment, SLA/age, idempotent mutations, same-transaction audit. |
 | B25b (case annotations) | Implemented: internal comments and append-only evidence references; customer-facing send stays behind B27. |
 | B27a (notification core) | Implemented: governed templates, intent + outbox + audit in one transaction, sandbox email adapter, bounded retries, append-only attempts and separate receipts. Production channels, consent and provisional customer wording remain D16. |
 | B27b.1 (notification worker loop) | Implemented: strict configuration, non-overlapping polling, bounded retry/lease policy, graceful shutdown, one-shot smoke mode and structured logs. Claims only `notification.request.created`. |
-| B27b.2 (notification triggers) | Blocked. The request workflow now emits audit/outbox events (B13c), but there is still no HTTP command path, no operation lifecycle (B15), and recipient/consent policy is **D16**. |
+| B27b.2 (notification triggers) | Blocked. The request workflow emits audit/outbox events (B13c) and withdrawal has an HTTP command path (B04a.2), but there is still no approval/execution command path, no operation lifecycle (B15), and recipient/consent policy is **D16**. |
 | B28a (worker status snapshot) | Implemented: read-only `REPEATABLE READ` snapshot of notification outbox/request backlog, stale `SENDING`, retrying and bounded recent failures; optional thresholds exit `1`. No address, variables, template body, error message or port. |
 | B28b / full B28 | Blocked. Unknown-outcome operator signals need B17/B15, operations queues/dashboards need B26, and there is no Fineract health source. |
 | B08b | Gated on a Keycloak realm; the Docker engine is unavailable here. |

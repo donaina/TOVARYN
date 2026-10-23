@@ -100,7 +100,9 @@ const APPEND_ONLY_TABLES = [
   "case_evidence",
   "notification_delivery",
   "notification_receipt",
-  "notification_template_version"
+  "notification_template_version",
+  "retention_policy_version",
+  "retention_hold"
 ];
 
 export async function truncateAll(pool, tables) {

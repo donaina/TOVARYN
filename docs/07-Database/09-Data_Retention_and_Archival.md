@@ -1,12 +1,12 @@
 ---
 id: BOS-DB-RET-001
 title: Data Retention and Archival
-version: 1.0.0
+version: 1.1.0
 status: Draft
 owner: Data Governance, Security & Engineering
 category: Database
 parent: TOVARYN Database Documentation
-last_updated: 2026-09-25
+last_updated: 2026-10-23
 ---
 
 # TOVARYN Data Retention and Archival
@@ -720,3 +720,31 @@ Data Retention and Archival are acceptable when:
 8. Sensitive archives remain protected.
 9. Policy durations are sourced from applicable requirements rather than invented globally.
 10. Restore procedures account for previously deleted data.
+
+---
+
+# 67. Implementation Status (B12.2a)
+
+This section records what the reference build actually provides. It is not an
+institution's retention schedule.
+
+- Per-category policy configuration exists in `retention_policy`, with required
+  active and archive durations, an explicit `enabled` flag and an optimistic
+  version.
+- Every material policy change writes an immutable `retention_policy_version`
+  row and an administrative audit event in one transaction. No duration is
+  seeded, and zero is rejected rather than treated as "unset".
+- Legal holds exist in `retention_hold`. A hold is category-wide unless it names
+  a resource and/or a half-open record-time range. Creation and release are
+  audited; release requires an actor and a reason. A trigger refuses scope
+  changes, deletion and reopening, so only the one-way release transition is
+  mutable.
+- `npm run retention:audit:status -- --tenant <uuid>` is a read-only eligibility
+  snapshot. It opens a `READ ONLY` transaction, returns counts only and reports
+  due, held and eligible records plus active holds. It cannot delete or archive.
+- No deletion/archival job exists. The audit table's append-only triggers are
+  unchanged, and no production retention policy is shipped. B12.2b must design
+  the controlled deletion or partition lifecycle, keep enforcement disabled by
+  default, record an audited run per batch, and preserve deletion evidence.
+- D15 remains open. D12 (document legal hold/retention) is a separate decision
+  and is not implemented here.

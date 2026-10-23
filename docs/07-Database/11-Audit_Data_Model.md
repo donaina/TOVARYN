@@ -1,12 +1,12 @@
 ---
 id: BOS-DB-AUDIT-001
 title: Audit Data Model
-version: 1.1.1-draft
+version: 1.1.2-draft
 status: Draft
 owner: Audit Platform, Security & Data Architecture
 category: Database
 parent: TOVARYN Database Documentation
-last_updated: 2026-10-19
+last_updated: 2026-10-23
 ---
 
 # TOVARYN Audit Data Model
@@ -825,19 +825,20 @@ production has no equivalent path in the application.
 | 7. Reliable ingestion for material actions | Available via the same-transaction writer; producers must use it. |
 | 8. Bounded search | Met, and the applied bound is now echoed. |
 | 9. Restricted, self-audited access | Met. |
-| 10. Retention and integrity configurable | **Not met.** Deferred explicitly (see 57.7). |
+| 10. Retention and integrity configurable | **Not met.** Configuration, legal hold and a read-only eligibility status exist (57.8); deletion/archival remains B12.2b (57.7). |
 
 ## 57.7 Deferred, with reasons
 
-1. **Retention and legal hold** (§47/§48). **Deliberately not invented.**
+1. **Retention and legal hold** (§47/§48). **No duration is invented.**
    `docs/07-Database/09-Data_Retention_and_Archival.md` §65 forbids inventing
    universal periods (it prohibits even "seven years"), §34 defers to
    compliance/legal policy, and decision register **D15** owns retention (bank
    DPO/Security, gate R4) and remains open. Nothing is currently deleted, so
-   evidence is retained indefinitely — the only non-invented behaviour. The
-   mechanism (per-category configuration §57, legal hold §20–§22, audited
-   deletion §45, metrics §61) is tracked as B12.2 and must ship with **no seeded
-   durations**.
+   evidence is retained indefinitely — the only non-invented behaviour. B12.2a
+   now provides per-category configuration, append-only policy versions, legal
+   holds and a read-only eligibility status (57.8). The deletion/archival job,
+   audited deletion and its metrics remain **B12.2b**; they must not bypass the
+   append-only guard until the operator-role and archive design is reviewed.
 2. **Cryptographic integrity** (§51). Mechanism requires architecture review.
 3. **Secondary resource references** (§12).
 4. **Export and evidence packages** (§49/§50).
@@ -846,3 +847,45 @@ production has no equivalent path in the application.
 7. **Partitioning** (§46). Indexes follow the current query patterns.
 8. **Sensitive customer-read auditing** (AUD-113). The writer is ready; B10 will
    call it when a customer read endpoint exists.
+
+## 57.8 Retention configuration and legal hold (B12.2a)
+
+`0011_retention_policy_and_hold.sql`, `apps/api/src/domain/retention.ts` and
+`apps/api/src/persistence/retention-store.ts` implement the non-destructive half
+of B12.2. They seed nothing and delete nothing.
+
+- **Policy.** `retention_policy` is unique per `(tenant_id, data_category)`.
+  `active_retention_days` and `archive_retention_days` are required positive
+  integers; archive must be at least active. There is no default duration and
+  zero is rejected, so "unset" cannot be mistaken for a policy. `enabled`
+  defaults to `false`.
+- **Version history.** `retention_policy_version` is insert-only and protected by
+  UPDATE/DELETE/TRUNCATE triggers. Every create or update writes a version row
+  and an `ADMINISTRATIVE` audit event (`retention.policy_created` or
+  `retention.policy_updated`) in the same transaction. Updates use an optimistic
+  `version`; a stale expected version changes nothing. The category is the policy
+  identity and cannot be changed by an update.
+- **Legal hold.** `retention_hold` is category-wide by default and may optionally
+  name a resource pair (`resource_type` + `resource_id`) and/or a half-open
+  record-time range (`scope_from` inclusive, `scope_to` exclusive). Creation and
+  release are audited (`retention.hold_created`, `retention.hold_released`);
+  release requires an actor and a reason and can happen once. A hold only
+  protects while `effective_from <= as_of` and `released_at IS NULL`. A trigger
+  refuses scope changes, deletion and reopening; the only permitted update is
+  the one-way release transition.
+- **Read-only status.** `readRetentionStatus` and
+  `npm run retention:audit:status -- --tenant <uuid>` compute the archive cutoff
+  from the supplied policy and count due, held and eligible `audit_event` rows at
+  a caller-supplied evaluation time. The CLI opens `BEGIN READ ONLY`, returns
+  counts only, and prints no audit payload, actor id or hold reason. A policy for
+  any category other than `audit_event` is reported as configured but
+  unsupported rather than guessed.
+- **Deletion is absent.** The append-only triggers on `audit_event` are
+  unchanged. No job, API route or migration deletes an audit row. B12.2b must
+  design a controlled exception or partition lifecycle, keep it disabled by
+  default, record one audited run per batch, and preserve retention evidence
+  from its own deletion. Deployment role separation is part of that review, not
+  an assumption of this slice.
+- **No durations.** D15 remains open. The read-only status may report a cutoff
+  for a synthetic test policy, but no production policy, hold or duration is
+  shipped in this repository.

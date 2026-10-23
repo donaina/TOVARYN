@@ -1,12 +1,12 @@
 ---
 id: BOS-IMPL-CHANGELOG-001
 title: Implementation Documentation Changelog
-version: 1.15.0
+version: 1.16.0
 status: Active
 owner: Engineering Architecture
 category: Implementation
 parent: TOVARYN Implementation Documentation
-last_updated: 2026-10-22
+last_updated: 2026-10-23
 ---
 
 # TOVARYN Implementation Documentation Changelog
@@ -532,6 +532,21 @@ worker backlog/failure snapshot with optional threshold exits. It is the
 buildable B28 subset and does not claim dashboards, alert routing,
 unknown-outcome, auth-denial or Fineract health metrics. Full B28 remains blocked
 on B17/B26 and a CBA health source.
+
+## 1.16.0 — 2026-10-23
+
+Implemented B12.2a, the non-destructive half of audit retention. Added
+`retention_policy`, immutable `retention_policy_version` rows and
+`retention_hold`, with required active/archive durations, no seeded values,
+disabled-by-default policies, optimistic policy versions and audited policy/hold
+changes. Added a read-only eligibility store and
+`npm run retention:audit:status -- --tenant <uuid>` that opens a `READ ONLY`
+transaction, reports due/held/eligible counts and active holds, and returns no
+audit payload or actor identity. Added `ops/runbooks/audit-retention.md`. No
+deletion or archival path exists; the append-only audit triggers are unchanged.
+B12.2b remains blocked on the operator-role/partition design and **D15**. Also
+recorded the B04a.2 merge and corrected the stale B13c/B27b.2 "HTTP command path
+absent" wording.
 
 ## 1.15.0 — 2026-10-22
 
