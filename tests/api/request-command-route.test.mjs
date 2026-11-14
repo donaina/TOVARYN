@@ -55,11 +55,21 @@ function state(overrides = {}) {
 }
 
 function fakeService(overrides = {}) {
-  const calls = { withdraw: [] };
+  const calls = { withdraw: [], assign: [] };
   const service = {
     withdraw: async (...args) => {
       calls.withdraw.push(args);
       return overrides.withdraw ?? { ok: true, state: state(), replayed: false };
+    },
+    assign: async (...args) => {
+      calls.assign.push(args);
+      return (
+        overrides.assign ?? {
+          ok: true,
+          state: state({ status: "PENDING_APPROVAL", assigneeSubject: "user:checker-2" }),
+          replayed: false
+        }
+      );
     }
   };
   return { service, calls };
@@ -79,6 +89,9 @@ async function withServer(service, verifier, run) {
 
 const withdrawUrl = (base, id = REQUEST_ID) =>
   `${base}/api/v1/phone-change-requests/${id}/withdraw`;
+
+const assignUrl = (base, id = REQUEST_ID) =>
+  `${base}/api/v1/phone-change-requests/${id}/assign`;
 
 function auth(key = KEY, correlation = "corr_withdraw-1") {
   const headers = {
@@ -390,6 +403,233 @@ test("idempotency failures map to conflict codes, never a fresh effect", async (
         method: "POST",
         headers: { ...auth(), "content-type": "application/json" },
         body: JSON.stringify(body())
+      });
+      assert.equal(res.status, 409, outcome);
+      assert.equal((await res.json()).error.code, code, outcome);
+    });
+  }
+});
+
+// ── Assignment route (ticket B04a.3) ────────────────────────────────────────
+
+const assignBody = (overrides = {}) => ({
+  expected_version: 0,
+  assignee_subject: "user:checker-2",
+  ...overrides
+});
+
+test("an unauthenticated assignment is refused before the service", async () => {
+  const { service, calls } = fakeService();
+  const verifier = { verify: async () => principal({ permissions: ["request.assign"] }) };
+
+  await withServer(service, verifier, async (base) => {
+    const res = await fetch(assignUrl(base), {
+      method: "POST",
+      headers: { "content-type": "application/json", "idempotency-key": KEY },
+      body: JSON.stringify(assignBody())
+    });
+
+    assert.equal(res.status, 401);
+    assert.equal((await res.json()).error.code, "BANKOS_AUTH_INVALID_TOKEN");
+  });
+
+  assert.equal(calls.assign.length, 0);
+});
+
+test("assignment without request.assign permission is 403 forbidden", async () => {
+  const { service, calls } = fakeService();
+  const verifier = { verify: async () => principal({ permissions: [] }) };
+
+  await withServer(service, verifier, async (base) => {
+    const res = await fetch(assignUrl(base), {
+      method: "POST",
+      headers: { ...auth(), "content-type": "application/json" },
+      body: JSON.stringify(assignBody())
+    });
+
+    assert.equal(res.status, 403);
+    assert.equal((await res.json()).error.code, "BANKOS_AUTH_PERMISSION_DENIED");
+  });
+
+  assert.equal(calls.assign.length, 0);
+});
+
+test("assignment requires an Idempotency-Key header", async () => {
+  const { service, calls } = fakeService();
+  const verifier = { verify: async () => principal({ permissions: ["request.assign"] }) };
+
+  await withServer(service, verifier, async (base) => {
+    const res = await fetch(assignUrl(base), {
+      method: "POST",
+      headers: { ...auth(null), "content-type": "application/json" },
+      body: JSON.stringify(assignBody())
+    });
+
+    assert.equal(res.status, 400);
+    const error = (await res.json()).error;
+    assert.equal(error.code, "BANKOS_IDEMPOTENCY_KEY_REQUIRED");
+  });
+
+  assert.equal(calls.assign.length, 0);
+});
+
+test("assignment rejects body shapes and fields outside the contract", async () => {
+  const { service, calls } = fakeService();
+  const verifier = { verify: async () => principal({ permissions: ["request.assign"] }) };
+
+  await withServer(service, verifier, async (base) => {
+    const cases = [
+      { payload: [], field: "body" },
+      { payload: { expected_version: 0, assignee_subject: "user:c1", extra: true }, field: "extra" },
+      { payload: { assignee_subject: "user:c1" }, field: "expected_version" },
+      { payload: { expected_version: -1, assignee_subject: "user:c1" }, field: "expected_version" },
+      { payload: { expected_version: 1.5, assignee_subject: "user:c1" }, field: "expected_version" },
+      { payload: { expected_version: "0", assignee_subject: "user:c1" }, field: "expected_version" },
+      { payload: { expected_version: 0 }, field: "assignee_subject" },
+      { payload: { expected_version: 0, assignee_subject: 123 }, field: "assignee_subject" },
+      { payload: { expected_version: 0, assignee_subject: "   " }, field: "assignee_subject" },
+      { payload: { expected_version: 0, assignee_subject: "x".repeat(201) }, field: "assignee_subject" }
+    ];
+
+    for (const { payload, field } of cases) {
+      const res = await fetch(assignUrl(base), {
+        method: "POST",
+        headers: { ...auth(), "content-type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      assert.equal(res.status, 400, JSON.stringify(payload));
+      const error = (await res.json()).error;
+      assert.equal(error.code, "BANKOS_VALIDATION_ERROR", JSON.stringify(payload));
+      assert.ok(
+        error.details.some((detail) => detail.field === field),
+        `${JSON.stringify(payload)} did not report ${field}: ${JSON.stringify(error.details)}`
+      );
+    }
+  });
+
+  assert.equal(calls.assign.length, 0);
+});
+
+test("assignment normalizes the body, fingerprints it and returns the receipt", async () => {
+  const { service, calls } = fakeService();
+  const verifier = { verify: async () => principal({ permissions: ["request.assign"] }) };
+
+  await withServer(service, verifier, async (base) => {
+    const res = await fetch(assignUrl(base), {
+      method: "POST",
+      headers: { ...auth(KEY, "corr_assign-9"), "content-type": "application/json" },
+      body: JSON.stringify({ expected_version: 2, assignee_subject: "  user:checker-2  " })
+    });
+
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("x-correlation-id"), "corr_assign-9");
+    assert.deepEqual(await res.json(), {
+      request_id: REQUEST_ID,
+      status: "PENDING_APPROVAL",
+      request_version: 1,
+      assignee_subject: "user:checker-2",
+      correlation_id: "corr_assign-9"
+    });
+  });
+
+  assert.equal(calls.assign.length, 1);
+  const [calledPrincipal, tenantId, requestId, input, idempotency] = calls.assign[0];
+  assert.equal(calledPrincipal.subject, "staff-maker-1");
+  assert.equal(tenantId, TENANT);
+  assert.equal(requestId, REQUEST_ID);
+  assert.deepEqual(input, {
+    expectedVersion: 2,
+    assigneeSubject: "user:checker-2",
+    correlationId: "corr_assign-9"
+  });
+  assert.equal(idempotency.key, KEY);
+  assert.equal(idempotency.operation, "request.assign");
+  assert.match(idempotency.at, /^\d{4}-\d{2}-\d{2}T/);
+  assert.equal(
+    idempotency.fingerprint,
+    requestFingerprint({
+      tenant_id: TENANT,
+      request_id: REQUEST_ID,
+      expected_version: 2,
+      assignee_subject: "user:checker-2"
+    })
+  );
+});
+
+test("a replayed assignment returns the same 200 receipt shape", async () => {
+  const { service } = fakeService({
+    assign: {
+      ok: true,
+      state: state({ status: "PENDING_APPROVAL", version: 3, assigneeSubject: "user:checker-2" }),
+      replayed: true
+    }
+  });
+  const verifier = { verify: async () => principal({ permissions: ["request.assign"] }) };
+
+  await withServer(service, verifier, async (base) => {
+    const res = await fetch(assignUrl(base), {
+      method: "POST",
+      headers: { ...auth(), "content-type": "application/json" },
+      body: JSON.stringify(assignBody())
+    });
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), {
+      request_id: REQUEST_ID,
+      status: "PENDING_APPROVAL",
+      request_version: 3,
+      assignee_subject: "user:checker-2",
+      correlation_id: "corr_withdraw-1"
+    });
+  });
+});
+
+test("assignment workflow refusals map to the documented error envelope", async () => {
+  const cases = [
+    [{ code: "not_found", message: "missing" }, 404, "BANKOS_REQUEST_NOT_FOUND"],
+    [{ code: "version_conflict", message: "stale" }, 409, "BANKOS_RESOURCE_VERSION_CONFLICT"],
+    [{ code: "invalid_transition", message: "cancelled" }, 409, "BANKOS_INVALID_STATE"],
+    [{ code: "tenant_mismatch", message: "other tenant" }, 403, "BANKOS_AUTH_TENANT_MISMATCH"],
+    [{ code: "out_of_scope_branch", message: "branch" }, 403, "BANKOS_AUTH_PERMISSION_DENIED"],
+    [{ code: "unknown_actor", message: "no staff row" }, 403, "BANKOS_AUTH_PERMISSION_DENIED"]
+  ];
+
+  for (const [workflowError, status, code] of cases) {
+    const { service } = fakeService({
+      assign: { ok: false, error: { kind: "workflow", error: workflowError } }
+    });
+    const verifier = { verify: async () => principal({ permissions: ["request.assign"] }) };
+
+    await withServer(service, verifier, async (base) => {
+      const res = await fetch(assignUrl(base), {
+        method: "POST",
+        headers: { ...auth(), "content-type": "application/json" },
+        body: JSON.stringify(assignBody())
+      });
+      assert.equal(res.status, status, workflowError.code);
+      assert.equal((await res.json()).error.code, code, workflowError.code);
+    });
+  }
+});
+
+test("assignment idempotency failures map to conflict codes, never a fresh effect", async () => {
+  const cases = [
+    ["conflict", "BANKOS_IDEMPOTENCY_KEY_REUSED"],
+    ["expired", "BANKOS_IDEMPOTENCY_RECORD_EXPIRED"],
+    ["in_progress", "BANKOS_INVALID_STATE"],
+    ["unknown_outcome", "BANKOS_INVALID_STATE"]
+  ];
+
+  for (const [outcome, code] of cases) {
+    const { service } = fakeService({
+      assign: { ok: false, error: { kind: "idempotency", outcome } }
+    });
+    const verifier = { verify: async () => principal({ permissions: ["request.assign"] }) };
+
+    await withServer(service, verifier, async (base) => {
+      const res = await fetch(assignUrl(base), {
+        method: "POST",
+        headers: { ...auth(), "content-type": "application/json" },
+        body: JSON.stringify(assignBody())
       });
       assert.equal(res.status, 409, outcome);
       assert.equal((await res.json()).error.code, code, outcome);

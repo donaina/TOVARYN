@@ -31,6 +31,12 @@ production banking operation is enabled.
   audit event, outbox event and idempotency record, and side-effect-free same-key
   replay. Approval, rejection and creation routes remain unmounted; rejection
   still needs product/integration review and approval needs B15.
+- **B04a.3** request assignment route (issue #64): authorized with `request.assign`,
+  required `expected_version` and `Idempotency-Key`, one transaction for the
+  state change, `request.assigned` audit event, `workflow.instance.assigned` outbox
+  event and idempotency record, and side-effect-free same-key replay. The status
+  remains `PENDING_APPROVAL`. Approval, rejection and creation routes remain unmounted;
+  rejection still needs product/integration review and approval needs B15.
 - **CBA boundary (issue #6)** vendor-neutral `CbaAdapter` seam and capability
   manifest in `@tovaryn/contracts`; business apps no longer declare a direct
   adapter dependency; neutral OpenAPI wording; contract guard against vendor-name

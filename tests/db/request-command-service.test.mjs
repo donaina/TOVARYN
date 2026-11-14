@@ -79,6 +79,26 @@ function idem(
   };
 }
 
+function idemAssign(
+  key,
+  requestId = REQ,
+  expectedVersion = 0,
+  assigneeSubject = CHECKER_SUBJECT,
+  at = T2
+) {
+  return {
+    key,
+    operation: "request.assign",
+    fingerprint: requestFingerprint({
+      tenant_id: TENANT,
+      request_id: requestId,
+      expected_version: expectedVersion,
+      assignee_subject: assigneeSubject
+    }),
+    at
+  };
+}
+
 async function insertRequest(
   pool,
   {
@@ -471,5 +491,173 @@ describe("request command service (PostgreSQL)", { skip: !hasDatabase }, () => {
       REQ_CONCURRENT
     ]);
     assert.deepEqual(rows[0], { status: "CANCELLED", version: 1 });
+  });
+
+  // ── Assignment (ticket B04a.3) ─────────────────────────────────────────────
+
+  it("assigns, persists assignee_subject, increments version, and writes state, audit, outbox and key together", async () => {
+    await insertRequest(pool, { id: REQ });
+
+    const result = await service.assign(
+      principal({ permissions: ["request.assign"] }),
+      TENANT,
+      REQ,
+      { expectedVersion: 0, assigneeSubject: CHECKER_SUBJECT, correlationId: "corr_assign-1" },
+      idemAssign(KEY, REQ, 0, CHECKER_SUBJECT)
+    );
+
+    assert.equal(result.ok, true);
+    assert.equal(result.replayed, false);
+    assert.equal(result.state.status, "PENDING_APPROVAL");
+    assert.equal(result.state.version, 1);
+    assert.equal(result.state.assigneeSubject, CHECKER_SUBJECT);
+
+    const { rows: requestRows } = await pool.query(
+      `SELECT status, version, assignee_subject, outcome_status
+         FROM operational_request
+        WHERE id = $1`,
+      [REQ]
+    );
+    assert.deepEqual(requestRows[0], {
+      status: "PENDING_APPROVAL",
+      version: 1,
+      assignee_subject: CHECKER_SUBJECT,
+      outcome_status: "NOT_ATTEMPTED"
+    });
+
+    const audits = await auditRows(pool);
+    assert.equal(audits.length, 1);
+    assert.equal(audits[0].action, "request.assigned");
+    assert.equal(audits[0].actor_id, MAKER_SUBJECT);
+    assert.equal(audits[0].resource_type, "OPERATIONAL_REQUEST");
+    assert.equal(audits[0].resource_id, REQ);
+    assert.equal(audits[0].correlation_id, "corr_assign-1");
+    assert.equal(audits[0].reason, null);
+    assert.deepEqual(audits[0].before_state, {
+      status: "PENDING_APPROVAL",
+      version: 0,
+      assignee_subject: null,
+      outcome_status: "NOT_ATTEMPTED"
+    });
+    assert.deepEqual(audits[0].after_state, {
+      status: "PENDING_APPROVAL",
+      version: 1,
+      assignee_subject: CHECKER_SUBJECT,
+      outcome_status: "NOT_ATTEMPTED"
+    });
+
+    const events = await outboxRows(pool);
+    assert.equal(events.length, 1);
+    assert.equal(events[0].event_type, "workflow.instance.assigned");
+    assert.equal(events[0].aggregate_type, "OPERATIONAL_REQUEST");
+    assert.equal(events[0].aggregate_id, REQ);
+    assert.equal(events[0].correlation_id, "corr_assign-1");
+    assert.deepEqual(events[0].payload, {
+      request_id: REQ,
+      status: "PENDING_APPROVAL",
+      version: 1,
+      outcome_status: "NOT_ATTEMPTED"
+    });
+
+    const keys = await idempotencyRows(pool);
+    assert.equal(keys.length, 1);
+    assert.equal(keys[0].operation, "request.assign");
+    assert.equal(keys[0].status, "COMPLETED");
+    assert.equal(keys[0].request_id, REQ);
+    assert.equal(keys[0].response_reference, REQ);
+  });
+
+  it("replays the same assign key and payload without a second effect", async () => {
+    await insertRequest(pool, { id: REQ });
+
+    const p = principal({ permissions: ["request.assign"] });
+    const input = { expectedVersion: 0, assigneeSubject: CHECKER_SUBJECT, correlationId: "corr_assign-2" };
+    const claim = idemAssign(KEY, REQ, 0, CHECKER_SUBJECT);
+
+    const first = await service.assign(p, TENANT, REQ, input, claim);
+    assert.equal(first.ok, true);
+    assert.equal(first.replayed, false);
+
+    const second = await service.assign(p, TENANT, REQ, input, claim);
+    assert.equal(second.ok, true);
+    assert.equal(second.replayed, true);
+    assert.equal(second.state.version, 1);
+    assert.equal(second.state.assigneeSubject, CHECKER_SUBJECT);
+
+    assert.equal((await auditRows(pool)).length, 1);
+    assert.equal((await outboxRows(pool)).length, 1);
+    assert.equal((await idempotencyRows(pool)).length, 1);
+  });
+
+  it("rejects the same assign key with a different payload", async () => {
+    await insertRequest(pool, { id: REQ });
+
+    const p = principal({ permissions: ["request.assign"] });
+    await service.assign(
+      p,
+      TENANT,
+      REQ,
+      { expectedVersion: 0, assigneeSubject: CHECKER_SUBJECT, correlationId: "corr_assign-3" },
+      idemAssign(KEY, REQ, 0, CHECKER_SUBJECT)
+    );
+
+    const conflicting = await service.assign(
+      p,
+      TENANT,
+      REQ,
+      { expectedVersion: 0, assigneeSubject: "user:other-checker", correlationId: "corr_assign-3" },
+      idemAssign(KEY, REQ, 0, "user:other-checker")
+    );
+
+    assert.deepEqual(conflicting, {
+      ok: false,
+      error: { kind: "idempotency", outcome: "conflict" }
+    });
+
+    const { rows } = await pool.query(
+      `SELECT version, assignee_subject FROM operational_request WHERE id = $1`,
+      [REQ]
+    );
+    assert.deepEqual(rows[0], { version: 1, assignee_subject: CHECKER_SUBJECT });
+  });
+
+  it("refuses assign when caller lacks request.assign", async () => {
+    await insertRequest(pool, { id: REQ });
+
+    const result = await service.assign(
+      principal({ permissions: [] }),
+      TENANT,
+      REQ,
+      { expectedVersion: 0, assigneeSubject: CHECKER_SUBJECT },
+      idemAssign(KEY, REQ, 0, CHECKER_SUBJECT)
+    );
+
+    assert.equal(result.ok, false);
+    assert.equal(result.error.kind, "workflow");
+    assert.equal(result.error.error.code, "missing_permission");
+
+    assert.equal((await auditRows(pool)).length, 0);
+    assert.equal((await outboxRows(pool)).length, 0);
+    assert.equal((await idempotencyRows(pool)).length, 0);
+  });
+
+  it("refuses assign on stale version conflict", async () => {
+    await insertRequest(pool, { id: REQ, version: 1 });
+
+    const result = await service.assign(
+      principal({ permissions: ["request.assign"] }),
+      TENANT,
+      REQ,
+      { expectedVersion: 0, assigneeSubject: CHECKER_SUBJECT },
+      idemAssign(KEY, REQ, 0, CHECKER_SUBJECT)
+    );
+
+    assert.equal(result.ok, false);
+    assert.equal(result.error.kind, "workflow");
+    assert.equal(result.error.error.code, "version_conflict");
+
+    assert.equal((await auditRows(pool)).length, 0);
+    assert.equal((await outboxRows(pool)).length, 0);
+    assert.equal((await idempotencyRows(pool)).length, 0);
   });
 });

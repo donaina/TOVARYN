@@ -16,7 +16,7 @@
 > Do not delete prior log entries. Keep it factual; never record secrets, real
 > customer data, credentials, or unredacted probe output here.
 
-Last full review: **2026-10-18**; state updated **2026-10-22**.
+Last full review: **2026-10-18**; state updated **2026-11-14**.
 
 ---
 
@@ -424,6 +424,21 @@ has barely started *building*. Judge progress by verified evidence in
 
 > Append newest entries at the **top** of this section. Format:
 > `### YYYY-MM-DD — <short title>` then bullet facts (state, changes, blockers, next).
+
+### 2026-11-14 — B04a.3 request assignment command route
+- **Issue #64:** branch `feat/64-assign-request`; draft PR opened.
+- **Scope:** request assignment command route `POST /api/v1/phone-change-requests/{requestId}/assign`.
+  Protected by `request.assign` permission and tenant/branch scoping. Requires `assignee_subject`
+  (1–200 characters, non-blank) and optimistic lock `expected_version`.
+- **Idempotency & Evidence:** operation `request.assign` with Idempotency-Key. Atomically persists
+  the updated `assignee_subject`, increments `version`, emits `request.assigned` audit event,
+  `workflow.instance.assigned` outbox event, and records completed idempotency in one transaction.
+  Status remains `PENDING_APPROVAL`.
+- **OpenAPI & Contracts:** Added `PhoneChangeAssignment` and `PhoneChangeAssignmentReceipt` schemas;
+  updated contract tests in `tests/contract/openapi.test.mjs`.
+- **Tests:** 20 route-level unit tests in `tests/api/request-command-route.test.mjs` and 5 database
+  integration tests in `tests/db/request-command-service.test.mjs`.
+- **Next:** Request review of draft PR. Approval, rejection and request-creation routes remain unmounted.
 
 ### 2026-10-23 — B12.2b deletion/archival design package
 - **Issue #34:** branch `docs/34-retention-deletion-design`; draft PR

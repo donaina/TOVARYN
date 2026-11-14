@@ -1038,6 +1038,123 @@
         }
       }
     },
+    "/api/v1/phone-change-requests/{requestId}/assign": {
+      "post": {
+        "tags": [
+          "Phone changes"
+        ],
+        "operationId": "assignPhoneChangeRequest",
+        "summary": "Assign or reassign a pending phone-change request to a checker",
+        "description": "Requires request.assign. Allowed only while the workflow status is PENDING_APPROVAL. Assigning never changes the status. Requires an Idempotency-Key. Reviewed pilot decision of 2026-10-18 (docs/06-API/14-Request_Workflow_State_Machine.md).",
+        "x-required-permission": "request.assign",
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 255
+            },
+            "description": "Client-generated key scoped to tenant, actor, operation and payload fingerprint. Same-key replay must return the original request or operation; a changed payload conflicts."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneChangeAssignment"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Assignment recorded; the request remains PENDING_APPROVAL with the new assignee",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneChangeAssignmentReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/phone-change-requests/{requestId}/withdraw": {
       "post": {
         "tags": [
@@ -3487,6 +3604,55 @@
             "type": "integer",
             "minimum": 1,
             "description": "The request version after the rejection was recorded."
+          },
+          "correlation_id": {
+            "type": "string"
+          }
+        }
+      },
+      "PhoneChangeAssignment": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expected_version",
+          "assignee_subject"
+        ],
+        "properties": {
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The request version the caller saw. A stale version is a 409, not an overwrite."
+          },
+          "assignee_subject": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Identity-provider subject of the staff member assigned to check the request."
+          }
+        }
+      },
+      "PhoneChangeAssignmentReceipt": {
+        "type": "object",
+        "required": [
+          "request_id",
+          "status",
+          "request_version",
+          "assignee_subject"
+        ],
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "status": {
+            "const": "PENDING_APPROVAL"
+          },
+          "request_version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The request version after the assignment was recorded."
+          },
+          "assignee_subject": {
+            "type": "string"
           },
           "correlation_id": {
             "type": "string"
