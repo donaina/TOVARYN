@@ -76,6 +76,9 @@ const ADAPTER_ID_PATTERN = /^[a-z][a-z0-9-]{1,63}$/;
  * capabilities rather than silently ignoring a typo.
  */
 export function validateCbaAdapterDescriptor(descriptor: CbaAdapterDescriptor): void {
+  if (!descriptor || typeof descriptor !== "object") {
+    throw new Error("CBA adapter descriptor must be an object.");
+  }
   if (typeof descriptor.adapterId !== "string" || !ADAPTER_ID_PATTERN.test(descriptor.adapterId)) {
     throw new Error("CBA adapterId must be 2-64 lowercase letters, digits or hyphens.");
   }
@@ -88,8 +91,11 @@ export function validateCbaAdapterDescriptor(descriptor: CbaAdapterDescriptor): 
 
   const seen = new Set<CbaCapability>();
   for (const entry of descriptor.capabilities) {
+    if (!entry || typeof entry !== "object") {
+      throw new Error("CBA adapter capability entry must be an object.");
+    }
     if (!CBA_CAPABILITIES.includes(entry.capability)) {
-      throw new Error(`Unknown CBA capability: ${String(entry.capability)}.`);
+      throw new Error(`Unknown CBA capability: ${String(entry?.capability)}.`);
     }
     if (typeof entry.contractVersion !== "string" || entry.contractVersion.trim() === "") {
       throw new Error(`CBA capability ${entry.capability} has no contract version.`);
@@ -99,4 +105,56 @@ export function validateCbaAdapterDescriptor(descriptor: CbaAdapterDescriptor): 
     }
     seen.add(entry.capability);
   }
+}
+
+export interface LoadCbaAdapterOptions {
+  config?: unknown;
+  env?: NodeJS.ProcessEnv;
+  importModule?: (specifier: string) => Promise<unknown>;
+}
+
+/**
+ * Dynamically load a concrete CBA adapter package by id.
+ *
+ * Keeps business apps and shared contracts free of concrete dependencies
+ * on `@tovaryn/adapter-*`. Validates the adapter factory, descriptor,
+ * and declared adapterId.
+ */
+export async function loadCbaAdapter(
+  adapterId: string,
+  options: LoadCbaAdapterOptions = {}
+): Promise<CbaAdapter> {
+  if (typeof adapterId !== "string" || !ADAPTER_ID_PATTERN.test(adapterId)) {
+    throw new Error("CBA adapterId must be 2-64 lowercase letters, digits or hyphens.");
+  }
+  const importModule = options.importModule ?? ((specifier: string) => import(specifier));
+  const specifier = `@tovaryn/adapter-${adapterId}`;
+  let mod: unknown;
+  try {
+    mod = await importModule(specifier);
+  } catch (err) {
+    throw new Error(`Cannot load CBA adapter package ${specifier}.`, { cause: err });
+  }
+
+  if (!mod || typeof mod !== "object" || typeof (mod as Record<string, unknown>).createAdapter !== "function") {
+    throw new Error(`CBA adapter package ${specifier} must export createAdapter().`);
+  }
+
+  const factory = (mod as { createAdapter: (config?: unknown, env?: NodeJS.ProcessEnv) => unknown }).createAdapter;
+  const adapter = factory(options.config, options.env ?? process.env);
+
+  if (!adapter || typeof adapter !== "object" || typeof (adapter as Record<string, unknown>).health !== "function") {
+    throw new Error(`CBA adapter from ${specifier} must implement CbaAdapter with health().`);
+  }
+
+  const cbaAdapter = adapter as CbaAdapter;
+  validateCbaAdapterDescriptor(cbaAdapter.descriptor);
+
+  if (cbaAdapter.descriptor.adapterId !== adapterId) {
+    throw new Error(
+      `CBA adapter descriptor adapterId "${cbaAdapter.descriptor.adapterId}" does not match requested "${adapterId}".`
+    );
+  }
+
+  return cbaAdapter;
 }

@@ -47,6 +47,60 @@ test("GET /health/ready honours an injected readiness source", async () => {
   );
 });
 
+test("GET /health/ready evaluates an injected CBA adapter", async () => {
+  const healthyAdapter = {
+    descriptor: { adapterId: "test-core", displayName: "Test Core", capabilities: [] },
+    health: async () => ({ status: "up" })
+  };
+  await withServer(
+    async (base) => {
+      const res = await fetch(`${base}/health/ready`);
+      assert.equal(res.status, 200);
+      assert.equal((await res.json()).status, "ready");
+    },
+    { readiness: () => ({ ready: true }), cbaAdapter: healthyAdapter }
+  );
+
+  const downAdapter = {
+    descriptor: { adapterId: "test-core", displayName: "Test Core", capabilities: [] },
+    health: async () => ({ status: "down" })
+  };
+  await withServer(
+    async (base) => {
+      const res = await fetch(`${base}/health/ready`);
+      assert.equal(res.status, 503);
+      const body = await res.json();
+      assert.equal(body.status, "not-ready");
+      assert.equal(body.reason, "core banking dependency is down");
+    },
+    { readiness: () => ({ ready: true }), cbaAdapter: downAdapter }
+  );
+
+  const unconfiguredAdapter = {
+    descriptor: { adapterId: "test-core", displayName: "Test Core", capabilities: [] },
+    health: async () => ({ status: "unconfigured" })
+  };
+  await withServer(
+    async (base) => {
+      const res = await fetch(`${base}/health/ready`);
+      assert.equal(res.status, 503);
+      const body = await res.json();
+      assert.equal(body.status, "not-ready");
+      assert.equal(body.reason, "core banking dependency is unconfigured");
+    },
+    { readiness: () => ({ ready: true }), cbaAdapter: unconfiguredAdapter }
+  );
+});
+
+test("injected CBA adapter is exposed on app.locals", () => {
+  const mockAdapter = {
+    descriptor: { adapterId: "test-core", displayName: "Test Core", capabilities: [] },
+    health: async () => ({ status: "up" })
+  };
+  const app = createApp({ cbaAdapter: mockAdapter, logger: silentLogger });
+  assert.equal(app.locals.cbaAdapter, mockAdapter);
+});
+
 test("unknown routes use the standard error envelope", async () => {
   await withServer(async (base) => {
     const res = await fetch(`${base}/does-not-exist`);

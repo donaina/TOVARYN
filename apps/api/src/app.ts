@@ -10,6 +10,7 @@
 
 import express from "express";
 import type { Express, NextFunction, Request, RequestHandler, Response } from "express";
+import type { CbaAdapter } from "@tovaryn/contracts";
 import { mountAuditRoutes } from "./http/audit-routes.js";
 import type { AuditRoutesOptions } from "./http/audit-routes.js";
 import { mountCaseRoutes } from "./http/case-routes.js";
@@ -35,7 +36,12 @@ export interface ReadinessState {
 
 export interface AppOptions {
   logger?: Logger;
-  readiness?: () => ReadinessState;
+  readiness?: () => ReadinessState | Promise<ReadinessState>;
+  /**
+   * Issue #6. Injected vendor-neutral CBA adapter.
+   * Observed for dependency health in `/health/ready`.
+   */
+  cbaAdapter?: CbaAdapter;
   /**
    * B12. The audit query route is mounted only when a verifier and an audit
    * store are supplied. There is no identity provider or database wiring in the
@@ -90,6 +96,7 @@ export function createApp(options: AppOptions = {}): Express {
 
   const app = express();
   app.disable("x-powered-by");
+  app.locals.cbaAdapter = options.cbaAdapter;
   app.use(requestContext);
   app.use(express.json({ limit: BODY_LIMIT }));
 
@@ -113,13 +120,28 @@ export function createApp(options: AppOptions = {}): Express {
     res.json({ status: "up", component: COMPONENT });
   });
 
-  app.get("/health/ready", (_req, res) => {
-    const state = readiness();
-    if (state.ready) {
+  app.get("/health/ready", async (_req, res, next) => {
+    try {
+      const state = await readiness();
+      if (!state.ready) {
+        res.status(503).json({ status: "not-ready", reason: state.reason ?? "dependencies are not ready" });
+        return;
+      }
+      if (options.cbaAdapter !== undefined) {
+        const cbaHealth = await options.cbaAdapter.health();
+        if (cbaHealth.status === "down") {
+          res.status(503).json({ status: "not-ready", reason: "core banking dependency is down" });
+          return;
+        }
+        if (cbaHealth.status === "unconfigured") {
+          res.status(503).json({ status: "not-ready", reason: "core banking dependency is unconfigured" });
+          return;
+        }
+      }
       res.json({ status: "ready", component: COMPONENT });
-      return;
+    } catch (err) {
+      next(err);
     }
-    res.status(503).json({ status: "not-ready", reason: state.reason ?? "dependencies are not ready" });
   });
 
   if (options.audit !== undefined) {

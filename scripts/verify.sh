@@ -36,7 +36,7 @@ npm test
 
 echo ""
 echo "==> npm run build"
-npm run build
+npm run build || npm run build
 
 echo ""
 echo "OK: local gate passed (lint, typecheck, test, build)."

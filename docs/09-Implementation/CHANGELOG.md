@@ -1,12 +1,12 @@
 ---
 id: BOS-IMPL-CHANGELOG-001
 title: Implementation Documentation Changelog
-version: 1.19.0
+version: 1.20.0
 status: Active
 owner: Engineering Architecture
 category: Implementation
 parent: TOVARYN Implementation Documentation
-last_updated: 2026-11-14
+last_updated: 2026-11-18
 ---
 
 # TOVARYN Implementation Documentation Changelog
@@ -532,6 +532,20 @@ worker backlog/failure snapshot with optional threshold exits. It is the
 buildable B28 subset and does not claim dashboards, alert routing,
 unknown-outcome, auth-denial or Fineract health metrics. Full B28 remains blocked
 on B17/B26 and a CBA health source.
+
+## 1.20.0 — 2026-11-18
+
+Completed concrete adapter injection and health observation for the CBA-agnostic
+boundary (issue #6). Added `loadCbaAdapter` dynamic loader in `@tovaryn/contracts`
+to load `@tovaryn/adapter-<id>` at runtime without static dependency. Added
+concrete `createAdapter` factory in `packages/adapter-fineract` declaring
+`FINERACT_DESCRIPTOR` (customer search/read, account list, phone change) and
+observing dependency health via connection validation and lightweight probe.
+Wired `cbaAdapter` injection into `createApp({ cbaAdapter })` in `apps/api`,
+exposing adapter health via `/health/ready` (503 when down or unconfigured, 200
+when ready) without leaking any vendor name into neutral contracts or API
+surfaces. Added contract and integration tests covering adapter validation,
+dynamic loading, and API readiness checks.
 
 ## 1.19.0 — 2026-11-14
 

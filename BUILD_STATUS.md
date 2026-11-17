@@ -37,12 +37,16 @@ production banking operation is enabled.
   event and idempotency record, and side-effect-free same-key replay. The status
   remains `PENDING_APPROVAL`. Approval, rejection and creation routes remain unmounted;
   rejection still needs product/integration review and approval needs B15.
-- **CBA boundary (issue #6)** vendor-neutral `CbaAdapter` seam and capability
-  manifest in `@tovaryn/contracts`; business apps no longer declare a direct
-  adapter dependency; neutral OpenAPI wording; contract guard against vendor-name
-  leakage; neutral `probe:cba` runner that loads an adapter-owned probe and
-  rejects non-metadata fields. The concrete adapter runtime and operation method
-  shapes remain follow-ups.
+- **CBA boundary (issue #6)** fully enforces the vendor-neutral boundary:
+  neutral `CbaAdapter` seam, capability manifest and descriptor validation in
+  `@tovaryn/contracts`; neutral dynamic adapter loader (`loadCbaAdapter`);
+  runtime adapter injection (`cbaAdapter`) in `apps/api` observing dependency
+  health in `/health/ready` without vendor leakage; concrete Apache Fineract
+  reference adapter (`createAdapter`) in `packages/adapter-fineract` with health
+  check probe and descriptor; neutral `probe:cba` runner with adapter-owned
+  probe; contract tests guarding against vendor names in neutral surfaces and
+  direct adapter package dependencies in business apps. Operation method
+  contracts remain gated on B03 deployed-version probes.
 - **B08a** authorization core: pluggable token verifier, deny-by-default
   permissions, tenant and branch scope, maker/checker distinction. Real claim
   mapping and Keycloak remain B08b.

@@ -425,6 +425,14 @@ has barely started *building*. Judge progress by verified evidence in
 > Append newest entries at the **top** of this section. Format:
 > `### YYYY-MM-DD — <short title>` then bullet facts (state, changes, blockers, next).
 
+### 2026-11-18 — Concrete CBA adapter runtime injection (issue #6 completed)
+- **Issue #6:** branch `feat/6-cba-adapter-injection`; draft PR opened.
+- **Seam & Loader:** added `loadCbaAdapter` dynamic loader in `@tovaryn/contracts` to import and validate `@tovaryn/adapter-<id>` without static dependencies in business applications.
+- **Concrete Adapter:** implemented `createAdapter` in `packages/adapter-fineract` exporting `FINERACT_DESCRIPTOR` (customer.search, customer.read, account.list, phone.change) and observing dependency health via configuration validation and `actuator/health` probe.
+- **API Runtime Injection:** wired `cbaAdapter` into `createApp({ cbaAdapter })` in `apps/api`. `/health/ready` evaluates `cbaAdapter.health()` (503 when down or unconfigured, 200 when ready) with vendor-neutral error messages ("core banking dependency is down / unconfigured"). Dynamic composition in `apps/api/src/index.ts` via `process.env.CBA_ADAPTER`.
+- **Boundary Preservation:** zero vendor names leak into `apps/**/src`, `packages/contracts/**`, or `schemas/**`. Verified by `tests/contract/cba-boundary.test.mjs`.
+- **Quality Gates:** `npm run verify` passed (lint, typecheck, 370/370 pure tests, build). Release manifest updated.
+
 ### 2026-11-14 — B04a.3 request assignment command route
 - **Issue #64:** branch `feat/64-assign-request`; draft PR opened.
 - **Scope:** request assignment command route `POST /api/v1/phone-change-requests/{requestId}/assign`.
