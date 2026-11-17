@@ -74,11 +74,11 @@ prototyped against the CBA-independent state machine but not released.
 | Ticket | State |
 |---|---|
 | B05a, B06, B07 | Implemented and locally verified. |
-| B04a (request contract) | Contract implemented. **B04a.1** implements the read-only detail and tenant queue routes; **B04a.2** implements the reviewed maker withdrawal command with idempotency and transactional evidence. Approval, rejection and creation routes remain unmounted; rejection still needs product/integration review and approval needs B15. |
+| B04a (request contract) | Contract implemented. **B04a.1** implements the read-only detail and tenant queue routes; **B04a.2** implements the reviewed maker withdrawal command with idempotency and transactional evidence; **B04a.3** implements the request assignment command with `request.assign` and transactional evidence. Approval, rejection and creation routes remain unmounted; rejection still needs product/integration review and approval needs B15. |
 | B08a (authorization core) | Implemented; real claim mapping and Keycloak remain B08b. |
 | B12 (audit) | Implemented: append-only writer, redaction, authorized query. **B12.2a** adds per-category retention configuration, append-only policy versions, legal holds and a read-only eligibility status; no duration is seeded and no deletion path exists. **B12.2a.1** corrects eligibility and time-scoped holds to `recorded_at` and indexes `(tenant_id, recorded_at, id)`. **B12.2b** (deletion/archival) remains blocked on the append-only/operator-role design and **D15**; [ADR-0013](../../adr/ADR-0013-audit-retention-deletion-boundary.md) and the [B12.2b design](23-Audit_Retention_Deletion_Design.md) are proposed/draft, not accepted. |
 | B13a, B13a.1, B13b | Implemented. |
-| B13c (workflow evidence) | Implemented: every durable `assign`/`approve`/`reject`/`withdraw` writes the state change, an append-only audit event and a transactional outbox event in one transaction. Withdrawal now has an HTTP command path (B04a.2); assign, approve and reject do not. |
+| B13c (workflow evidence) | Implemented: every durable `assign`/`approve`/`reject`/`withdraw` writes the state change, an append-only audit event and a transactional outbox event in one transaction. Withdrawal (B04a.2) and assignment (B04a.3) now have HTTP command paths; approve and reject do not. |
 | B14a, B14b, B14b.1 | Implemented. |
 | B12.1 | Implemented: the query echoes its effective window. |
 | B25a (case spine) | Implemented: lifecycle, assignment, SLA/age, idempotent mutations, same-transaction audit. |

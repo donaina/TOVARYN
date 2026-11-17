@@ -145,6 +145,16 @@ test("the withdrawal endpoint returns the CANCELLED status (reviewed decision Q2
   assert.ok(REQUEST_WORKFLOW_STATUSES.includes(receipt.properties.status.const));
 });
 
+test("the assignment endpoint returns the PENDING_APPROVAL status", () => {
+  const assign = spec.paths["/api/v1/phone-change-requests/{requestId}/assign"]?.post;
+  assert.ok(assign, "assign operation is missing");
+  assert.equal(assign.operationId, "assignPhoneChangeRequest");
+
+  const receipt = resolveRef(assign.responses["200"].content["application/json"].schema.$ref);
+  assert.equal(receipt.properties.status.const, "PENDING_APPROVAL");
+  assert.ok(REQUEST_WORKFLOW_STATUSES.includes(receipt.properties.status.const));
+});
+
 test("operations that create or change state require an Idempotency-Key (governance §27)", () => {
   for (const { path, method, op } of operations()) {
     if (method === "get") continue;
@@ -432,10 +442,19 @@ test("B04a request operations declare a known capability, or explicit null for m
     spec.paths["/api/v1/phone-change-requests/{requestId}/withdraw"].post["x-required-permission"],
     null
   );
+  assert.equal(
+    spec.paths["/api/v1/phone-change-requests/{requestId}/assign"].post["x-required-permission"],
+    "request.assign"
+  );
 });
 
-test("B04a approval, rejection and withdrawal carry the optimistic-lock version", () => {
-  for (const name of ["PhoneChangeApproval", "PhoneChangeRejection", "PhoneChangeWithdrawal"]) {
+test("B04a approval, rejection, withdrawal and assignment carry the optimistic-lock version", () => {
+  for (const name of [
+    "PhoneChangeApproval",
+    "PhoneChangeRejection",
+    "PhoneChangeWithdrawal",
+    "PhoneChangeAssignment"
+  ]) {
     const schema = spec.components.schemas[name];
     assert.ok(schema.required.includes("expected_version"), `${name} does not require expected_version`);
     assert.equal(schema.properties.expected_version.type, "integer");
@@ -445,7 +464,8 @@ test("B04a approval, rejection and withdrawal carry the optimistic-lock version"
   for (const name of [
     "PhoneChangeApprovalReceipt",
     "PhoneChangeRejectionReceipt",
-    "PhoneChangeWithdrawalReceipt"
+    "PhoneChangeWithdrawalReceipt",
+    "PhoneChangeAssignmentReceipt"
   ]) {
     const schema = spec.components.schemas[name];
     assert.ok(schema.required.includes("request_version"), `${name} does not return request_version`);

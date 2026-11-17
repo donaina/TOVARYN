@@ -1,12 +1,12 @@
 ---
 id: BOS-IMPL-CHANGELOG-001
 title: Implementation Documentation Changelog
-version: 1.18.0
+version: 1.19.0
 status: Active
 owner: Engineering Architecture
 category: Implementation
 parent: TOVARYN Implementation Documentation
-last_updated: 2026-10-23
+last_updated: 2026-11-14
 ---
 
 # TOVARYN Implementation Documentation Changelog
@@ -532,6 +532,18 @@ worker backlog/failure snapshot with optional threshold exits. It is the
 buildable B28 subset and does not claim dashboards, alert routing,
 unknown-outcome, auth-denial or Fineract health metrics. Full B28 remains blocked
 on B17/B26 and a CBA health source.
+
+## 1.19.0 — 2026-11-14
+
+Implemented **B04a.3** (issue #64): request assignment command route.
+Added `POST /api/v1/phone-change-requests/{requestId}/assign` protected by
+`request.assign` and scoped by tenant and branch. Enforces `expected_version`
+and an `Idempotency-Key` header with operation `request.assign`. Persists the
+state update, `request.assigned` audit event, `workflow.instance.assigned` outbox
+event and idempotency completion record in one transaction. Status remains
+`PENDING_APPROVAL`. Added OpenAPI schemas `PhoneChangeAssignment` and
+`PhoneChangeAssignmentReceipt`. Approval, rejection and request-creation routes
+remain unmounted; rejection still needs product review and approval needs B15.
 
 ## 1.18.0 — 2026-10-23
 

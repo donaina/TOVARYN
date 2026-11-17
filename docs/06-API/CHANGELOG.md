@@ -1,5 +1,27 @@
 # TOVARYN API Changelog
 
+## v1.10.4-draft — 2026-11-14
+
+Implemented the request assignment command route (ticket B04a.3, issue #64).
+
+Added:
+
+- `POST /api/v1/phone-change-requests/{requestId}/assign`, protected by `request.assign`
+  permission and restricted to tenant and branch scope.
+- Required `assignee_subject` (1-200 chars, non-blank), `expected_version` (non-negative integer)
+  and `Idempotency-Key` header with operation `request.assign`.
+- Atomic persistence coupling state update, `request.assigned` audit event,
+  `workflow.instance.assigned` outbox event, and idempotency completion record in one transaction.
+- `200` receipt with `request_id`, `status: PENDING_APPROVAL`, `request_version`,
+  `assignee_subject`, and `correlation_id`; same-key replay returns the same receipt without
+  a second effect.
+- OpenAPI specification schemas `PhoneChangeAssignment` and `PhoneChangeAssignmentReceipt`.
+
+Not included:
+
+- Approval, rejection, and request-creation routes.
+- Operation creation or CBA execution (approval needs B15).
+
 ## v1.10.3-draft — 2026-10-22
 
 Implemented the reviewed maker withdrawal command (ticket B04a.2). The contract
