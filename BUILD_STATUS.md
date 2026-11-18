@@ -46,6 +46,15 @@ production banking operation is enabled.
   event, `workflow.instance.rejected` outbox event, and completed idempotency
   record. Same-key replay returns `200 OK` with `PhoneChangeRejectionReceipt`.
   Approval and creation routes remain unmounted; approval needs B15.
+- **B04a.5** request creation route (issue #69): authorized with `request.create`
+  permission and scoped by tenant and branch, validates `new_phone` (5–32 chars),
+  non-blank `reason_code` and `evidence_reference`, strictly forbidding extra fields.
+  Required `Idempotency-Key` header with operation `request.create`. One transaction
+  persists the new `operational_request` row (`PENDING_APPROVAL`, `version: 0`,
+  maker recorded), `request.created` audit event, `workflow.instance.created` outbox
+  event, and completed idempotency record. Replay with identical key returns
+  `201 Created` with `PhoneChangeRequestReceipt`. Approval route remains unmounted
+  (gated on B15).
 - **CBA boundary (issue #6)** fully enforces the vendor-neutral boundary:
   neutral `CbaAdapter` seam, capability manifest and descriptor validation in
   `@tovaryn/contracts`; neutral dynamic adapter loader (`loadCbaAdapter`);
@@ -68,8 +77,8 @@ production banking operation is enabled.
   `withdraw` writes the state change, an append-only audit event and a
   transactional outbox event in one transaction. Evidence failure rolls the
   transition back; concurrent decisions produce one evidence pair. Withdrawal
-  (B04a.2), assignment (B04a.3) and rejection (B04a.4) now have HTTP command
-  paths; approve does not.
+  (B04a.2), assignment (B04a.3), rejection (B04a.4) and creation (B04a.5) now
+  have HTTP command paths; approve does not.
 - **B14a** durable idempotency records.
 - **B14b/B14b.1** transactional outbox, publisher lease/claim, consumer inbox,
   and the reviewed envelope extension.

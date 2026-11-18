@@ -1,7 +1,7 @@
 ---
 id: BOS-IMPL-CHANGELOG-001
 title: Implementation Documentation Changelog
-version: 1.21.0
+version: 1.22.0
 status: Active
 owner: Engineering Architecture
 category: Implementation
@@ -532,6 +532,20 @@ worker backlog/failure snapshot with optional threshold exits. It is the
 buildable B28 subset and does not claim dashboards, alert routing,
 unknown-outcome, auth-denial or Fineract health metrics. Full B28 remains blocked
 on B17/B26 and a CBA health source.
+
+## 1.22.0 — 2026-11-18
+
+Implemented **B04a.5** (issue #69): idempotent phone-change request creation command route.
+Added `POST /api/v1/customers/{customerId}/phone-change-requests` protected by
+`request.create` permission, scoped to tenant and branch. Validates `new_phone`
+(5–32 chars), non-blank `reason_code` and `evidence_reference`, rejecting extra body
+properties (400 `BANKOS_INVALID_INPUT`). Requires `Idempotency-Key` header with operation
+`request.create` via `withIdempotency` atomic claim. Persists new `operational_request` row
+(`PENDING_APPROVAL`, `version: 0`, maker recorded), `request.created` audit event,
+`workflow.instance.created` outbox event, and idempotency completion record in a single
+transaction. Returns `201 Created` with `PhoneChangeRequestReceipt`. Side-effect-free replay
+with identical key returns cached receipt; mismatched payload returns 409
+`BANKOS_IDEMPOTENCY_KEY_REUSED`. Approval route remains unmounted; approval needs B15.
 
 ## 1.21.0 — 2026-11-18
 

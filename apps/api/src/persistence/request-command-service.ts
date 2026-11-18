@@ -15,6 +15,7 @@
 // rolled back. A retry under the same key is then a fresh attempt, not a false
 // replay of an effect that never happened (§15).
 
+import { randomUUID } from "node:crypto";
 import type { Pool } from "pg";
 
 import type { Principal } from "../auth/model.js";
@@ -23,12 +24,34 @@ import type {
   RequestWorkflowState,
   WorkflowServiceError
 } from "../domain/request-workflow.js";
+import { appendAuditEvent } from "./audit-store.js";
 import { withIdempotency, type IdempotencyClaim } from "./idempotency-store.js";
+import { enqueueEvent } from "./outbox-store.js";
 import {
   applyRequestWorkflowCommandInClient,
   createRequestWorkflowRepository,
-  RequestWorkflowRuleError
+  RequestWorkflowRuleError,
+  UnknownActorError
 } from "./request-workflow-store.js";
+
+export interface CreateRequestInput {
+  customerId: string;
+  newPhone: string;
+  reasonCode: string;
+  evidenceReference: string;
+  correlationId?: string | null;
+}
+
+export interface CreatedRequestReceipt {
+  requestId: string;
+  status: "PENDING_APPROVAL";
+  createdAt: string;
+  correlationId?: string | null;
+}
+
+export type CreateRequestResult =
+  | { ok: true; state: CreatedRequestReceipt; replayed: boolean }
+  | { ok: false; error: RequestCommandError };
 
 export interface WithdrawInput {
   expectedVersion: number;
@@ -65,6 +88,12 @@ export type RequestCommandResult =
   | { ok: false; error: RequestCommandError };
 
 export interface RequestCommandService {
+  create(
+    principal: Principal,
+    tenantId: string,
+    input: CreateRequestInput,
+    idempotency: RequestCommandIdempotency
+  ): Promise<CreateRequestResult>;
   assign(
     principal: Principal,
     tenantId: string,
@@ -87,6 +116,8 @@ export interface RequestCommandService {
     idempotency: RequestCommandIdempotency
   ): Promise<RequestCommandResult>;
 }
+
+const STAFF_SQL = `SELECT id FROM staff_user WHERE tenant_id = $1 AND external_subject = $2`;
 
 function claimFor(
   principal: Principal,
@@ -112,6 +143,163 @@ export function createRequestCommandService(pool: Pool): RequestCommandService {
   const repository = createRequestWorkflowRepository(pool);
 
   return {
+    async create(principal, tenantId, input, idempotency) {
+      try {
+        let created: CreatedRequestReceipt | undefined;
+
+        const outcome = await withIdempotency(
+          pool,
+          claimFor(principal, tenantId, idempotency),
+          async (client) => {
+            const staffRes = await client.query<{ id: string }>(STAFF_SQL, [tenantId, principal.subject]);
+            if (staffRes.rows.length === 0) {
+              throw new UnknownActorError({
+                code: "unknown_actor",
+                message: "The authenticated subject has no staff record in this tenant."
+              });
+            }
+            const staffId = staffRes.rows[0].id;
+            const requestId = randomUUID();
+            const branchReference = principal.branchIds?.[0] ?? null;
+            const occurredAt = new Date(idempotency.at).toISOString();
+
+            await client.query(
+              `INSERT INTO operational_request (
+                 id, tenant_id, request_type, customer_reference, status, outcome_status,
+                 priority, created_by, created_at, updated_at, evidence_reference, version,
+                 branch_reference
+               ) VALUES (
+                 $1, $2, 'PHONE_CHANGE', $3, 'PENDING_APPROVAL', 'NOT_ATTEMPTED',
+                 'NORMAL', $4, $5, $5, $6, 0, $7
+               )`,
+              [
+                requestId,
+                tenantId,
+                input.customerId,
+                staffId,
+                occurredAt,
+                input.evidenceReference,
+                branchReference
+              ]
+            );
+
+            const correlationId =
+              input.correlationId !== undefined &&
+              input.correlationId !== null &&
+              input.correlationId.trim() !== ""
+                ? input.correlationId
+                : requestId;
+
+            await appendAuditEvent(client, {
+              scope: "TENANT",
+              tenantId,
+              eventType: "BUSINESS_CONTROL",
+              action: "request.created",
+              outcome: "SUCCEEDED",
+              actor: { type: "USER", id: principal.subject },
+              resourceType: "OPERATIONAL_REQUEST",
+              resourceId: requestId,
+              sourceModule: "tovaryn-api",
+              occurredAt,
+              correlationId,
+              requestId,
+              reason: input.reasonCode,
+              beforeState: null,
+              afterState: {
+                status: "PENDING_APPROVAL",
+                version: 0,
+                customer_reference: input.customerId,
+                request_type: "PHONE_CHANGE"
+              },
+              metadata: {
+                action: "create",
+                evidence_reference: input.evidenceReference,
+                reason_code: input.reasonCode
+              }
+            });
+
+            await enqueueEvent(client, {
+              tenantId,
+              aggregateType: "OPERATIONAL_REQUEST",
+              aggregateId: requestId,
+              eventType: "workflow.instance.created",
+              eventVersion: "1.0",
+              producer: "tovaryn-api",
+              occurredAt,
+              correlationId,
+              causationId: null,
+              payload: {
+                request_id: requestId,
+                request_type: "PHONE_CHANGE",
+                customer_reference: input.customerId,
+                status: "PENDING_APPROVAL",
+                version: 0,
+                outcome_status: "NOT_ATTEMPTED",
+                evidence_reference: input.evidenceReference,
+                reason_code: input.reasonCode
+              }
+            });
+
+            created = {
+              requestId,
+              status: "PENDING_APPROVAL",
+              createdAt: occurredAt,
+              ...(input.correlationId ? { correlationId: input.correlationId } : {})
+            };
+
+            return { requestId, responseReference: requestId };
+          }
+        );
+
+        if (outcome.outcome === "created") {
+          if (created === undefined) {
+            return { ok: false, error: { kind: "idempotency", outcome: "unknown_outcome" } };
+          }
+          return { ok: true, state: created, replayed: false };
+        }
+
+        if (outcome.outcome === "replayed") {
+          const reference = outcome.responseReference;
+          if (!reference) {
+            return { ok: false, error: { kind: "idempotency", outcome: "unknown_outcome" } };
+          }
+          const { rows } = await pool.query<{ id: string; status: string; created_at: Date }>(
+            `SELECT id, status, created_at FROM operational_request WHERE id = $1 AND tenant_id = $2`,
+            [reference, tenantId]
+          );
+          if (rows.length === 0) {
+            return {
+              ok: false,
+              error: {
+                kind: "workflow",
+                error: { code: "not_found", message: "The replayed request was not found." }
+              }
+            };
+          }
+          const row = rows[0];
+          return {
+            ok: true,
+            state: {
+              requestId: row.id,
+              status: "PENDING_APPROVAL",
+              createdAt: row.created_at.toISOString(),
+              ...(input.correlationId ? { correlationId: input.correlationId } : {})
+            },
+            replayed: true
+          };
+        }
+
+        return { ok: false, error: { kind: "idempotency", outcome: outcome.outcome } };
+      } catch (error) {
+        if (error instanceof UnknownActorError) {
+          return { ok: false, error: { kind: "workflow", error: error.workflowError } };
+        }
+        if (error instanceof RequestWorkflowRuleError) {
+          return { ok: false, error: { kind: "workflow", error: error.detail } };
+        }
+        throw error;
+      }
+    },
     async assign(principal, tenantId, requestId, input, idempotency) {
       try {
         let applied: RequestWorkflowState | undefined;
