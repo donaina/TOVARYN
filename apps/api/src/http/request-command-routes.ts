@@ -1,7 +1,8 @@
-// Request command routes (tickets B04a.2 maker withdrawal, B04a.3 assignment).
+// Request command routes (tickets B04a.2 maker withdrawal, B04a.3 assignment, B04a.4 rejection).
 //
 // POST /api/v1/phone-change-requests/{requestId}/withdraw
 // POST /api/v1/phone-change-requests/{requestId}/assign
+// POST /api/v1/phone-change-requests/{requestId}/reject
 //
 // The withdrawal contract deliberately declares no required permission: retracting
 // your own undecided request is object-controlled. The route therefore authenticates,
@@ -9,7 +10,13 @@
 // tenant scope, branch scope and "only the maker".
 //
 // Assignment requires `request.assign` and is guarded by `protect`. The domain
-// re-checks tenant and branch scope. Both commands require an Idempotency-Key.
+// re-checks tenant and branch scope.
+//
+// Rejection requires `workflow.approve` and is guarded by `protect`. The domain
+// re-checks tenant and branch scope, and enforces maker-checker separation
+// (the maker cannot decide their own request).
+//
+// All commands require an Idempotency-Key.
 //
 // The routes are boundaries only. They validate the allowlisted body and the
 // Idempotency-Key, then hand a normalized command to RequestCommandService,
@@ -143,6 +150,56 @@ function parseAssignBody(req: Request): AssignBody | ErrorDetail[] {
   return {
     expectedVersion: expectedVersion as number,
     assigneeSubject: (rawSubject as string).trim()
+  };
+}
+
+const REJECT_FIELDS = ["expected_version", "decision_note"] as const;
+
+interface RejectBody {
+  expectedVersion: number;
+  decisionNote: string;
+}
+
+function parseRejectBody(req: Request): RejectBody | ErrorDetail[] {
+  const body: unknown = req.body ?? {};
+  if (body === null || typeof body !== "object" || Array.isArray(body)) {
+    return [{ field: "body", code: "must_be_object", message: "The request body must be a JSON object." }];
+  }
+
+  const details = [
+    ...unknownKeys(body, REJECT_FIELDS),
+    ...validateObject(body, [
+      { field: "expected_version", required: true, type: "number" },
+      { field: "decision_note", required: true, type: "string", maxLength: 1000 }
+    ])
+  ];
+
+  const source = body as Record<string, unknown>;
+  const rawNote = source.decision_note;
+  if (typeof rawNote === "string" && rawNote.trim() === "") {
+    details.push({
+      field: "decision_note",
+      code: "invalid",
+      message: "decision_note cannot be blank."
+    });
+  }
+
+  const expectedVersion = source.expected_version;
+  if (typeof expectedVersion === "number") {
+    if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 0) {
+      details.push({
+        field: "expected_version",
+        code: "invalid",
+        message: "expected_version must be a non-negative integer."
+      });
+    }
+  }
+
+  if (details.length > 0) return details;
+
+  return {
+    expectedVersion: expectedVersion as number,
+    decisionNote: (rawNote as string).trim()
   };
 }
 
@@ -315,6 +372,69 @@ export function mountRequestCommandRoutes(app: Express, options: RequestCommandR
     })().catch(next);
   };
 
+  const reject: RequestHandler = (req, res, next) => {
+    void (async () => {
+      const requestId = req.params.requestId;
+      if (typeof requestId !== "string" || !UUID.test(requestId)) {
+        next(
+          validationError([
+            { field: "requestId", code: "invalid_format", message: "requestId must be a UUID." }
+          ])
+        );
+        return;
+      }
+
+      const principal = principalOf(res);
+      if (principal === null) throw new Error("request command route reached without a principal");
+      if (principal.tenantId === null) {
+        next(tenantContextRequiredError());
+        return;
+      }
+
+      const parsed = parseRejectBody(req);
+      if (Array.isArray(parsed)) {
+        next(validationError(parsed));
+        return;
+      }
+
+      const idem = readIdempotency(req, "request.reject", {
+        tenant_id: principal.tenantId,
+        request_id: requestId,
+        expected_version: parsed.expectedVersion,
+        decision_note: parsed.decisionNote
+      });
+      if (!idem.ok) {
+        next(idem.error);
+        return;
+      }
+
+      const correlationId = correlationIdOf(res);
+      const result = await service.reject(
+        principal,
+        principal.tenantId,
+        requestId,
+        {
+          expectedVersion: parsed.expectedVersion,
+          decisionNote: parsed.decisionNote,
+          correlationId
+        },
+        idem.value
+      );
+
+      if (!result.ok) {
+        next(toApiError(result.error));
+        return;
+      }
+
+      res.status(200).json({
+        request_id: result.state.requestId,
+        status: "REJECTED",
+        request_version: result.state.version,
+        ...(correlationId === null ? {} : { correlation_id: correlationId })
+      });
+    })().catch(next);
+  };
+
   // No `protect`: withdrawal has no static permission by contract. Authentication
   // is still mandatory, and the domain re-checks tenant, branch and maker.
   app.post("/api/v1/phone-change-requests/:requestId/withdraw", authenticate(verifier), withdraw);
@@ -324,5 +444,12 @@ export function mountRequestCommandRoutes(app: Express, options: RequestCommandR
     "/api/v1/phone-change-requests/:requestId/assign",
     ...protect(verifier, "request.assign"),
     assign
+  );
+
+  // Rejection requires workflow.approve capability and enforces checker != maker.
+  app.post(
+    "/api/v1/phone-change-requests/:requestId/reject",
+    ...protect(verifier, "workflow.approve"),
+    reject
   );
 }

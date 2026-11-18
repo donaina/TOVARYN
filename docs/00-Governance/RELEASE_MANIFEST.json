@@ -37,7 +37,7 @@
     },
     {
       "path": "BUILD_STATUS.md",
-      "sha256": "f3f4f7a7dc105f096630df57e0d74206e98d0fbdf05c79b06a1f40eb56e01388"
+      "sha256": "bcaeb26101d2a509c091459148eb1334294f5567a17a71feda3ccb08a544a5e5"
     },
     {
       "path": "CHANGELOG.md",
@@ -53,7 +53,7 @@
     },
     {
       "path": "ConvoHist.md",
-      "sha256": "c513c83ce955dc622bb33a1b627acc9837f69b91bb4bf1d06e4b86496d43b53f"
+      "sha256": "642ae181e6f92158c706d2bd55a35d11cd418eadaed7bae5872a2581ee5815d2"
     },
     {
       "path": "LICENSE",
@@ -209,7 +209,7 @@
     },
     {
       "path": "apps/api/src/http/request-command-routes.ts",
-      "sha256": "8e14f47d960cbce0e453261b87022b99598bb3c940cff5bfe3c4e9d2530bdee0"
+      "sha256": "bc34de99ade02bd7f0a8f260f56f6dd52fa05adda058a07544afdd32d840b527"
     },
     {
       "path": "apps/api/src/http/request-routes.ts",
@@ -273,7 +273,7 @@
     },
     {
       "path": "apps/api/src/persistence/request-command-service.ts",
-      "sha256": "c1f1c72e67f266ae5b6b94e6c8fb5d7530d170c838ee4fe26ca07fa21d8bd47d"
+      "sha256": "dd09a920062c7993e4e35da91fad5385e992d77b43ff560b1a434d29d26daaa8"
     },
     {
       "path": "apps/api/src/persistence/request-read-store.ts",
@@ -1089,7 +1089,7 @@
     },
     {
       "path": "docs/09-Implementation/22-CBA_Independent_Build_Sequence.md",
-      "sha256": "f32aed90fa761d06ff3701bab6d9b8841af9f6e3fba1c654619ea04563bc9456"
+      "sha256": "63b03c8214a8df60d53e172def3bc7127c7efdf9da743ca8b8ac7f566629267e"
     },
     {
       "path": "docs/09-Implementation/23-Audit_Retention_Deletion_Design.md",
@@ -1097,7 +1097,7 @@
     },
     {
       "path": "docs/09-Implementation/CHANGELOG.md",
-      "sha256": "b950ebd6d712dfed8a76417f1d1a4edfc84fa0019c000b7daecc1d94d7246e3d"
+      "sha256": "9f11599e987f004869e2883869ec5e8bc1b24f0c0f46d250c30aae458b23ecab"
     },
     {
       "path": "docs/09-Implementation/README.md",
@@ -1357,7 +1357,7 @@
     },
     {
       "path": "tests/api/request-command-route.test.mjs",
-      "sha256": "d0a9101759d52efb10937b95d0cd16f49176344e88c03637f9a8797c270a7e46"
+      "sha256": "cb6905e038c2b7f2810901c27a420a01cdcbef99fc901a163c68a316c9804e9e"
     },
     {
       "path": "tests/api/request-read-route.test.mjs",
@@ -1382,6 +1382,10 @@
     {
       "path": "tests/api/validation.test.mjs",
       "sha256": "5546d9bacf7d29a973f48b5ea522eff5c52bb057277316255d523286ba469024"
+    },
+    {
+      "path": "tests/contract/cba-adapter.test.mjs",
+      "sha256": "1d0215a8fdefcc481c585f6fb2b6a5e1869a33f89f231b764d48acab077ad192"
     },
     {
       "path": "tests/contract/cba-boundary.test.mjs",
@@ -1445,7 +1449,7 @@
     },
     {
       "path": "tests/db/request-command-service.test.mjs",
-      "sha256": "bcf82b532c0ceee5673fcf0a462e4cb44e1f63d5244563e563742f1685d16ba2"
+      "sha256": "933967dacec093d87345a375e82420fee89fee9677e4cf7d50d084ddc7ca15c8"
     },
     {
       "path": "tests/db/request-read-store.test.mjs",

@@ -37,6 +37,15 @@ production banking operation is enabled.
   event and idempotency record, and side-effect-free same-key replay. The status
   remains `PENDING_APPROVAL`. Approval, rejection and creation routes remain unmounted;
   rejection still needs product/integration review and approval needs B15.
+- **B04a.4** request rejection route (issue #67): authorized with `workflow.approve`
+  permission and scoped by tenant and branch, requires non-maker checker (maker-checker
+  separation: maker self-rejection is denied with 409 `BANKOS_WORKFLOW_SELF_APPROVAL_FORBIDDEN`),
+  enforces `expected_version` and non-blank `decision_note` (1–1000 characters),
+  forbidding extra fields. Required `Idempotency-Key` with operation `request.reject`.
+  One transaction persists the `REJECTED` terminal state, `request.rejected` audit
+  event, `workflow.instance.rejected` outbox event, and completed idempotency
+  record. Same-key replay returns `200 OK` with `PhoneChangeRejectionReceipt`.
+  Approval and creation routes remain unmounted; approval needs B15.
 - **CBA boundary (issue #6)** fully enforces the vendor-neutral boundary:
   neutral `CbaAdapter` seam, capability manifest and descriptor validation in
   `@tovaryn/contracts`; neutral dynamic adapter loader (`loadCbaAdapter`);
@@ -58,8 +67,9 @@ production banking operation is enabled.
 - **B13c** workflow evidence: every durable `assign`, `approve`, `reject` and
   `withdraw` writes the state change, an append-only audit event and a
   transactional outbox event in one transaction. Evidence failure rolls the
-  transition back; concurrent decisions produce one evidence pair. Withdrawal now
-  has an HTTP command path (B04a.2); assign, approve and reject do not.
+  transition back; concurrent decisions produce one evidence pair. Withdrawal
+  (B04a.2), assignment (B04a.3) and rejection (B04a.4) now have HTTP command
+  paths; approve does not.
 - **B14a** durable idempotency records.
 - **B14b/B14b.1** transactional outbox, publisher lease/claim, consumer inbox,
   and the reviewed envelope extension.
@@ -94,7 +104,7 @@ production banking operation is enabled.
   failures; optional thresholds exit `1`. It opens no port and selects no address,
   variables, template body or error message. Full B28 remains blocked.
 
-Current local evidence: `npm run verify` passes lint, typecheck, 348/348 pure
+Current local evidence: `npm run verify` passes lint, typecheck, 378/378 pure
 tests and the build. The B12.2a.1 gate passed `npm run test:db` 213/213 against a
 disposable PostgreSQL 18.6, applying all twelve migrations from empty in its
 scratch databases and exercising the migration upgrade path. The two retention
@@ -127,9 +137,6 @@ That is a missing local tool, not a passing gate.
   auth-denial signals and core-banking adapter health: B17/B26 are not built and
   there is no CBA health source. B28a only provides a one-shot
   notification-worker snapshot.
-- **Issue #6** remains open: a concrete adapter implementation/injection and
-  capability method contracts are still needed. The neutral probe entry point is
-  implemented. A second adapter requires a real vendor target.
 
 ## Boundaries
 
