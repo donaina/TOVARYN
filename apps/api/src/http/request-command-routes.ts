@@ -1,8 +1,12 @@
-// Request command routes (tickets B04a.2 maker withdrawal, B04a.3 assignment, B04a.4 rejection).
+// Request command routes (tickets B04a.2 maker withdrawal, B04a.3 assignment, B04a.4 rejection, B04a.5 creation).
 //
+// POST /api/v1/customers/{customerId}/phone-change-requests
 // POST /api/v1/phone-change-requests/{requestId}/withdraw
 // POST /api/v1/phone-change-requests/{requestId}/assign
 // POST /api/v1/phone-change-requests/{requestId}/reject
+//
+// Creation requires `request.create` and is guarded by `protect`. The route
+// accepts customerId and phone change details, enforcing idempotency.
 //
 // The withdrawal contract deliberately declares no required permission: retracting
 // your own undecided request is object-controlled. The route therefore authenticates,
@@ -48,6 +52,70 @@ export interface RequestCommandRoutesOptions {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const CREATE_FIELDS = ["new_phone", "reason_code", "evidence_reference"] as const;
+
+interface CreatePhoneChangeRequestBody {
+  newPhone: string;
+  reasonCode: string;
+  evidenceReference: string;
+}
+
+function parseCreateBody(req: Request): CreatePhoneChangeRequestBody | ErrorDetail[] {
+  const body: unknown = req.body ?? {};
+  if (body === null || typeof body !== "object" || Array.isArray(body)) {
+    return [{ field: "body", code: "must_be_object", message: "The request body must be a JSON object." }];
+  }
+
+  const details = [
+    ...unknownKeys(body, CREATE_FIELDS),
+    ...validateObject(body, [
+      { field: "new_phone", required: true, type: "string" },
+      { field: "reason_code", required: true, type: "string" },
+      { field: "evidence_reference", required: true, type: "string" }
+    ])
+  ];
+
+  const source = body as Record<string, unknown>;
+
+  const rawPhone = source.new_phone;
+  if (typeof rawPhone === "string") {
+    const trimmed = rawPhone.trim();
+    if (trimmed.length < 5 || trimmed.length > 32) {
+      details.push({
+        field: "new_phone",
+        code: "invalid",
+        message: "new_phone must be between 5 and 32 characters."
+      });
+    }
+  }
+
+  const rawReason = source.reason_code;
+  if (typeof rawReason === "string" && rawReason.trim() === "") {
+    details.push({
+      field: "reason_code",
+      code: "invalid",
+      message: "reason_code cannot be blank."
+    });
+  }
+
+  const rawEvidence = source.evidence_reference;
+  if (typeof rawEvidence === "string" && rawEvidence.trim() === "") {
+    details.push({
+      field: "evidence_reference",
+      code: "invalid",
+      message: "evidence_reference cannot be blank."
+    });
+  }
+
+  if (details.length > 0) return details;
+
+  return {
+    newPhone: (rawPhone as string).trim(),
+    reasonCode: (rawReason as string).trim(),
+    evidenceReference: (rawEvidence as string).trim()
+  };
+}
 const WITHDRAW_FIELDS = ["expected_version", "reason"] as const;
 
 interface WithdrawBody {
@@ -434,6 +502,78 @@ export function mountRequestCommandRoutes(app: Express, options: RequestCommandR
       });
     })().catch(next);
   };
+
+  const create: RequestHandler = (req, res, next) => {
+    (async () => {
+      const customerId = req.params.customerId?.trim();
+      if (!customerId) {
+        next(
+          validationError([
+            { field: "customerId", code: "required", message: "customerId is required." }
+          ])
+        );
+        return;
+      }
+
+      const principal = principalOf(res);
+      if (principal === null) throw new Error("request command route reached without a principal");
+      if (principal.tenantId === null) {
+        next(tenantContextRequiredError());
+        return;
+      }
+
+      const parsed = parseCreateBody(req);
+      if (Array.isArray(parsed)) {
+        next(validationError(parsed));
+        return;
+      }
+
+      const idem = readIdempotency(req, "request.create", {
+        tenant_id: principal.tenantId,
+        customer_id: customerId,
+        new_phone: parsed.newPhone,
+        reason_code: parsed.reasonCode,
+        evidence_reference: parsed.evidenceReference
+      });
+      if (!idem.ok) {
+        next(idem.error);
+        return;
+      }
+
+      const correlationId = correlationIdOf(res);
+      const result = await service.create(
+        principal,
+        principal.tenantId,
+        {
+          customerId,
+          newPhone: parsed.newPhone,
+          reasonCode: parsed.reasonCode,
+          evidenceReference: parsed.evidenceReference,
+          correlationId
+        },
+        idem.value
+      );
+
+      if (!result.ok) {
+        next(toApiError(result.error));
+        return;
+      }
+
+      res.status(201).json({
+        request_id: result.state.requestId,
+        status: "PENDING_APPROVAL",
+        created_at: result.state.createdAt,
+        ...(correlationId === null ? {} : { correlation_id: correlationId })
+      });
+    })().catch(next);
+  };
+
+  // Creation requires request.create capability and is scoped by tenant and branch.
+  app.post(
+    "/api/v1/customers/:customerId/phone-change-requests",
+    ...protect(verifier, "request.create"),
+    create
+  );
 
   // No `protect`: withdrawal has no static permission by contract. Authentication
   // is still mandatory, and the domain re-checks tenant, branch and maker.

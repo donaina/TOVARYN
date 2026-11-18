@@ -55,8 +55,22 @@ function state(overrides = {}) {
 }
 
 function fakeService(overrides = {}) {
-  const calls = { withdraw: [], assign: [], reject: [] };
+  const calls = { withdraw: [], assign: [], reject: [], create: [] };
   const service = {
+    create: async (...args) => {
+      calls.create.push(args);
+      return (
+        overrides.create ?? {
+          ok: true,
+          state: {
+            requestId: REQUEST_ID,
+            status: "PENDING_APPROVAL",
+            createdAt: AT
+          },
+          replayed: false
+        }
+      );
+    },
     withdraw: async (...args) => {
       calls.withdraw.push(args);
       return overrides.withdraw ?? { ok: true, state: state(), replayed: false };
@@ -110,6 +124,9 @@ const assignUrl = (base, id = REQUEST_ID) =>
 
 const rejectUrl = (base, id = REQUEST_ID) =>
   `${base}/api/v1/phone-change-requests/${id}/reject`;
+
+const createUrl = (base, customerId = "cust-1") =>
+  `${base}/api/v1/customers/${customerId}/phone-change-requests`;
 
 function auth(key = KEY, correlation = "corr_withdraw-1") {
   const headers = {
@@ -873,6 +890,238 @@ test("rejection idempotency failures map to conflict codes, never a fresh effect
         method: "POST",
         headers: { ...auth(), "content-type": "application/json" },
         body: JSON.stringify(rejectBody())
+      });
+      assert.equal(res.status, 409, outcome);
+      assert.equal((await res.json()).error.code, code, outcome);
+    });
+  }
+});
+
+// ── Request creation command route (ticket B04a.5) ───────────────────────────
+
+const createBody = (overrides = {}) => ({
+  new_phone: "+2348000000000",
+  reason_code: "LOST_PHONE",
+  evidence_reference: "EVID-001",
+  ...overrides
+});
+
+test("an unauthenticated create is refused before the service", async () => {
+  const { service, calls } = fakeService();
+  const verifier = { verify: async () => principal({ permissions: ["request.create"] }) };
+
+  await withServer(service, verifier, async (base) => {
+    const res = await fetch(createUrl(base), {
+      method: "POST",
+      headers: { "content-type": "application/json", "idempotency-key": KEY },
+      body: JSON.stringify(createBody())
+    });
+    assert.equal(res.status, 401);
+    assert.equal((await res.json()).error.code, "BANKOS_AUTH_INVALID_TOKEN");
+  });
+
+  assert.equal(calls.create.length, 0);
+});
+
+test("create requires request.create permission", async () => {
+  const { service, calls } = fakeService();
+  const verifier = { verify: async () => principal({ permissions: ["request.view"] }) };
+
+  await withServer(service, verifier, async (base) => {
+    const res = await fetch(createUrl(base), {
+      method: "POST",
+      headers: { ...auth(), "content-type": "application/json" },
+      body: JSON.stringify(createBody())
+    });
+    assert.equal(res.status, 403);
+    assert.equal((await res.json()).error.code, "BANKOS_AUTH_PERMISSION_DENIED");
+  });
+
+  assert.equal(calls.create.length, 0);
+});
+
+test("create requires an Idempotency-Key", async () => {
+  const { service, calls } = fakeService();
+  const verifier = { verify: async () => principal({ permissions: ["request.create"] }) };
+
+  await withServer(service, verifier, async (base) => {
+    const res = await fetch(createUrl(base), {
+      method: "POST",
+      headers: { ...auth(null), "content-type": "application/json" },
+      body: JSON.stringify(createBody())
+    });
+    assert.equal(res.status, 400);
+    const error = (await res.json()).error;
+    assert.equal(error.code, "BANKOS_IDEMPOTENCY_KEY_REQUIRED");
+  });
+
+  assert.equal(calls.create.length, 0);
+});
+
+test("create rejects body shapes and fields outside the contract", async () => {
+  const { service, calls } = fakeService();
+  const verifier = { verify: async () => principal({ permissions: ["request.create"] }) };
+
+  const cases = [
+    { payload: [], field: "body" },
+    { payload: { ...createBody(), unexpected: true }, field: "unexpected" },
+    { payload: { reason_code: "LOST", evidence_reference: "EVID-1" }, field: "new_phone" },
+    { payload: { new_phone: "+2348000000000", evidence_reference: "EVID-1" }, field: "reason_code" },
+    { payload: { new_phone: "+2348000000000", reason_code: "LOST" }, field: "evidence_reference" },
+    { payload: { ...createBody(), new_phone: 123 }, field: "new_phone" },
+    { payload: { ...createBody(), new_phone: "123" }, field: "new_phone" },
+    { payload: { ...createBody(), new_phone: "1".repeat(33) }, field: "new_phone" },
+    { payload: { ...createBody(), reason_code: "   " }, field: "reason_code" },
+    { payload: { ...createBody(), evidence_reference: "   " }, field: "evidence_reference" }
+  ];
+
+  await withServer(service, verifier, async (base) => {
+    for (const { payload, field } of cases) {
+      const res = await fetch(createUrl(base), {
+        method: "POST",
+        headers: { ...auth(), "content-type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      assert.equal(res.status, 400, JSON.stringify(payload));
+      const error = (await res.json()).error;
+      assert.equal(error.code, "BANKOS_VALIDATION_ERROR", JSON.stringify(payload));
+      assert.ok(
+        error.details.some((detail) => detail.field === field),
+        `${JSON.stringify(payload)} did not report ${field}: ${JSON.stringify(error.details)}`
+      );
+    }
+  });
+
+  assert.equal(calls.create.length, 0);
+});
+
+test("creation normalizes the body, fingerprints it and returns 201 receipt", async () => {
+  const { service, calls } = fakeService();
+  const verifier = { verify: async () => principal({ permissions: ["request.create"] }) };
+
+  await withServer(service, verifier, async (base) => {
+    const res = await fetch(createUrl(base, "cust-99"), {
+      method: "POST",
+      headers: { ...auth(KEY, "corr_create-1"), "content-type": "application/json" },
+      body: JSON.stringify({
+        new_phone: "  +2348000000000  ",
+        reason_code: "  LOST_PHONE  ",
+        evidence_reference: "  EVID-DOC-001  "
+      })
+    });
+
+    assert.equal(res.status, 201);
+    assert.equal(res.headers.get("x-correlation-id"), "corr_create-1");
+    assert.deepEqual(await res.json(), {
+      request_id: REQUEST_ID,
+      status: "PENDING_APPROVAL",
+      created_at: AT,
+      correlation_id: "corr_create-1"
+    });
+  });
+
+  assert.equal(calls.create.length, 1);
+  const [calledPrincipal, tenantId, input, idempotency] = calls.create[0];
+  assert.equal(calledPrincipal.subject, "staff-maker-1");
+  assert.equal(tenantId, TENANT);
+  assert.deepEqual(input, {
+    customerId: "cust-99",
+    newPhone: "+2348000000000",
+    reasonCode: "LOST_PHONE",
+    evidenceReference: "EVID-DOC-001",
+    correlationId: "corr_create-1"
+  });
+  assert.equal(idempotency.key, KEY);
+  assert.equal(idempotency.operation, "request.create");
+  assert.match(idempotency.at, /^\d{4}-\d{2}-\d{2}T/);
+  assert.equal(
+    idempotency.fingerprint,
+    requestFingerprint({
+      tenant_id: TENANT,
+      customer_id: "cust-99",
+      new_phone: "+2348000000000",
+      reason_code: "LOST_PHONE",
+      evidence_reference: "EVID-DOC-001"
+    })
+  );
+});
+
+test("a replayed create returns the same 201 receipt shape", async () => {
+  const { service } = fakeService({
+    create: {
+      ok: true,
+      state: {
+        requestId: REQUEST_ID,
+        status: "PENDING_APPROVAL",
+        createdAt: AT
+      },
+      replayed: true
+    }
+  });
+  const verifier = { verify: async () => principal({ permissions: ["request.create"] }) };
+
+  await withServer(service, verifier, async (base) => {
+    const res = await fetch(createUrl(base, "cust-1"), {
+      method: "POST",
+      headers: { ...auth(KEY, "corr_create-2"), "content-type": "application/json" },
+      body: JSON.stringify(createBody())
+    });
+
+    assert.equal(res.status, 201);
+    assert.deepEqual(await res.json(), {
+      request_id: REQUEST_ID,
+      status: "PENDING_APPROVAL",
+      created_at: AT,
+      correlation_id: "corr_create-2"
+    });
+  });
+});
+
+test("create workflow refusals map to the documented error envelope", async () => {
+  const cases = [
+    [{ code: "not_found", message: "missing" }, 404, "BANKOS_REQUEST_NOT_FOUND"],
+    [{ code: "tenant_mismatch", message: "other tenant" }, 403, "BANKOS_AUTH_TENANT_MISMATCH"],
+    [{ code: "out_of_scope_branch", message: "branch" }, 403, "BANKOS_AUTH_PERMISSION_DENIED"],
+    [{ code: "unknown_actor", message: "no staff row" }, 403, "BANKOS_AUTH_PERMISSION_DENIED"]
+  ];
+
+  for (const [workflowError, status, code] of cases) {
+    const { service } = fakeService({
+      create: { ok: false, error: { kind: "workflow", error: workflowError } }
+    });
+    const verifier = { verify: async () => principal({ permissions: ["request.create"] }) };
+
+    await withServer(service, verifier, async (base) => {
+      const res = await fetch(createUrl(base), {
+        method: "POST",
+        headers: { ...auth(), "content-type": "application/json" },
+        body: JSON.stringify(createBody())
+      });
+      assert.equal(res.status, status, workflowError.code);
+      assert.equal((await res.json()).error.code, code, workflowError.code);
+    });
+  }
+});
+
+test("create idempotency failures map to conflict codes, never a fresh effect", async () => {
+  const cases = [
+    ["conflict", "BANKOS_IDEMPOTENCY_KEY_REUSED"],
+    ["expired", "BANKOS_IDEMPOTENCY_RECORD_EXPIRED"],
+    ["in_progress", "BANKOS_INVALID_STATE"],
+    ["unknown_outcome", "BANKOS_INVALID_STATE"]
+  ];
+
+  for (const [outcome, code] of cases) {
+    const { service } = fakeService({
+      create: { ok: false, error: { kind: "idempotency", outcome } }
+    });
+    const verifier = { verify: async () => principal({ permissions: ["request.create"] }) };
+
+    await withServer(service, verifier, async (base) => {
+      const res = await fetch(createUrl(base), {
+        method: "POST",
+        headers: { ...auth(), "content-type": "application/json" },
+        body: JSON.stringify(createBody())
       });
       assert.equal(res.status, 409, outcome);
       assert.equal((await res.json()).error.code, code, outcome);

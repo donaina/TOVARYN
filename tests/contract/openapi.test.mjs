@@ -155,6 +155,16 @@ test("the assignment endpoint returns the PENDING_APPROVAL status", () => {
   assert.ok(REQUEST_WORKFLOW_STATUSES.includes(receipt.properties.status.const));
 });
 
+test("the request creation endpoint returns the PENDING_APPROVAL status (ticket B04a.5)", () => {
+  const create = spec.paths["/api/v1/customers/{customerId}/phone-change-requests"]?.post;
+  assert.ok(create, "create operation is missing");
+  assert.equal(create.operationId, "createPhoneChangeRequest");
+
+  const receipt = resolveRef(create.responses["201"].content["application/json"].schema.$ref);
+  assert.equal(receipt.properties.status.const, "PENDING_APPROVAL");
+  assert.ok(REQUEST_WORKFLOW_STATUSES.includes(receipt.properties.status.const));
+});
+
 test("operations that create or change state require an Idempotency-Key (governance §27)", () => {
   for (const { path, method, op } of operations()) {
     if (method === "get") continue;

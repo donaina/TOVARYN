@@ -425,6 +425,22 @@ has barely started *building*. Judge progress by verified evidence in
 > Append newest entries at the **top** of this section. Format:
 > `### YYYY-MM-DD — <short title>` then bullet facts (state, changes, blockers, next).
 
+### 2026-11-18 — B04a.5 request creation command route
+- **Issue #69:** branch `feat/69-create-request`; draft PR opened.
+- **Scope:** phone-change request creation command route `POST /api/v1/customers/{customerId}/phone-change-requests`.
+  Protected by `request.create` permission and tenant/branch scoping.
+- **Validation:** request body requires `new_phone` (5–32 chars), non-blank `reason_code` and `evidence_reference`.
+  Additional properties strictly forbidden.
+- **Idempotency & Evidence:** operation `request.create` with Idempotency-Key. Atomically creates request in
+  `PENDING_APPROVAL` status (version 0, maker recorded), emits `request.created` audit event,
+  `workflow.instance.created` outbox event, and records completed idempotency in one transaction.
+- **Replay & Receipts:** returns `201 Created` with `PhoneChangeRequestReceipt`. Same-key replay returns
+  cached receipt with 201 Created; payload conflict returns 409 `BANKOS_IDEMPOTENCY_KEY_REUSED`.
+- **Tests:** 9 route unit/integration tests in `tests/api/request-command-route.test.mjs`, 1 contract test in
+  `tests/contract/openapi.test.mjs`, and 4 database integration tests in `tests/db/request-command-service.test.mjs`.
+- **Quality Gates:** `npm run verify` passed (lint, typecheck, 387/387 pure tests, build). Release manifest updated.
+- **Next:** Request review of draft PR. Approval route remains unmounted (needs B15).
+
 ### 2026-11-18 — B04a.4 request rejection command route
 - **Issue #67:** branch `feat/67-reject-request`; draft PR opened.
 - **Scope:** request rejection command route `POST /api/v1/phone-change-requests/{requestId}/reject`.

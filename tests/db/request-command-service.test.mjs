@@ -119,6 +119,28 @@ function idemReject(
   };
 }
 
+function idemCreate(
+  key,
+  customerId = "cust-1",
+  newPhone = "+2348000000000",
+  reasonCode = "LOST_PHONE",
+  evidenceReference = "EVID-001",
+  at = T2
+) {
+  return {
+    key,
+    operation: "request.create",
+    fingerprint: requestFingerprint({
+      tenant_id: TENANT,
+      customer_id: customerId,
+      new_phone: newPhone,
+      reason_code: reasonCode,
+      evidence_reference: evidenceReference
+    }),
+    at
+  };
+}
+
 async function insertRequest(
   pool,
   {
@@ -811,6 +833,168 @@ describe("request command service (PostgreSQL)", { skip: !hasDatabase }, () => {
     assert.equal(result.error.kind, "workflow");
     assert.equal(result.error.error.code, "version_conflict");
 
+    assert.equal((await auditRows(pool)).length, 0);
+    assert.equal((await outboxRows(pool)).length, 0);
+    assert.equal((await idempotencyRows(pool)).length, 0);
+  });
+
+  // ── Request creation command (ticket B04a.5) ─────────────────────────────
+
+  it("persists a created request, audit event, outbox event and idempotency record together", async () => {
+    const p = principal({ permissions: ["request.create"] });
+    const result = await service.create(
+      p,
+      TENANT,
+      {
+        customerId: "cust-1",
+        newPhone: "+2348000000000",
+        reasonCode: "LOST_PHONE",
+        evidenceReference: "EVID-001",
+        correlationId: "corr_create-1"
+      },
+      idemCreate(KEY, "cust-1", "+2348000000000", "LOST_PHONE", "EVID-001")
+    );
+
+    assert.equal(result.ok, true);
+    assert.equal(result.replayed, false);
+    assert.equal(result.state.status, "PENDING_APPROVAL");
+    assert.match(result.state.requestId, /^[0-9a-f-]{36}$/);
+
+    const { rows: reqRows } = await pool.query(
+      `SELECT status, outcome_status, version, customer_reference, evidence_reference, created_by
+         FROM operational_request WHERE id = $1`,
+      [result.state.requestId]
+    );
+    assert.equal(reqRows.length, 1);
+    assert.deepEqual(reqRows[0], {
+      status: "PENDING_APPROVAL",
+      outcome_status: "NOT_ATTEMPTED",
+      version: 0,
+      customer_reference: "cust-1",
+      evidence_reference: "EVID-001",
+      created_by: staff.maker
+    });
+
+    const audits = await auditRows(pool);
+    assert.equal(audits.length, 1);
+    assert.equal(audits[0].action, "request.created");
+    assert.equal(audits[0].resource_type, "OPERATIONAL_REQUEST");
+    assert.equal(audits[0].resource_id, result.state.requestId);
+    assert.equal(audits[0].reason, "LOST_PHONE");
+    assert.deepEqual(audits[0].after_state, {
+      status: "PENDING_APPROVAL",
+      version: 0,
+      customer_reference: "cust-1",
+      request_type: "PHONE_CHANGE"
+    });
+
+    const outbox = await outboxRows(pool);
+    assert.equal(outbox.length, 1);
+    assert.equal(outbox[0].event_type, "workflow.instance.created");
+    assert.equal(outbox[0].aggregate_id, result.state.requestId);
+    assert.equal(outbox[0].payload.customer_reference, "cust-1");
+
+    const idemList = await idempotencyRows(pool);
+    assert.equal(idemList.length, 1);
+    assert.equal(idemList[0].operation, "request.create");
+    assert.equal(idemList[0].status, "COMPLETED");
+    assert.equal(idemList[0].response_reference, result.state.requestId);
+  });
+
+  it("replays a created request under the same key without a second effect", async () => {
+    const p = principal({ permissions: ["request.create"] });
+    const first = await service.create(
+      p,
+      TENANT,
+      {
+        customerId: "cust-1",
+        newPhone: "+2348000000000",
+        reasonCode: "LOST_PHONE",
+        evidenceReference: "EVID-001",
+        correlationId: "corr_create-2"
+      },
+      idemCreate(KEY, "cust-1", "+2348000000000", "LOST_PHONE", "EVID-001")
+    );
+    assert.equal(first.ok, true);
+    assert.equal(first.replayed, false);
+
+    const second = await service.create(
+      p,
+      TENANT,
+      {
+        customerId: "cust-1",
+        newPhone: "+2348000000000",
+        reasonCode: "LOST_PHONE",
+        evidenceReference: "EVID-001",
+        correlationId: "corr_create-2"
+      },
+      idemCreate(KEY, "cust-1", "+2348000000000", "LOST_PHONE", "EVID-001")
+    );
+    assert.equal(second.ok, true);
+    assert.equal(second.replayed, true);
+    assert.equal(second.state.requestId, first.state.requestId);
+
+    const { rows } = await pool.query(`SELECT count(*)::int AS count FROM operational_request`);
+    assert.equal(rows[0].count, 1);
+    assert.equal((await auditRows(pool)).length, 1);
+    assert.equal((await outboxRows(pool)).length, 1);
+    assert.equal((await idempotencyRows(pool)).length, 1);
+  });
+
+  it("rejects the same create key with a different payload", async () => {
+    const p = principal({ permissions: ["request.create"] });
+    await service.create(
+      p,
+      TENANT,
+      {
+        customerId: "cust-1",
+        newPhone: "+2348000000000",
+        reasonCode: "LOST_PHONE",
+        evidenceReference: "EVID-001",
+        correlationId: "corr_create-3"
+      },
+      idemCreate(KEY, "cust-1", "+2348000000000", "LOST_PHONE", "EVID-001")
+    );
+
+    const conflicting = await service.create(
+      p,
+      TENANT,
+      {
+        customerId: "cust-1",
+        newPhone: "+2348111111111",
+        reasonCode: "LOST_PHONE",
+        evidenceReference: "EVID-001",
+        correlationId: "corr_create-3"
+      },
+      idemCreate(KEY, "cust-1", "+2348111111111", "LOST_PHONE", "EVID-001")
+    );
+
+    assert.deepEqual(conflicting, {
+      ok: false,
+      error: { kind: "idempotency", outcome: "conflict" }
+    });
+  });
+
+  it("refuses create if the actor has no staff record", async () => {
+    const p = principal({ subject: "unprovisioned-user", permissions: ["request.create"] });
+    const result = await service.create(
+      p,
+      TENANT,
+      {
+        customerId: "cust-1",
+        newPhone: "+2348000000000",
+        reasonCode: "LOST_PHONE",
+        evidenceReference: "EVID-001"
+      },
+      idemCreate(KEY, "cust-1", "+2348000000000", "LOST_PHONE", "EVID-001")
+    );
+
+    assert.equal(result.ok, false);
+    assert.equal(result.error.kind, "workflow");
+    assert.equal(result.error.error.code, "unknown_actor");
+
+    const { rows } = await pool.query(`SELECT count(*)::int AS count FROM operational_request`);
+    assert.equal(rows[0].count, 0);
     assert.equal((await auditRows(pool)).length, 0);
     assert.equal((await outboxRows(pool)).length, 0);
     assert.equal((await idempotencyRows(pool)).length, 0);
