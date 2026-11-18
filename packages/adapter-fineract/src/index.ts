@@ -1,8 +1,136 @@
-/** The production adapter is gated by B03 deployed-version contract probes. */
-export interface FineractConnection { baseUrl: string; tenantId: string; timeoutMs: number }
+// Apache Fineract reference CBA adapter (issue #6).
+//
+// The production adapter is gated by B03 deployed-version contract probes.
+// This module provides the concrete CbaAdapter implementation with
+// descriptor declaration and dependency health observation.
+
+import type { CbaAdapter, CbaAdapterDescriptor, DependencyHealth } from "@tovaryn/contracts";
+
+export interface FineractConnection {
+  baseUrl: string;
+  tenantId: string;
+  timeoutMs: number;
+}
+
 export function validateFineractConnection(config: FineractConnection): void {
   const url = new URL(config.baseUrl);
-  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error("Invalid Fineract base URL");
-  if (!config.tenantId || /[\r\n]/.test(config.tenantId)) throw new Error("Invalid Fineract tenant");
-  if (!Number.isSafeInteger(config.timeoutMs) || config.timeoutMs < 100 || config.timeoutMs > 30000) throw new Error("Invalid timeout");
+  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
+    throw new Error("Invalid Fineract base URL");
+  }
+  if (!config.tenantId || /[\r\n]/.test(config.tenantId)) {
+    throw new Error("Invalid Fineract tenant");
+  }
+  if (!Number.isSafeInteger(config.timeoutMs) || config.timeoutMs < 100 || config.timeoutMs > 30000) {
+    throw new Error("Invalid timeout");
+  }
+}
+
+export const FINERACT_ADAPTER_ID = "fineract";
+
+export const FINERACT_DESCRIPTOR: CbaAdapterDescriptor = {
+  adapterId: FINERACT_ADAPTER_ID,
+  displayName: "Apache Fineract",
+  capabilities: [
+    { capability: "customer.search", contractVersion: "1.0" },
+    { capability: "customer.read", contractVersion: "1.0" },
+    { capability: "account.list", contractVersion: "1.0" },
+    { capability: "phone.change", contractVersion: "1.0" }
+  ]
+};
+
+export interface FineractAdapterConfig {
+  baseUrl?: string;
+  tenantId?: string;
+  timeoutMs?: number;
+  authHeader?: string;
+}
+
+export interface FineractAdapterOptions extends FineractAdapterConfig {
+  fetchImpl?: typeof fetch;
+  clock?: () => string;
+}
+
+export function resolveFineractConfig(
+  options: FineractAdapterOptions = {},
+  env: NodeJS.ProcessEnv = process.env
+): {
+  configured: boolean;
+  connection?: FineractConnection & { authHeader?: string };
+  error?: string;
+} {
+  const baseUrl = options.baseUrl ?? env.FINERACT_BASE_URL;
+  const tenantId = options.tenantId ?? env.FINERACT_TENANT;
+  const timeoutMsRaw = options.timeoutMs ?? (env.FINERACT_TIMEOUT_MS ? Number(env.FINERACT_TIMEOUT_MS) : 10000);
+  const authHeader = options.authHeader ?? env.FINERACT_AUTH_HEADER;
+
+  if (!baseUrl && !tenantId) {
+    return { configured: false };
+  }
+
+  try {
+    if (!baseUrl) throw new Error("Missing Fineract base URL");
+    if (!tenantId) throw new Error("Missing Fineract tenant");
+    const connection: FineractConnection = {
+      baseUrl,
+      tenantId,
+      timeoutMs: timeoutMsRaw
+    };
+    validateFineractConnection(connection);
+    if (authHeader && /[\r\n]/.test(authHeader)) {
+      throw new Error("Invalid Fineract auth header");
+    }
+    return { configured: true, connection: { ...connection, authHeader } };
+  } catch (err) {
+    return { configured: true, error: err instanceof Error ? err.message : "Invalid configuration" };
+  }
+}
+
+export function createAdapter(
+  options: FineractAdapterOptions = {},
+  env: NodeJS.ProcessEnv = process.env
+): CbaAdapter {
+  const fetchImpl = options.fetchImpl ?? fetch;
+  const clock = options.clock ?? (() => new Date().toISOString());
+
+  return {
+    descriptor: FINERACT_DESCRIPTOR,
+    async health(): Promise<DependencyHealth> {
+      const checkedAt = clock();
+      const resolved = resolveFineractConfig(options, env);
+      if (!resolved.configured) {
+        return { status: "unconfigured", checkedAt };
+      }
+      if (resolved.error || !resolved.connection) {
+        return { status: "down", checkedAt };
+      }
+
+      const { baseUrl, tenantId, timeoutMs, authHeader } = resolved.connection;
+      try {
+        const healthUrl = new URL("actuator/health", baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`);
+        const headers: Record<string, string> = {
+          "Fineract-Platform-TenantId": tenantId,
+          Accept: "application/json"
+        };
+        if (authHeader) {
+          headers.Authorization = authHeader;
+        }
+
+        const res = await fetchImpl(healthUrl, {
+          method: "GET",
+          headers,
+          signal: AbortSignal.timeout(timeoutMs),
+          redirect: "error"
+        });
+
+        await res.body?.cancel();
+
+        if (res.ok) {
+          return { status: "up", checkedAt };
+        }
+        return { status: "down", checkedAt };
+      } catch {
+        return { status: "down", checkedAt };
+      }
+    }
+  };
 }

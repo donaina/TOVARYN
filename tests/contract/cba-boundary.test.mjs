@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   CBA_CAPABILITIES,
+  loadCbaAdapter,
   validateCbaAdapterDescriptor
 } from "../../packages/contracts/src/index.ts";
 
@@ -146,4 +147,67 @@ test("business apps do not depend directly on a concrete CBA adapter package", (
     );
     assert.deepEqual(directAdapters, [], `${packagePath} depends directly on ${directAdapters.join(", ")}`);
   }
+});
+
+test("loadCbaAdapter validates adapterId syntax", async () => {
+  await assert.rejects(() => loadCbaAdapter("Invalid_Id"), /CBA adapterId/);
+  await assert.rejects(() => loadCbaAdapter(""), /CBA adapterId/);
+  await assert.rejects(() => loadCbaAdapter(null), /CBA adapterId/);
+});
+
+test("loadCbaAdapter dynamically loads and validates a compliant adapter", async () => {
+  const descriptor = {
+    adapterId: "mock-core",
+    displayName: "Mock Core",
+    capabilities: [{ capability: "customer.read", contractVersion: "1.0" }]
+  };
+  const adapter = await loadCbaAdapter("mock-core", {
+    importModule: async (specifier) => {
+      assert.equal(specifier, "@tovaryn/adapter-mock-core");
+      return {
+        createAdapter: () => ({
+          descriptor,
+          health: async () => ({ status: "up" })
+        })
+      };
+    }
+  });
+
+  assert.equal(adapter.descriptor.adapterId, "mock-core");
+  assert.equal(adapter.descriptor.displayName, "Mock Core");
+  const health = await adapter.health();
+  assert.equal(health.status, "up");
+});
+
+test("loadCbaAdapter rejects non-conforming adapter modules", async () => {
+  await assert.rejects(
+    () =>
+      loadCbaAdapter("broken-core", {
+        importModule: async () => ({})
+      }),
+    /must export createAdapter/
+  );
+
+  await assert.rejects(
+    () =>
+      loadCbaAdapter("broken-core", {
+        importModule: async () => ({
+          createAdapter: () => ({})
+        })
+      }),
+    /must implement CbaAdapter with health/
+  );
+
+  await assert.rejects(
+    () =>
+      loadCbaAdapter("broken-core", {
+        importModule: async () => ({
+          createAdapter: () => ({
+            descriptor: { adapterId: "different-id", displayName: "Diff", capabilities: [] },
+            health: async () => ({ status: "up" })
+          })
+        })
+      }),
+    /does not match requested/
+  );
 });
