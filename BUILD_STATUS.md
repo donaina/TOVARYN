@@ -55,6 +55,12 @@ production banking operation is enabled.
   event, and completed idempotency record. Replay with identical key returns
   `201 Created` with `PhoneChangeRequestReceipt`. Approval route remains unmounted
   (gated on B15).
+- **B04a / #71** read-only operation status route: authorized `GET /api/v1/operations/{operationId}`
+  with `operation.view` capability and tenant scoping. Validates UUID format (400
+  `BANKOS_VALIDATION_ERROR` with `invalid_format`), enforces tenant isolation on PostgreSQL
+  query, and projects the wire `Operation` schema (`id`, `status`, `created_at`, `updated_at`,
+  `request_id`, and optional `external_reference`). Tested across route unit tests, OpenAPI
+  contract test, and database integration store tests.
 - **CBA boundary (issue #6)** fully enforces the vendor-neutral boundary:
   neutral `CbaAdapter` seam, capability manifest and descriptor validation in
   `@tovaryn/contracts`; neutral dynamic adapter loader (`loadCbaAdapter`);

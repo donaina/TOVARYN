@@ -458,6 +458,13 @@ test("B04a request operations declare a known capability, or explicit null for m
   );
 });
 
+test("the operation status endpoint declares operation.view capability (ticket B04a / #71)", () => {
+  const getOp = spec.paths["/api/v1/operations/{operationId}"]?.get;
+  assert.ok(getOp, "GET /api/v1/operations/{operationId} is missing");
+  assert.equal(getOp["x-required-permission"], "operation.view");
+  assert.ok(PERMISSIONS.includes("operation.view"));
+});
+
 test("B04a approval, rejection, withdrawal and assignment carry the optimistic-lock version", () => {
   for (const name of [
     "PhoneChangeApproval",

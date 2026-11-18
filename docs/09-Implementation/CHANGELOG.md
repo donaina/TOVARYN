@@ -1,7 +1,7 @@
 ---
 id: BOS-IMPL-CHANGELOG-001
 title: Implementation Documentation Changelog
-version: 1.22.0
+version: 1.23.0
 status: Active
 owner: Engineering Architecture
 category: Implementation
@@ -532,6 +532,16 @@ worker backlog/failure snapshot with optional threshold exits. It is the
 buildable B28 subset and does not claim dashboards, alert routing,
 unknown-outcome, auth-denial or Fineract health metrics. Full B28 remains blocked
 on B17/B26 and a CBA health source.
+
+## 1.23.0 — 2026-11-18
+
+Implemented **#71**: read-only operation status route (`GET /api/v1/operations/{operationId}`).
+Added `GET /api/v1/operations/{operationId}` protected by `operation.view` capability and
+scoped to caller's tenant context. Validates UUID format (400 `BANKOS_VALIDATION_ERROR` with
+`invalid_format`), enforces tenant isolation on PostgreSQL queries, and projects the wire
+OpenAPI `Operation` schema (`id`, `status`, `created_at`, `updated_at`, `request_id`, and
+optional `external_reference`). Added 9 route boundary unit tests, 1 OpenAPI contract test,
+and 4 database integration tests.
 
 ## 1.22.0 — 2026-11-18
 

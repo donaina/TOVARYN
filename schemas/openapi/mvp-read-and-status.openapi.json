@@ -547,6 +547,7 @@
         ],
         "operationId": "getOperation",
         "summary": "Get asynchronous operation status",
+        "x-required-permission": "operation.view",
         "parameters": [
           {
             "name": "operationId",
