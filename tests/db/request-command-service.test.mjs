@@ -99,6 +99,26 @@ function idemAssign(
   };
 }
 
+function idemReject(
+  key,
+  requestId = REQ,
+  expectedVersion = 0,
+  decisionNote = "Does not meet policy",
+  at = T2
+) {
+  return {
+    key,
+    operation: "request.reject",
+    fingerprint: requestFingerprint({
+      tenant_id: TENANT,
+      request_id: requestId,
+      expected_version: expectedVersion,
+      decision_note: decisionNote
+    }),
+    at
+  };
+}
+
 async function insertRequest(
   pool,
   {
@@ -650,6 +670,141 @@ describe("request command service (PostgreSQL)", { skip: !hasDatabase }, () => {
       REQ,
       { expectedVersion: 0, assigneeSubject: CHECKER_SUBJECT },
       idemAssign(KEY, REQ, 0, CHECKER_SUBJECT)
+    );
+
+    assert.equal(result.ok, false);
+    assert.equal(result.error.kind, "workflow");
+    assert.equal(result.error.error.code, "version_conflict");
+
+    assert.equal((await auditRows(pool)).length, 0);
+    assert.equal((await outboxRows(pool)).length, 0);
+    assert.equal((await idempotencyRows(pool)).length, 0);
+  });
+
+  // ── Rejection (B04a.4) ────────────────────────────────────────────────────
+
+  it("rejects, persists REJECTED, and writes state, audit, outbox and key together", async () => {
+    await insertRequest(pool, { id: REQ });
+
+    const result = await service.reject(
+      principal({ subject: CHECKER_SUBJECT, permissions: ["workflow.approve"] }),
+      TENANT,
+      REQ,
+      { expectedVersion: 0, decisionNote: "Policy violation", correlationId: "corr_reject-1" },
+      idemReject(KEY, REQ, 0, "Policy violation")
+    );
+
+    assert.equal(result.ok, true);
+    assert.equal(result.replayed, false);
+    assert.equal(result.state.status, "REJECTED");
+    assert.equal(result.state.version, 1);
+    assert.equal(result.state.decidedBy, CHECKER_SUBJECT);
+    assert.equal(result.state.decisionNote, "Policy violation");
+
+    // Request row in DB is updated
+    const req = await requestRow(pool, REQ);
+    assert.equal(req.status, "REJECTED");
+    assert.equal(req.version, 1);
+    assert.equal(req.decided_by, CHECKER_SUBJECT);
+    assert.equal(req.decision_note, "Policy violation");
+
+    // Audit event is written
+    const audits = await auditRows(pool);
+    assert.equal(audits.length, 1);
+    assert.equal(audits[0].event_type, "request.rejected");
+    assert.equal(audits[0].actor_subject, CHECKER_SUBJECT);
+    assert.equal(audits[0].correlation_id, "corr_reject-1");
+
+    // Outbox event is written
+    const outbox = await outboxRows(pool);
+    assert.equal(outbox.length, 1);
+    assert.equal(outbox[0].event_type, "workflow.instance.rejected");
+    assert.equal(outbox[0].correlation_id, "corr_reject-1");
+
+    // Idempotency record is completed
+    const idem = await idempotencyRows(pool);
+    assert.equal(idem.length, 1);
+    assert.equal(idem[0].operation, "request.reject");
+    assert.equal(idem[0].status, "COMPLETED");
+  });
+
+  it("replays the same reject key and payload without a second effect", async () => {
+    await insertRequest(pool, { id: REQ });
+
+    const p = principal({ subject: CHECKER_SUBJECT, permissions: ["workflow.approve"] });
+    const input = { expectedVersion: 0, decisionNote: "Policy violation", correlationId: "corr_reject-2" };
+    const claim = idemReject(KEY, REQ, 0, "Policy violation");
+
+    const first = await service.reject(p, TENANT, REQ, input, claim);
+    assert.equal(first.ok, true);
+    assert.equal(first.replayed, false);
+
+    const second = await service.reject(p, TENANT, REQ, input, claim);
+    assert.equal(second.ok, true);
+    assert.equal(second.replayed, true);
+    assert.equal(second.state.status, "REJECTED");
+    assert.equal(second.state.version, 1);
+
+    assert.equal((await auditRows(pool)).length, 1);
+    assert.equal((await outboxRows(pool)).length, 1);
+    assert.equal((await idempotencyRows(pool)).length, 1);
+  });
+
+  it("rejects the same reject key with a different payload", async () => {
+    await insertRequest(pool, { id: REQ });
+
+    const p = principal({ subject: CHECKER_SUBJECT, permissions: ["workflow.approve"] });
+    await service.reject(
+      p,
+      TENANT,
+      REQ,
+      { expectedVersion: 0, decisionNote: "Policy violation", correlationId: "corr_reject-3" },
+      idemReject(KEY, REQ, 0, "Policy violation")
+    );
+
+    const conflicting = await service.reject(
+      p,
+      TENANT,
+      REQ,
+      { expectedVersion: 0, decisionNote: "Different reason", correlationId: "corr_reject-3" },
+      idemReject(KEY, REQ, 0, "Different reason")
+    );
+
+    assert.deepEqual(conflicting, {
+      ok: false,
+      error: { kind: "idempotency", outcome: "conflict" }
+    });
+  });
+
+  it("refuses self-rejection (maker cannot decide)", async () => {
+    await insertRequest(pool, { id: REQ });
+
+    const result = await service.reject(
+      principal({ subject: MAKER_SUBJECT, permissions: ["workflow.approve"] }),
+      TENANT,
+      REQ,
+      { expectedVersion: 0, decisionNote: "Self-rejection" },
+      idemReject(KEY, REQ, 0, "Self-rejection")
+    );
+
+    assert.equal(result.ok, false);
+    assert.equal(result.error.kind, "workflow");
+    assert.equal(result.error.error.code, "self_approval_forbidden");
+
+    assert.equal((await auditRows(pool)).length, 0);
+    assert.equal((await outboxRows(pool)).length, 0);
+    assert.equal((await idempotencyRows(pool)).length, 0);
+  });
+
+  it("refuses reject on stale version conflict", async () => {
+    await insertRequest(pool, { id: REQ, version: 1 });
+
+    const result = await service.reject(
+      principal({ subject: CHECKER_SUBJECT, permissions: ["workflow.approve"] }),
+      TENANT,
+      REQ,
+      { expectedVersion: 0, decisionNote: "Policy violation" },
+      idemReject(KEY, REQ, 0, "Policy violation")
     );
 
     assert.equal(result.ok, false);

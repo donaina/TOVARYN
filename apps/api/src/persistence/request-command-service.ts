@@ -42,6 +42,12 @@ export interface AssignInput {
   correlationId?: string | null;
 }
 
+export interface RejectInput {
+  expectedVersion: number;
+  decisionNote: string;
+  correlationId?: string | null;
+}
+
 /**
  * Idempotency outcomes are kept separate from workflow errors so the HTTP layer
  * can map them to the documented idempotency codes without teaching the pure
@@ -64,6 +70,13 @@ export interface RequestCommandService {
     tenantId: string,
     requestId: string,
     input: AssignInput,
+    idempotency: RequestCommandIdempotency
+  ): Promise<RequestCommandResult>;
+  reject(
+    principal: Principal,
+    tenantId: string,
+    requestId: string,
+    input: RejectInput,
     idempotency: RequestCommandIdempotency
   ): Promise<RequestCommandResult>;
   withdraw(
@@ -117,6 +130,67 @@ export function createRequestCommandService(pool: Pool): RequestCommandService {
                 actor: principal.subject,
                 expectedVersion: input.expectedVersion,
                 assigneeSubject: input.assigneeSubject,
+                at: idempotency.at,
+                correlationId: input.correlationId ?? null
+              }
+            );
+
+            if (!result.ok) throw new RequestWorkflowRuleError(result.error);
+
+            applied = result.state;
+            return { requestId, responseReference: requestId };
+          }
+        );
+
+        if (outcome.outcome === "created") {
+          if (applied === undefined) {
+            return { ok: false, error: { kind: "idempotency", outcome: "unknown_outcome" } };
+          }
+          return { ok: true, state: applied, replayed: false };
+        }
+
+        if (outcome.outcome === "replayed") {
+          const reference = outcome.responseReference ?? requestId;
+          const state = await repository.load(tenantId, reference);
+          if (state === null) {
+            return {
+              ok: false,
+              error: {
+                kind: "workflow",
+                error: { code: "not_found", message: "The replayed request was not found." }
+              }
+            };
+          }
+          return { ok: true, state, replayed: true };
+        }
+
+        return { ok: false, error: { kind: "idempotency", outcome: outcome.outcome } };
+      } catch (error) {
+        if (error instanceof RequestWorkflowRuleError) {
+          return { ok: false, error: { kind: "workflow", error: error.detail } };
+        }
+        throw error;
+      }
+    },
+
+    async reject(principal, tenantId, requestId, input, idempotency) {
+      try {
+        let applied: RequestWorkflowState | undefined;
+
+        const outcome = await withIdempotency(
+          pool,
+          claimFor(principal, tenantId, idempotency),
+          async (client) => {
+            const result = await applyRequestWorkflowCommandInClient(
+              client,
+              principal,
+              tenantId,
+              requestId,
+              {
+                type: "reject",
+                actor: principal.subject,
+                expectedVersion: input.expectedVersion,
+                decisionNote: input.decisionNote,
                 at: idempotency.at,
                 correlationId: input.correlationId ?? null
               }

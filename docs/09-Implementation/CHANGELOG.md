@@ -1,7 +1,7 @@
 ---
 id: BOS-IMPL-CHANGELOG-001
 title: Implementation Documentation Changelog
-version: 1.20.0
+version: 1.21.0
 status: Active
 owner: Engineering Architecture
 category: Implementation
@@ -532,6 +532,23 @@ worker backlog/failure snapshot with optional threshold exits. It is the
 buildable B28 subset and does not claim dashboards, alert routing,
 unknown-outcome, auth-denial or Fineract health metrics. Full B28 remains blocked
 on B17/B26 and a CBA health source.
+
+## 1.21.0 — 2026-11-18
+
+Implemented **B04a.4** (issue #67): idempotent request rejection command route.
+Added `POST /api/v1/phone-change-requests/{requestId}/reject` protected by
+`workflow.approve` permission, scoped to tenant and branch. Enforces maker-checker
+separation (maker self-rejection is denied with 409
+`BANKOS_WORKFLOW_SELF_APPROVAL_FORBIDDEN`). Enforces `expected_version` (integer >= 0)
+and non-blank `decision_note` (1–1000 characters), rejecting extra body properties
+(400 `BANKOS_INVALID_INPUT`). Requires `Idempotency-Key` header with operation
+`request.reject` via `withIdempotency` atomic claim. Persists state update
+(`REJECTED`), `request.rejected` audit event, `workflow.instance.rejected` outbox
+event, and idempotency completion record in a single transaction. Returns `200 OK`
+with `PhoneChangeRejectionReceipt`. Side-effect-free replay with identical key
+returns cached receipt; mismatched payload returns 409
+`BANKOS_IDEMPOTENCY_KEY_REUSED`. Approval and request-creation routes remain
+unmounted; approval needs B15.
 
 ## 1.20.0 — 2026-11-18
 

@@ -16,7 +16,7 @@
 > Do not delete prior log entries. Keep it factual; never record secrets, real
 > customer data, credentials, or unredacted probe output here.
 
-Last full review: **2026-10-18**; state updated **2026-11-14**.
+Last full review: **2026-10-18**; state updated **2026-11-18**.
 
 ---
 
@@ -424,6 +424,23 @@ has barely started *building*. Judge progress by verified evidence in
 
 > Append newest entries at the **top** of this section. Format:
 > `### YYYY-MM-DD — <short title>` then bullet facts (state, changes, blockers, next).
+
+### 2026-11-18 — B04a.4 request rejection command route
+- **Issue #67:** branch `feat/67-reject-request`; draft PR opened.
+- **Scope:** request rejection command route `POST /api/v1/phone-change-requests/{requestId}/reject`.
+  Protected by `workflow.approve` permission and tenant/branch scoping. Enforces maker-checker separation:
+  maker cannot reject their own request (`self_approval_forbidden` -> 409 `BANKOS_WORKFLOW_SELF_APPROVAL_FORBIDDEN`).
+- **Validation:** request body requires `expected_version` (integer >= 0) and non-blank `decision_note`
+  (1–1000 characters). Additional properties strictly forbidden.
+- **Idempotency & Evidence:** operation `request.reject` with Idempotency-Key. Atomically transitions status
+  to `REJECTED`, sets `decided_by` and `decided_at`, increments `version`, emits `request.rejected` audit event,
+  `workflow.instance.rejected` outbox event, and records completed idempotency in one transaction.
+- **Replay & Receipts:** returns `200 OK` with `PhoneChangeRejectionReceipt`. Same-key replay returns
+  cached receipt; payload conflict returns 409 `BANKOS_IDEMPOTENCY_KEY_REUSED`.
+- **Tests:** 8 route unit/integration tests in `tests/api/request-command-route.test.mjs` and 5 database
+  integration tests in `tests/db/request-command-service.test.mjs`.
+- **Quality Gates:** `npm run verify` passed (lint, typecheck, 378/378 pure tests, build). Release manifest updated.
+- **Next:** Request review of draft PR. Approval and request-creation routes remain unmounted.
 
 ### 2026-11-18 — Concrete CBA adapter runtime injection (issue #6 completed)
 - **Issue #6:** branch `feat/6-cba-adapter-injection`; draft PR opened.

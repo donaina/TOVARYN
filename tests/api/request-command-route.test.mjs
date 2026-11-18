@@ -55,7 +55,7 @@ function state(overrides = {}) {
 }
 
 function fakeService(overrides = {}) {
-  const calls = { withdraw: [], assign: [] };
+  const calls = { withdraw: [], assign: [], reject: [] };
   const service = {
     withdraw: async (...args) => {
       calls.withdraw.push(args);
@@ -67,6 +67,21 @@ function fakeService(overrides = {}) {
         overrides.assign ?? {
           ok: true,
           state: state({ status: "PENDING_APPROVAL", assigneeSubject: "user:checker-2" }),
+          replayed: false
+        }
+      );
+    },
+    reject: async (...args) => {
+      calls.reject.push(args);
+      return (
+        overrides.reject ?? {
+          ok: true,
+          state: state({
+            status: "REJECTED",
+            decidedBy: "staff-checker-1",
+            decisionNote: "Invalid documents",
+            version: 2
+          }),
           replayed: false
         }
       );
@@ -92,6 +107,9 @@ const withdrawUrl = (base, id = REQUEST_ID) =>
 
 const assignUrl = (base, id = REQUEST_ID) =>
   `${base}/api/v1/phone-change-requests/${id}/assign`;
+
+const rejectUrl = (base, id = REQUEST_ID) =>
+  `${base}/api/v1/phone-change-requests/${id}/reject`;
 
 function auth(key = KEY, correlation = "corr_withdraw-1") {
   const headers = {
@@ -630,6 +648,231 @@ test("assignment idempotency failures map to conflict codes, never a fresh effec
         method: "POST",
         headers: { ...auth(), "content-type": "application/json" },
         body: JSON.stringify(assignBody())
+      });
+      assert.equal(res.status, 409, outcome);
+      assert.equal((await res.json()).error.code, code, outcome);
+    });
+  }
+});
+
+// ── Rejection command route (ticket B04a.4) ─────────────────────────────────
+
+const rejectBody = (overrides = {}) => ({
+  expected_version: 0,
+  decision_note: "Does not meet policy",
+  ...overrides
+});
+
+test("an unauthenticated rejection is refused before the service", async () => {
+  const { service, calls } = fakeService();
+  const verifier = { verify: async () => principal({ permissions: ["workflow.approve"] }) };
+
+  await withServer(service, verifier, async (base) => {
+    const res = await fetch(rejectUrl(base), {
+      method: "POST",
+      headers: { "content-type": "application/json", "idempotency-key": KEY },
+      body: JSON.stringify(rejectBody())
+    });
+    assert.equal(res.status, 401);
+    assert.equal((await res.json()).error.code, "BANKOS_AUTH_INVALID_TOKEN");
+  });
+
+  assert.equal(calls.reject.length, 0);
+});
+
+test("rejection without workflow.approve permission is 403 forbidden", async () => {
+  const { service, calls } = fakeService();
+  const verifier = { verify: async () => principal({ permissions: ["request.assign"] }) };
+
+  await withServer(service, verifier, async (base) => {
+    const res = await fetch(rejectUrl(base), {
+      method: "POST",
+      headers: { ...auth(), "content-type": "application/json" },
+      body: JSON.stringify(rejectBody())
+    });
+    assert.equal(res.status, 403);
+    assert.equal((await res.json()).error.code, "BANKOS_AUTH_PERMISSION_DENIED");
+  });
+
+  assert.equal(calls.reject.length, 0);
+});
+
+test("rejection requires an Idempotency-Key header", async () => {
+  const { service, calls } = fakeService();
+  const verifier = { verify: async () => principal({ permissions: ["workflow.approve"] }) };
+
+  await withServer(service, verifier, async (base) => {
+    const res = await fetch(rejectUrl(base), {
+      method: "POST",
+      headers: { ...auth(null), "content-type": "application/json" },
+      body: JSON.stringify(rejectBody())
+    });
+    assert.equal(res.status, 400);
+    const error = (await res.json()).error;
+    assert.equal(error.code, "BANKOS_IDEMPOTENCY_KEY_REQUIRED");
+  });
+
+  assert.equal(calls.reject.length, 0);
+});
+
+test("rejection rejects body shapes and fields outside the contract", async () => {
+  const { service, calls } = fakeService();
+  const verifier = { verify: async () => principal({ permissions: ["workflow.approve"] }) };
+
+  await withServer(service, verifier, async (base) => {
+    const cases = [
+      { payload: [], field: "body" },
+      { payload: { expected_version: 0, decision_note: "valid", extra: true }, field: "extra" },
+      { payload: { decision_note: "valid" }, field: "expected_version" },
+      { payload: { expected_version: -1, decision_note: "valid" }, field: "expected_version" },
+      { payload: { expected_version: 1.5, decision_note: "valid" }, field: "expected_version" },
+      { payload: { expected_version: "0", decision_note: "valid" }, field: "expected_version" },
+      { payload: { expected_version: 0 }, field: "decision_note" },
+      { payload: { expected_version: 0, decision_note: 123 }, field: "decision_note" },
+      { payload: { expected_version: 0, decision_note: "   " }, field: "decision_note" },
+      { payload: { expected_version: 0, decision_note: "x".repeat(1001) }, field: "decision_note" }
+    ];
+
+    for (const { payload, field } of cases) {
+      const res = await fetch(rejectUrl(base), {
+        method: "POST",
+        headers: { ...auth(), "content-type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      assert.equal(res.status, 400, JSON.stringify(payload));
+      const error = (await res.json()).error;
+      assert.equal(error.code, "BANKOS_VALIDATION_ERROR", JSON.stringify(payload));
+      assert.ok(
+        error.details.some((detail) => detail.field === field),
+        `${JSON.stringify(payload)} did not report ${field}: ${JSON.stringify(error.details)}`
+      );
+    }
+  });
+
+  assert.equal(calls.reject.length, 0);
+});
+
+test("rejection normalizes the body, fingerprints it and returns the receipt", async () => {
+  const { service, calls } = fakeService();
+  const verifier = { verify: async () => principal({ permissions: ["workflow.approve"] }) };
+
+  await withServer(service, verifier, async (base) => {
+    const res = await fetch(rejectUrl(base), {
+      method: "POST",
+      headers: { ...auth(KEY, "corr_reject-1"), "content-type": "application/json" },
+      body: JSON.stringify({ expected_version: 1, decision_note: "  Signature mismatch  " })
+    });
+
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("x-correlation-id"), "corr_reject-1");
+    assert.deepEqual(await res.json(), {
+      request_id: REQUEST_ID,
+      status: "REJECTED",
+      request_version: 2,
+      correlation_id: "corr_reject-1"
+    });
+  });
+
+  assert.equal(calls.reject.length, 1);
+  const [calledPrincipal, tenantId, requestId, input, idempotency] = calls.reject[0];
+  assert.equal(calledPrincipal.subject, "staff-maker-1");
+  assert.equal(tenantId, TENANT);
+  assert.equal(requestId, REQUEST_ID);
+  assert.deepEqual(input, {
+    expectedVersion: 1,
+    decisionNote: "Signature mismatch",
+    correlationId: "corr_reject-1"
+  });
+  assert.equal(idempotency.key, KEY);
+  assert.equal(idempotency.operation, "request.reject");
+  assert.match(idempotency.at, /^\d{4}-\d{2}-\d{2}T/);
+  assert.equal(
+    idempotency.fingerprint,
+    requestFingerprint({
+      tenant_id: TENANT,
+      request_id: REQUEST_ID,
+      expected_version: 1,
+      decision_note: "Signature mismatch"
+    })
+  );
+});
+
+test("a replayed rejection returns the same 200 receipt shape", async () => {
+  const { service } = fakeService({
+    reject: {
+      ok: true,
+      state: state({ status: "REJECTED", decidedBy: "staff-checker-1", decisionNote: "Doc mismatch", version: 2 }),
+      replayed: true
+    }
+  });
+  const verifier = { verify: async () => principal({ permissions: ["workflow.approve"] }) };
+
+  await withServer(service, verifier, async (base) => {
+    const res = await fetch(rejectUrl(base), {
+      method: "POST",
+      headers: { ...auth(KEY, "corr_reject-2"), "content-type": "application/json" },
+      body: JSON.stringify(rejectBody())
+    });
+
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), {
+      request_id: REQUEST_ID,
+      status: "REJECTED",
+      request_version: 2,
+      correlation_id: "corr_reject-2"
+    });
+  });
+});
+
+test("rejection workflow refusals map to the documented error envelope", async () => {
+  const cases = [
+    [{ code: "not_found", message: "missing" }, 404, "BANKOS_REQUEST_NOT_FOUND"],
+    [{ code: "version_conflict", message: "stale" }, 409, "BANKOS_RESOURCE_VERSION_CONFLICT"],
+    [{ code: "invalid_transition", message: "terminal" }, 409, "BANKOS_INVALID_STATE"],
+    [{ code: "self_approval_forbidden", message: "maker cannot decide" }, 409, "BANKOS_WORKFLOW_SELF_APPROVAL_FORBIDDEN"],
+    [{ code: "decision_note_required", message: "note required" }, 400, "BANKOS_VALIDATION_ERROR"],
+    [{ code: "tenant_mismatch", message: "other tenant" }, 403, "BANKOS_AUTH_TENANT_MISMATCH"],
+    [{ code: "out_of_scope_branch", message: "branch" }, 403, "BANKOS_AUTH_PERMISSION_DENIED"],
+    [{ code: "unknown_actor", message: "no staff row" }, 403, "BANKOS_AUTH_PERMISSION_DENIED"]
+  ];
+
+  for (const [workflowError, status, code] of cases) {
+    const { service } = fakeService({
+      reject: { ok: false, error: { kind: "workflow", error: workflowError } }
+    });
+    const verifier = { verify: async () => principal({ permissions: ["workflow.approve"] }) };
+
+    await withServer(service, verifier, async (base) => {
+      const res = await fetch(rejectUrl(base), {
+        method: "POST",
+        headers: { ...auth(), "content-type": "application/json" },
+        body: JSON.stringify(rejectBody())
+      });
+      assert.equal(res.status, status, workflowError.code);
+      assert.equal((await res.json()).error.code, code, workflowError.code);
+    });
+  }
+});
+
+test("rejection idempotency failures map to conflict codes, never a fresh effect", async () => {
+  const cases = [
+    ["conflict", "BANKOS_IDEMPOTENCY_KEY_REUSED"],
+    ["expired", "BANKOS_IDEMPOTENCY_RECORD_EXPIRED"],
+    ["in_progress", "BANKOS_INVALID_STATE"],
+    ["unknown_outcome", "BANKOS_INVALID_STATE"]
+  ];
+
+  for (const [outcome, code] of cases) {
+    const { service } = fakeService({
+      reject: { ok: false, error: { kind: "idempotency", outcome } }
+    });
+    const verifier = { verify: async () => principal({ permissions: ["workflow.approve"] }) };
+
+    await withServer(service, verifier, async (base) => {
+      const res = await fetch(rejectUrl(base), {
+        method: "POST",
+        headers: { ...auth(), "content-type": "application/json" },
+        body: JSON.stringify(rejectBody())
       });
       assert.equal(res.status, 409, outcome);
       assert.equal((await res.json()).error.code, code, outcome);
