@@ -231,6 +231,11 @@ export function requestNotFoundError(): ApiError {
   return new ApiError("BANKOS_REQUEST_NOT_FOUND", "not_found", 404, "The requested request was not found.");
 }
 
+/** A referenced operation does not exist. */
+export function operationNotFoundError(): ApiError {
+  return new ApiError("BANKOS_OPERATION_NOT_FOUND", "not_found", 404, "The requested operation was not found.");
+}
+
 /** A referenced case does not exist (B25a). Same convention and example code. */
 export function caseNotFoundError(): ApiError {
   return new ApiError("BANKOS_CASE_NOT_FOUND", "not_found", 404, "The requested case was not found.");

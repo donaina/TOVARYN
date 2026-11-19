@@ -425,6 +425,21 @@ has barely started *building*. Judge progress by verified evidence in
 > Append newest entries at the **top** of this section. Format:
 > `### YYYY-MM-DD — <short title>` then bullet facts (state, changes, blockers, next).
 
+### 2026-11-18 — #71 read-only operation status route
+- **Issue #71:** branch `feat/71-operation-status-route`; draft PR opened.
+- **Scope:** read-only operation status route `GET /api/v1/operations/{operationId}`.
+  Protected by `operation.view` capability and tenant scoping.
+- **Validation:** `operationId` path parameter must be a valid UUID; malformed UUID returns
+  400 `BANKOS_VALIDATION_ERROR` with `invalid_format`.
+- **Wire Projection & Storage:** returns OpenAPI `Operation` schema (`id`, `status`, `created_at`,
+  `updated_at`, `request_id`, and `external_reference` when present). Reads from PostgreSQL
+  `operation` table with strict `WHERE id = $1 AND tenant_id = $2` tenant isolation. Non-existent
+  or cross-tenant operation returns 404 `BANKOS_OPERATION_NOT_FOUND`.
+- **Tests:** 9 route unit tests in `tests/api/operation-route.test.mjs`, 1 OpenAPI contract test in
+  `tests/contract/openapi.test.mjs`, and 4 database integration tests in `tests/db/operation-read-store.test.mjs`.
+- **Quality Gates:** `npm run verify` passed (lint, typecheck, pure tests, build). Release manifest updated.
+- **Next:** Request review of draft PR. Approval route remains unmounted (needs B15).
+
 ### 2026-11-18 — B04a.5 request creation command route
 - **Issue #69:** branch `feat/69-create-request`; draft PR opened.
 - **Scope:** phone-change request creation command route `POST /api/v1/customers/{customerId}/phone-change-requests`.

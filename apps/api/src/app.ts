@@ -21,6 +21,8 @@ import { mountRequestRoutes } from "./http/request-routes.js";
 import type { RequestRoutesOptions } from "./http/request-routes.js";
 import { mountRequestCommandRoutes } from "./http/request-command-routes.js";
 import type { RequestCommandRoutesOptions } from "./http/request-command-routes.js";
+import { mountOperationRoutes } from "./http/operation-routes.js";
+import type { OperationRoutesOptions } from "./http/operation-routes.js";
 import { correlationIdOf, requestContext, requestIdOf } from "./http/correlation.js";
 import { normalizeError, notFoundError, toEnvelope } from "./http/errors.js";
 import { createLogger } from "./http/logging.js";
@@ -72,6 +74,10 @@ export interface AppOptions {
    * Rejection and approval remain unmounted.
    */
   requestCommands?: RequestCommandRoutesOptions;
+  /**
+   * Read-only operation status route (GET /api/v1/operations/{operationId}).
+   */
+  operations?: OperationRoutesOptions;
 }
 
 /** Exported so route modules and tests can build apps with the same envelope. */
@@ -162,6 +168,10 @@ export function createApp(options: AppOptions = {}): Express {
 
   if (options.requestCommands !== undefined) {
     mountRequestCommandRoutes(app, options.requestCommands);
+  }
+
+  if (options.operations !== undefined) {
+    mountOperationRoutes(app, options.operations);
   }
 
   app.use((_req, _res, next) => {
