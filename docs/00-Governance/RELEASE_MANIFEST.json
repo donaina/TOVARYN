@@ -164,6 +164,10 @@
       "sha256": "22fb07859117801eb20a44722f43242ddccd8310dbd34c5f595ca4aface05ffd"
     },
     {
+      "path": "apps/api/src/domain/operation-read.ts",
+      "sha256": "25013dbe9c221f3696954bcdd35ac520b028cbdc500dd12caf3ce15db46f38a1"
+    },
+    {
       "path": "apps/api/src/domain/outbox.ts",
       "sha256": "3ea113bae355dec35c3fe20327cef67b8c2e72e7d8c8493b37fb60290db27883"
     },
@@ -206,6 +210,10 @@
     {
       "path": "apps/api/src/http/notification-routes.ts",
       "sha256": "14f48c5ac47001d02477a00ee3b83b2087c2ebfb34632ef41c3f4e147b2f0383"
+    },
+    {
+      "path": "apps/api/src/http/operation-routes.ts",
+      "sha256": "7420aad10bcacb6e69470d7bc0de057e15199a55d1dd47eb7e3d28557b8b4cd4"
     },
     {
       "path": "apps/api/src/http/request-command-routes.ts",
@@ -262,6 +270,10 @@
     {
       "path": "apps/api/src/persistence/notification-store.ts",
       "sha256": "f838dd77c08a3faffcf399ee4ae7c386a4b4578153a2ea05e86efdcc32389cc6"
+    },
+    {
+      "path": "apps/api/src/persistence/operation-read-store.ts",
+      "sha256": "361b82ab895e4d201a9374cd257cdb615bce873b440afd07dc5cb057b33c408f"
     },
     {
       "path": "apps/api/src/persistence/outbox-publisher.ts",
@@ -1352,6 +1364,10 @@
       "sha256": "b9ee59a9a1b243ca7777de7449993bb703e7b6bc58e9f96f7418dc88ae246a41"
     },
     {
+      "path": "tests/api/operation-route.test.mjs",
+      "sha256": "c0984999665a4886956d56bdf0b247544f09796fde704c843ac3d5ca559fab99"
+    },
+    {
       "path": "tests/api/outbox.test.mjs",
       "sha256": "0c2fbc58c267734c9a96fdc93dfa33088f20e7bd42250334bd616bd70b8a3cbc"
     },
@@ -1442,6 +1458,10 @@
     {
       "path": "tests/db/notification-worker.test.mjs",
       "sha256": "e2635f629575cee52335f5fb65ca9a0b28b51149781143267afab46d0dc52f4a"
+    },
+    {
+      "path": "tests/db/operation-read-store.test.mjs",
+      "sha256": "ad2e983b502417d352f0e932b5dfc44e4cf9bd7affc679d262ad89cd1c03c525"
     },
     {
       "path": "tests/db/outbox-publisher.test.mjs",
