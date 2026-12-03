@@ -38,7 +38,6 @@ import {
   type CaseIdempotency,
   type CaseQuery,
   type CaseService,
-  type CaseServiceError,
   type CaseState,
   type CaseStatus,
   type CaseView,

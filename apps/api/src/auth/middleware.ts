@@ -29,7 +29,7 @@ export function principalOf(res: Response): Principal | null {
 
 export interface AuthenticateOptions {
   /** Observes the server-side rejection reason. Never sent to the client. */
-  onRejected?: (reason: string, req: Request) => void;
+  onRejected?: (_reason: string, _req: Request) => void;
 }
 
 export function authenticate(verifier: TokenVerifier, options: AuthenticateOptions = {}): RequestHandler {

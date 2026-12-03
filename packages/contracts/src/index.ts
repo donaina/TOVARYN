@@ -110,7 +110,7 @@ export function validateCbaAdapterDescriptor(descriptor: CbaAdapterDescriptor): 
 export interface LoadCbaAdapterOptions {
   config?: unknown;
   env?: NodeJS.ProcessEnv;
-  importModule?: (specifier: string) => Promise<unknown>;
+  importModule?: (_specifier: string) => Promise<unknown>;
 }
 
 /**
@@ -140,7 +140,7 @@ export async function loadCbaAdapter(
     throw new Error(`CBA adapter package ${specifier} must export createAdapter().`);
   }
 
-  const factory = (mod as { createAdapter: (config?: unknown, env?: NodeJS.ProcessEnv) => unknown }).createAdapter;
+  const factory = (mod as { createAdapter: (_config?: unknown, _env?: NodeJS.ProcessEnv) => unknown }).createAdapter;
   const adapter = factory(options.config, options.env ?? process.env);
 
   if (!adapter || typeof adapter !== "object" || typeof (adapter as Record<string, unknown>).health !== "function") {

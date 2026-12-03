@@ -89,31 +89,31 @@ export type RequestCommandResult =
 
 export interface RequestCommandService {
   create(
-    principal: Principal,
-    tenantId: string,
-    input: CreateRequestInput,
-    idempotency: RequestCommandIdempotency
+    _principal: Principal,
+    _tenantId: string,
+    _input: CreateRequestInput,
+    _idempotency: RequestCommandIdempotency
   ): Promise<CreateRequestResult>;
   assign(
-    principal: Principal,
-    tenantId: string,
-    requestId: string,
-    input: AssignInput,
-    idempotency: RequestCommandIdempotency
+    _principal: Principal,
+    _tenantId: string,
+    _requestId: string,
+    _input: AssignInput,
+    _idempotency: RequestCommandIdempotency
   ): Promise<RequestCommandResult>;
   reject(
-    principal: Principal,
-    tenantId: string,
-    requestId: string,
-    input: RejectInput,
-    idempotency: RequestCommandIdempotency
+    _principal: Principal,
+    _tenantId: string,
+    _requestId: string,
+    _input: RejectInput,
+    _idempotency: RequestCommandIdempotency
   ): Promise<RequestCommandResult>;
   withdraw(
-    principal: Principal,
-    tenantId: string,
-    requestId: string,
-    input: WithdrawInput,
-    idempotency: RequestCommandIdempotency
+    _principal: Principal,
+    _tenantId: string,
+    _requestId: string,
+    _input: WithdrawInput,
+    _idempotency: RequestCommandIdempotency
   ): Promise<RequestCommandResult>;
 }
 

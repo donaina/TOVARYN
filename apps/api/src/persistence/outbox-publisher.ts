@@ -68,7 +68,7 @@ export interface OutboxPublisherOptions {
    * characteristics" and only the caller knows those. `exponentialBackoff()` in
    * the domain module is a starting policy, not part of this contract.
    */
-  retryDelayMs: (attempt: number) => number;
+  retryDelayMs: (_attempt: number) => number;
   /**
    * Optional event-type allowlist. A specialist consumer (B27's notification
    * dispatcher) must not claim events for another transport merely because it
@@ -285,7 +285,7 @@ export interface OutboxDelivery {
  * module's job, and a dispatcher that also wrote state could record a delivery
  * that had not happened.
  */
-export type OutboxDispatch = (delivery: OutboxDelivery) => Promise<DispatchOutcome>;
+export type OutboxDispatch = (_delivery: OutboxDelivery) => Promise<DispatchOutcome>;
 
 export interface OutboxDispatchSummary {
   claimed: number;

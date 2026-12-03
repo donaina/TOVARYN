@@ -81,8 +81,8 @@ export interface RequestQueuePage {
 
 /** The read seam. The HTTP route depends on this, not on PostgreSQL. */
 export interface RequestReadStore {
-  get(tenantId: string, requestId: string): Promise<RequestDetail | null>;
-  list(query: RequestQueueQuery): Promise<RequestQueuePage>;
+  get(_tenantId: string, _requestId: string): Promise<RequestDetail | null>;
+  list(_query: RequestQueueQuery): Promise<RequestQueuePage>;
 }
 
 const CURSOR_RAW = /^[A-Za-z0-9_-]{1,1024}$/;

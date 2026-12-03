@@ -228,21 +228,21 @@ export type NotificationIdempotency = {
 
 export interface NotificationService {
   create(
-    principal: Principal,
-    tenantId: string,
-    request: CreateNotificationRequest,
-    idempotency?: NotificationIdempotency
+    _principal: Principal,
+    _tenantId: string,
+    _request: CreateNotificationRequest,
+    _idempotency?: NotificationIdempotency
   ): Promise<NotificationOutcome>;
-  get(tenantId: string, notificationId: string): Promise<NotificationView | null>;
+  get(_tenantId: string, _notificationId: string): Promise<NotificationView | null>;
   /**
    * Internal receipt path. B27a does not expose a public provider callback;
    * D16 must settle that contract first. Tests use this seam to prove that
    * provider acceptance and recipient delivery are distinct facts.
    */
   recordReceipt(
-    tenantId: string,
-    notificationId: string,
-    request: RecordNotificationReceiptRequest
+    _tenantId: string,
+    _notificationId: string,
+    _request: RecordNotificationReceiptRequest
   ): Promise<NotificationReceiptOutcome>;
 }
 

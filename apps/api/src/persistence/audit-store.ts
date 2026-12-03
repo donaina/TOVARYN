@@ -30,7 +30,7 @@ import {
 
 /** The minimal database surface the writer needs, so a client and pool both fit. */
 export interface AuditQueryable {
-  query(text: string, values?: unknown[]): Promise<{ rows: unknown[] }>;
+  query(_text: string, _values?: unknown[]): Promise<{ rows: unknown[] }>;
 }
 
 /** Shared by every read so a new column cannot be added to one query only. */

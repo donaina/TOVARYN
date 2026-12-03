@@ -547,40 +547,40 @@ export interface CaseIdempotency {
 
 export interface CaseService {
   create(
-    principal: Principal,
-    tenantId: string,
-    request: CreateCaseRequest,
-    idempotency?: CaseIdempotency
+    _principal: Principal,
+    _tenantId: string,
+    _request: CreateCaseRequest,
+    _idempotency?: CaseIdempotency
   ): Promise<CaseViewOutcome>;
-  get(tenantId: string, caseId: string): Promise<CaseView | null>;
-  list(query: CaseQuery): Promise<CaseViewPage>;
+  get(_tenantId: string, _caseId: string): Promise<CaseView | null>;
+  list(_query: CaseQuery): Promise<CaseViewPage>;
   command(
-    principal: Principal,
-    tenantId: string,
-    caseId: string,
-    command: CaseCommand,
-    idempotency?: CaseIdempotency
+    _principal: Principal,
+    _tenantId: string,
+    _caseId: string,
+    _command: CaseCommand,
+    _idempotency?: CaseIdempotency
   ): Promise<CaseViewOutcome>;
 
   // B25b annotations. The types live in case-annotations.ts so the pure
   // annotation rules stay separate from the lifecycle rules; this import is
   // type-only, so there is no runtime cycle.
   addComment(
-    principal: Principal,
-    tenantId: string,
-    caseId: string,
-    request: AddCaseCommentRequest,
-    idempotency?: CaseIdempotency
+    _principal: Principal,
+    _tenantId: string,
+    _caseId: string,
+    _request: AddCaseCommentRequest,
+    _idempotency?: CaseIdempotency
   ): Promise<CaseCommentOutcome>;
   /** `null` when the case does not exist in the tenant. */
-  listComments(query: AnnotationQuery): Promise<CaseCommentPage | null>;
+  listComments(_query: AnnotationQuery): Promise<CaseCommentPage | null>;
   addEvidence(
-    principal: Principal,
-    tenantId: string,
-    caseId: string,
-    request: AddCaseEvidenceRequest,
-    idempotency?: CaseIdempotency
+    _principal: Principal,
+    _tenantId: string,
+    _caseId: string,
+    _request: AddCaseEvidenceRequest,
+    _idempotency?: CaseIdempotency
   ): Promise<CaseEvidenceOutcome>;
   /** `null` when the case does not exist in the tenant. */
-  listEvidence(query: AnnotationQuery): Promise<CaseEvidencePage | null>;
+  listEvidence(_query: AnnotationQuery): Promise<CaseEvidencePage | null>;
 }

@@ -38,5 +38,5 @@ export type ProviderResult =
 export interface NotificationProvider {
   /** Stable adapter name, recorded on every delivery attempt. */
   readonly name: string;
-  send(message: NotificationMessage, at: string): Promise<ProviderResult>;
+  send(_message: NotificationMessage, _at: string): Promise<ProviderResult>;
 }
