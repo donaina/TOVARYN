@@ -64,7 +64,7 @@ export interface IdempotencyClaim {
  * client it is given — anything written through another connection is outside the
  * atomicity §32 requires.
  */
-export type IdempotencyWork = (client: PoolClient) => Promise<{
+export type IdempotencyWork = (_client: PoolClient) => Promise<{
   /**
    * §10 `response_reference`: the record this key produced. A replay returns it,
    * so the effect is never re-derived from mutable state.

@@ -18,7 +18,7 @@
 //     before the response, and a failure to write it fails the request: an
 //     untraceable read of the audit trail is not returned as success.
 
-import type { Express, Request, RequestHandler, Response } from "express";
+import type { Express, Request, RequestHandler } from "express";
 
 import { principalOf, protect } from "../auth/middleware.js";
 import type { TokenVerifier } from "../auth/verify.js";
@@ -64,9 +64,9 @@ const QUERY_FIELDS = new Set([
 
 export interface AuditRoutesOptions {
   verifier: TokenVerifier;
-  query: (query: AuditQuery) => Promise<AuditPage>;
+  query: (_query: AuditQuery) => Promise<AuditPage>;
   /** Standalone append used for the §54 self-audit. */
-  record: (input: AuditEventInput) => Promise<unknown>;
+  record: (_input: AuditEventInput) => Promise<unknown>;
 }
 
 function singleValue(

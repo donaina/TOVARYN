@@ -22,8 +22,8 @@ import type { Logger } from "../http/logging.js";
 import type { NotificationDispatchSummary } from "../persistence/notification-dispatcher.js";
 
 export interface NotificationWorkerTimer {
-  set(callback: () => void, delayMs: number): unknown;
-  clear(handle: unknown): void;
+  set(_callback: () => void, _delayMs: number): unknown;
+  clear(_handle: unknown): void;
 }
 
 export const systemNotificationWorkerTimer: NotificationWorkerTimer = {
@@ -34,7 +34,7 @@ export const systemNotificationWorkerTimer: NotificationWorkerTimer = {
 export interface NotificationWorkerLoopOptions {
   workerId: string;
   pollIntervalMs: number;
-  runBatch: (at: string) => Promise<NotificationDispatchSummary>;
+  runBatch: (_at: string) => Promise<NotificationDispatchSummary>;
   logger: Logger;
   now?: () => Date;
   timer?: NotificationWorkerTimer;

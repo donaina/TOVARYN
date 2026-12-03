@@ -17,7 +17,7 @@ import type { IdempotencyClaim } from "./idempotency-store.js";
 
 /** The minimal database surface a reader needs, so a pool and client both fit. */
 export interface CaseQueryable {
-  query(text: string, values?: unknown[]): Promise<{ rows: unknown[]; rowCount?: number | null }>;
+  query(_text: string, _values?: unknown[]): Promise<{ rows: unknown[]; rowCount?: number | null }>;
 }
 
 /**
@@ -44,7 +44,7 @@ export async function safeRollback(client: PoolClient): Promise<void> {
 
 export async function runInTransaction<T>(
   pool: Pool,
-  work: (client: PoolClient) => Promise<T>
+  work: (_client: PoolClient) => Promise<T>
 ): Promise<T> {
   const client = await pool.connect();
   try {

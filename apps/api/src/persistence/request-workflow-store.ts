@@ -55,16 +55,16 @@ export interface WorkflowCommitContext {
 }
 
 export interface RequestWorkflowRepository {
-  load(tenantId: string, requestId: string): Promise<RequestWorkflowState | null>;
+  load(_tenantId: string, _requestId: string): Promise<RequestWorkflowState | null>;
   /**
    * Write `next` only if the stored version still equals `expectedVersion`.
    * The stored version becomes `expectedVersion + 1`. The audit and outbox rows
    * are written in the same transaction.
    */
   commit(
-    next: RequestWorkflowState,
-    expectedVersion: number,
-    context: WorkflowCommitContext
+    _next: RequestWorkflowState,
+    _expectedVersion: number,
+    _context: WorkflowCommitContext
   ): Promise<CommitResult>;
 }
 
@@ -74,7 +74,7 @@ export interface RequestWorkflowRepository {
  * record through one client, so it cannot use the pool-backed repository above.
  */
 export interface RequestWorkflowQueryable {
-  query(text: string, values?: unknown[]): Promise<{ rows: unknown[]; rowCount?: number | null }>;
+  query(_text: string, _values?: unknown[]): Promise<{ rows: unknown[]; rowCount?: number | null }>;
 }
 
 interface RequestRow {

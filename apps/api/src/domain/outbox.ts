@@ -214,7 +214,7 @@ export interface ExponentialBackoffOptions {
  * `attempt` is 1 for the first retry (i.e. after the first failure), so the first
  * delay is `baseMs`.
  */
-export function exponentialBackoff(options: ExponentialBackoffOptions): (attempt: number) => number {
+export function exponentialBackoff(options: ExponentialBackoffOptions): (_attempt: number) => number {
   const { baseMs, factor, maxMs } = options;
   return (attempt: number) => {
     const exponent = Math.max(0, attempt - 1);

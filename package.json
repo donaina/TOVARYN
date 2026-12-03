@@ -11,12 +11,12 @@
     "packages/*"
   ],
   "scripts": {
-    "lint": "eslint .",
-    "typecheck": "tsc --noEmit -p apps/api/tsconfig.json && tsc --noEmit -p apps/worker/tsconfig.json && tsc --noEmit -p packages/contracts/tsconfig.json && tsc --noEmit -p packages/adapter-fineract/tsconfig.json && tsc --noEmit -p apps/web/tsconfig.json",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
     "test": "node --import tsx --test tests/contract/*.test.mjs tests/api/*.test.mjs",
     "test:db": "bash scripts/db-test.sh",
     "verify": "bash scripts/verify.sh",
-    "build": "npm run build --workspace @tovaryn/contracts && npm run build --workspace @tovaryn/adapter-fineract && npm run build --workspace @tovaryn/api && npm run build --workspace @tovaryn/worker && npm run build --workspace @tovaryn/web",
+    "build": "turbo run build",
     "dev:api": "npm run dev --workspace @tovaryn/api",
     "dev:web": "npm run dev --workspace @tovaryn/web",
     "dev:notification-worker": "npm run dev:notification-worker --workspace @tovaryn/api",
@@ -35,8 +35,11 @@
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
+    "@typescript-eslint/eslint-plugin": "^8.74.0",
+    "@typescript-eslint/parser": "^8.74.0",
     "eslint": "^9.0.0",
     "tsx": "^4.0.0",
+    "turbo": "^2.0.0",
     "typescript": "^5.0.0"
   }
 }

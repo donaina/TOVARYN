@@ -49,7 +49,7 @@ export type ConsumerInboxOutcome =
  * outlive a rolled-back inbox claim. The returned string is an optional outcome
  * recorded for investigation; nothing depends on it.
  */
-export type ConsumerHandler = (client: PoolClient) => Promise<string | null>;
+export type ConsumerHandler = (_client: PoolClient) => Promise<string | null>;
 
 const CLAIM_SQL = `
 INSERT INTO processed_event (consumer, event_id, tenant_id)

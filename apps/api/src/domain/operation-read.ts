@@ -34,5 +34,5 @@ export interface OperationDetail {
 }
 
 export interface OperationReadStore {
-  get(tenantId: string, operationId: string): Promise<OperationDetail | null>;
+  get(_tenantId: string, _operationId: string): Promise<OperationDetail | null>;
 }

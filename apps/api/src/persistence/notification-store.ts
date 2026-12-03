@@ -62,7 +62,7 @@ export class NotificationRuleError extends Error {
 }
 
 interface Queryable {
-  query(text: string, values?: unknown[]): Promise<{ rows: unknown[] }>;
+  query(_text: string, _values?: unknown[]): Promise<{ rows: unknown[] }>;
 }
 
 async function safeRollback(client: PoolClient): Promise<void> {
@@ -75,7 +75,7 @@ async function safeRollback(client: PoolClient): Promise<void> {
 
 async function runInTransaction<T>(
   pool: Pool,
-  work: (client: PoolClient) => Promise<T>
+  work: (_client: PoolClient) => Promise<T>
 ): Promise<T> {
   const client = await pool.connect();
   try {

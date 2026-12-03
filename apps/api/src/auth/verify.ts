@@ -15,7 +15,7 @@ import { IDENTITY_KINDS, isPermission, permissionsFromRoles } from "./model.js";
 import type { IdentityKind, Permission, Principal } from "./model.js";
 
 export interface TokenVerifier {
-  verify(token: string): Promise<Principal>;
+  verify(_token: string): Promise<Principal>;
 }
 
 /**

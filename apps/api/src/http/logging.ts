@@ -11,9 +11,9 @@ export interface LogFields {
 }
 
 export interface Logger {
-  info(event: string, fields?: LogFields): void;
-  warn(event: string, fields?: LogFields): void;
-  error(event: string, fields?: LogFields): void;
+  info(_event: string, _fields?: LogFields): void;
+  warn(_event: string, _fields?: LogFields): void;
+  error(_event: string, _fields?: LogFields): void;
 }
 
 const SENSITIVE_KEY = /(authorization|cookie|password|secret|token|phone|msisdn|email|account|nin|bvn|ssn|card|pin)/i;
@@ -34,7 +34,7 @@ export function redact(value: unknown, key = ""): unknown {
   return value;
 }
 
-export function createLogger(write: (line: string) => void = (line) => void process.stdout.write(`${line}\n`)): Logger {
+export function createLogger(write: (_line: string) => void = (_line) => void process.stdout.write(`${_line}\n`)): Logger {
   const emit = (level: LogLevel, event: string, fields: LogFields = {}): void => {
     const record = redact({
       ts: new Date().toISOString(),

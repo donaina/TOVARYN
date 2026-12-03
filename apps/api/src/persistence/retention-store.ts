@@ -32,7 +32,7 @@ import { appendAuditEvent } from "./audit-store.js";
 
 /** The query surface shared by a pool and a checked-out client. */
 export interface RetentionQueryable {
-  query(text: string, values?: unknown[]): Promise<{ rows: unknown[] }>;
+  query(_text: string, _values?: unknown[]): Promise<{ rows: unknown[] }>;
 }
 
 export interface RetentionActor {
@@ -50,39 +50,39 @@ export type RetentionHoldRelease =
 
 export interface RetentionStore {
   createPolicy(
-    tenantId: string,
-    input: RetentionPolicyInput,
-    actor: RetentionActor,
-    at?: string
+    _tenantId: string,
+    _input: RetentionPolicyInput,
+    _actor: RetentionActor,
+    _at?: string
   ): Promise<RetentionPolicyWrite>;
   updatePolicy(
-    tenantId: string,
-    dataCategory: string,
-    expectedVersion: number,
-    input: RetentionPolicyInput,
-    actor: RetentionActor,
-    at?: string
+    _tenantId: string,
+    _dataCategory: string,
+    _expectedVersion: number,
+    _input: RetentionPolicyInput,
+    _actor: RetentionActor,
+    _at?: string
   ): Promise<RetentionPolicyWrite>;
-  getPolicy(tenantId: string, dataCategory: string): Promise<RetentionPolicy | null>;
-  listPolicies(tenantId: string): Promise<RetentionPolicy[]>;
-  listPolicyVersions(tenantId: string, dataCategory: string): Promise<RetentionPolicyVersion[]>;
+  getPolicy(_tenantId: string, _dataCategory: string): Promise<RetentionPolicy | null>;
+  listPolicies(_tenantId: string): Promise<RetentionPolicy[]>;
+  listPolicyVersions(_tenantId: string, _dataCategory: string): Promise<RetentionPolicyVersion[]>;
   createHold(
-    tenantId: string,
-    input: RetentionHoldInput,
-    actor: RetentionActor
+    _tenantId: string,
+    _input: RetentionHoldInput,
+    _actor: RetentionActor
   ): Promise<RetentionHold>;
   releaseHold(
-    tenantId: string,
-    holdId: string,
-    actor: RetentionActor,
-    releaseReason: string,
-    at?: string
+    _tenantId: string,
+    _holdId: string,
+    _actor: RetentionActor,
+    _releaseReason: string,
+    _at?: string
   ): Promise<RetentionHoldRelease>;
   listHolds(
-    tenantId: string,
-    options?: { dataCategory?: string; activeOnly?: boolean; asOf?: string }
+    _tenantId: string,
+    _options?: { dataCategory?: string; activeOnly?: boolean; asOf?: string }
   ): Promise<RetentionHold[]>;
-  status(tenantId: string, dataCategory: string, asOf: string): Promise<RetentionStatus>;
+  status(_tenantId: string, _dataCategory: string, _asOf: string): Promise<RetentionStatus>;
 }
 
 interface PolicyRow {

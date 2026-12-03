@@ -1,1 +1,1 @@
-{"extends":"../../tsconfig.base.json","compilerOptions":{"rootDir":"src","outDir":"dist"},"include":["src/**/*.ts"]}
+{"extends":"../../tsconfig.base.json","compilerOptions":{"rootDir":"src","outDir":"dist","incremental":true,"tsBuildInfoFile":"dist/tsconfig.tsbuildinfo"},"include":["src/**/*.ts"]}
