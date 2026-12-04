@@ -25,7 +25,7 @@
     },
     {
       "path": ".gitignore",
-      "sha256": "c487901828242633b87702fe883697464e409ecb72fb00011f5b38b7efa4dd86"
+      "sha256": "ca6dae39dea76ac9460ac38f468e7a1383fe6c74462b0b7505cf0f83f5601a1c"
     },
     {
       "path": ".nvmrc",
@@ -37,7 +37,7 @@
     },
     {
       "path": "BUILD_STATUS.md",
-      "sha256": "0433e7f75b394f74d30cb0cac9c168aa9ea5ad39937d0679570085cfcfd74cbb"
+      "sha256": "e2487c4efd4b8e7c8e1b06bfe586862c870511ba01996075e61e910b2b0a2dc2"
     },
     {
       "path": "CHANGELOG.md",
@@ -366,6 +366,14 @@
     {
       "path": "apps/worker/tsconfig.json",
       "sha256": "5c60db7caaf12f59671541f4851d9770e3638af2499cd716ff013ddc49856598"
+    },
+    {
+      "path": "b02/docker-compose.yml",
+      "sha256": "5ea22d8701a19c111f1c14f763cbada57981793158a32fc3b1f0a18d0089d3c3"
+    },
+    {
+      "path": "b02/fixtures/probe-results.md",
+      "sha256": "9cf39e58e898dad4c767db6532a1fcc978a4efb06a5b2c17e494c5b538ccf30f"
     },
     {
       "path": "db/migrations/0001_init.sql",
@@ -1265,7 +1273,7 @@
     },
     {
       "path": "schemas/openapi/mvp-read-and-status.openapi.json",
-      "sha256": "75da4f3fcd45a9f37ddddf88b47c768e955aa0d3a4124bfdfb990f26589ef692"
+      "sha256": "8dd5523f0ca3a7837bc4fa00eb4a2e595cdface5296729c3b0fbc5fe2e1ab3b9"
     },
     {
       "path": "scripts/cba-probe.mjs",
@@ -1490,6 +1498,10 @@
     {
       "path": "tsconfig.base.json",
       "sha256": "52b29031298ed104c572257f80d615818d112700381bd8e0969db1b5e31b5195"
+    },
+    {
+      "path": "turbo.json",
+      "sha256": "6646ddf944dc15ee17c8db35a5d6f6a6346a75cd0d6002e6d61ff34f570546a1"
     }
   ]
 }

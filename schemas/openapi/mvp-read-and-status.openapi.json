@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "TOVARYN MVP Read and Status API",
-    "version": "0.8.0-draft",
-    "description": "Proposed contracts for authorized customer/account enquiry, operation status, and the reference pilot customer phone-change request with maker-checker approval, rejection and withdrawal, plus the request/approval queue (B04a). The audit-evidence query implemented by B12, the minimal case lifecycle implemented by B25a, and the internal comments and append-only evidence references implemented by B25b are also described. The customer, account and phone-change endpoints are not implemented and require institution policy and adapter verification; the audit query and the case endpoints are implemented against TOVARYN-owned storage."
+    "version": "0.9.0-draft",
+    "description": "Proposed contracts for authorized customer/account enquiry, operation status, and the reference pilot customer phone-change request with maker-checker approval, rejection and withdrawal, plus the request/approval queue (B04a). Adds onboarding (client creation) and savings application contracts (B04) following the same maker-checker pattern, grounded in deployed-version core-banking contract probes (B03). The audit-evidence query implemented by B12, the minimal case lifecycle implemented by B25a, and the internal comments and append-only evidence references implemented by B25b are also described. The customer, account, phone-change, onboarding and savings application endpoints are not implemented and require institution policy and adapter verification; the audit query and the case endpoints are implemented against TOVARYN-owned storage."
   },
   "tags": [
     {
@@ -33,6 +33,14 @@
     {
       "name": "Notifications",
       "description": "Governed notification intent, delivery history and receipts (B27a sandbox)"
+    },
+    {
+      "name": "Onboarding",
+      "description": "Draft maker-checker client onboarding journey (J2)"
+    },
+    {
+      "name": "Savings Applications",
+      "description": "Draft maker-checker savings account application journey (J3)"
     }
   ],
   "security": [
@@ -3089,6 +3097,1376 @@
           }
         }
       }
+    },
+    "/api/v1/onboarding/clients": {
+      "post": {
+        "tags": [
+          "Onboarding"
+        ],
+        "operationId": "createOnboardingClient",
+        "summary": "Create a client onboarding request",
+        "description": "Creates a client creation request only. It does not write to the core banking application until a distinct authorized checker approves. Mirrors verified core-banking mandatory client fields (B03 probes): firstname, lastname, active, officeId, legalFormId, dateFormat, activationDate (requires locale), locale. TOVARYN-owned fields: evidence_reference and reason_code. The core bank creates clients immediately Active; this contract records the request and performs no automatic activation.",
+        "x-required-permission": "request.create",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 255
+            },
+            "description": "Client-generated key scoped to tenant, actor, operation and payload fingerprint. Same-key replay must return the original request or operation; a changed payload conflicts."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClientOnboardingCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Pending client onboarding request created or original receipt returned for a same-key replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientOnboardingReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/onboarding/clients/{requestId}/approve": {
+      "post": {
+        "tags": [
+          "Onboarding"
+        ],
+        "operationId": "approveOnboardingClient",
+        "summary": "Approve a client onboarding request as a separate checker",
+        "description": "Self-approval is forbidden. Approval authorizes execution by the adapter. It does not assert that the core-banking write has already succeeded.",
+        "x-required-permission": "workflow.approve",
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 255
+            },
+            "description": "Client-generated key scoped to tenant, actor, operation and payload fingerprint. Same-key replay must return the original request or operation; a changed payload conflicts."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OnboardingApproval"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Approval recorded; downstream operation accepted",
+            "headers": {
+              "Location": {
+                "description": "Operation status URL",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingApprovalReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/onboarding/clients/{requestId}/reject": {
+      "post": {
+        "tags": [
+          "Onboarding"
+        ],
+        "operationId": "rejectOnboardingClient",
+        "summary": "Reject a client onboarding request as a separate checker",
+        "description": "Rejection ends the approval workflow. It creates no downstream operation and never changes outcome_status. Self-rejection is forbidden. A stale expected_version is a 409, not an overwrite.",
+        "x-required-permission": "workflow.approve",
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 255
+            },
+            "description": "Client-generated key scoped to tenant, actor, operation and payload fingerprint. Same-key replay must return the original request or operation; a changed payload conflicts."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OnboardingRejection"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Rejection recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingRejectionReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/onboarding/clients/{requestId}/assign": {
+      "post": {
+        "tags": [
+          "Onboarding"
+        ],
+        "operationId": "assignOnboardingClient",
+        "summary": "Assign or reassign a pending client onboarding request to a checker",
+        "description": "Requires request.assign. Allowed only while the workflow status is PENDING_APPROVAL. Assigning never changes the status. Requires an Idempotency-Key.",
+        "x-required-permission": "request.assign",
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 255
+            },
+            "description": "Client-generated key scoped to tenant, actor, operation and payload fingerprint. Same-key replay must return the original request or operation; a changed payload conflicts."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OnboardingAssignment"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Assignment recorded; the request remains PENDING_APPROVAL with the new assignee",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingAssignmentReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/onboarding/clients/{requestId}/withdraw": {
+      "post": {
+        "tags": [
+          "Onboarding"
+        ],
+        "operationId": "withdrawOnboardingClient",
+        "summary": "Withdraw a pending client onboarding request as its maker",
+        "description": "Restricted to the maker of the request, and only while the workflow status is PENDING_APPROVAL. Withdrawal is not a rejection: it cancels the request and creates no downstream operation. Requires an Idempotency-Key.",
+        "x-required-permission": "request.withdraw",
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 255
+            },
+            "description": "Client-generated key scoped to tenant, actor, operation and payload fingerprint. Same-key replay must return the original request or operation; a changed payload conflicts."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OnboardingWithdrawal"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Withdrawal recorded; the request is CANCELLED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingWithdrawalReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/savings-applications": {
+      "post": {
+        "tags": [
+          "Savings Applications"
+        ],
+        "operationId": "createSavingsApplication",
+        "summary": "Create a savings account application request",
+        "description": "Creates a savings application request only. It does not write to the core banking application until a distinct authorized checker approves. Mirrors verified core-banking mandatory savings application fields (B03 probes): clientId, productId, dateFormat, locale, submittedOnDate (requires locale). TOVARYN-owned fields: evidence_reference and reason_code. The core bank creates savings applications in submitted.and.pending.approval (approved: false, active: false); this contract records the request and performs no automatic activation.",
+        "x-required-permission": "request.create",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 255
+            },
+            "description": "Client-generated key scoped to tenant, actor, operation and payload fingerprint. Same-key replay must return the original request or operation; a changed payload conflicts."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavingsApplicationCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Pending savings application request created or original receipt returned for a same-key replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavingsApplicationReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/savings-applications/{requestId}/approve": {
+      "post": {
+        "tags": [
+          "Savings Applications"
+        ],
+        "operationId": "approveSavingsApplication",
+        "summary": "Approve a savings application request as a separate checker",
+        "description": "Self-approval is forbidden. Approval authorizes execution by the adapter. It does not assert that the core-banking write has already succeeded.",
+        "x-required-permission": "workflow.approve",
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 255
+            },
+            "description": "Client-generated key scoped to tenant, actor, operation and payload fingerprint. Same-key replay must return the original request or operation; a changed payload conflicts."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavingsApplicationApproval"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Approval recorded; downstream operation accepted",
+            "headers": {
+              "Location": {
+                "description": "Operation status URL",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavingsApplicationApprovalReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/savings-applications/{requestId}/reject": {
+      "post": {
+        "tags": [
+          "Savings Applications"
+        ],
+        "operationId": "rejectSavingsApplication",
+        "summary": "Reject a savings application request as a separate checker",
+        "description": "Rejection ends the approval workflow. It creates no downstream operation and never changes outcome_status. Self-rejection is forbidden. A stale expected_version is a 409, not an overwrite.",
+        "x-required-permission": "workflow.approve",
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 255
+            },
+            "description": "Client-generated key scoped to tenant, actor, operation and payload fingerprint. Same-key replay must return the original request or operation; a changed payload conflicts."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavingsApplicationRejection"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Rejection recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavingsApplicationRejectionReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/savings-applications/{requestId}/assign": {
+      "post": {
+        "tags": [
+          "Savings Applications"
+        ],
+        "operationId": "assignSavingsApplication",
+        "summary": "Assign or reassign a pending savings application request to a checker",
+        "description": "Requires request.assign. Allowed only while the workflow status is PENDING_APPROVAL. Assigning never changes the status. Requires an Idempotency-Key.",
+        "x-required-permission": "request.assign",
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 255
+            },
+            "description": "Client-generated key scoped to tenant, actor, operation and payload fingerprint. Same-key replay must return the original request or operation; a changed payload conflicts."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavingsApplicationAssignment"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Assignment recorded; the request remains PENDING_APPROVAL with the new assignee",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavingsApplicationAssignmentReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/savings-applications/{requestId}/withdraw": {
+      "post": {
+        "tags": [
+          "Savings Applications"
+        ],
+        "operationId": "withdrawSavingsApplication",
+        "summary": "Withdraw a pending savings application request as its maker",
+        "description": "Restricted to the maker of the request, and only while the workflow status is PENDING_APPROVAL. Withdrawal is not a rejection: it cancels the request and creates no downstream operation. Requires an Idempotency-Key.",
+        "x-required-permission": "request.withdraw",
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 255
+            },
+            "description": "Client-generated key scoped to tenant, actor, operation and payload fingerprint. Same-key replay must return the original request or operation; a changed payload conflicts."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavingsApplicationWithdrawal"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Withdrawal recorded; the request is CANCELLED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavingsApplicationWithdrawalReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3680,6 +5058,537 @@
         }
       },
       "PhoneChangeWithdrawalReceipt": {
+        "type": "object",
+        "required": [
+          "request_id",
+          "status",
+          "request_version"
+        ],
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "status": {
+            "const": "CANCELLED"
+          },
+          "request_version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The request version after the withdrawal was recorded."
+          },
+          "correlation_id": {
+            "type": "string"
+          }
+        }
+      },
+      "ClientOnboardingCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "firstname",
+          "lastname",
+          "active",
+          "officeId",
+          "legalFormId",
+          "dateFormat",
+          "activationDate",
+          "locale",
+          "evidence_reference",
+          "reason_code"
+        ],
+        "properties": {
+          "firstname": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Client first name. Mirrors verified core-banking mandatory client field."
+          },
+          "lastname": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Client last name. Mirrors verified core-banking mandatory client field."
+          },
+          "active": {
+            "type": "boolean",
+            "description": "Whether the client is active. The core bank creates clients immediately Active."
+          },
+          "officeId": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Core-banking office id the client belongs to."
+          },
+          "legalFormId": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Core-banking legal form id for the client."
+          },
+          "dateFormat": {
+            "type": "string",
+            "pattern": "^(dd MM yyyy|dd-MM-yyyy|dd/MM/yyyy|MM-dd-yyyy|MM/dd/yyyy|yyyy-MM-dd)$",
+            "description": "Date format used for date fields."
+          },
+          "activationDate": {
+            "type": "string",
+            "format": "date",
+            "description": "Client activation date. Requires locale to be present."
+          },
+          "locale": {
+            "type": "string",
+            "pattern": "^[a-z]{2}(-[A-Z]{2})?$",
+            "description": "Locale, e.g. en. Required when activationDate is present."
+          },
+          "evidence_reference": {
+            "type": "string",
+            "description": "Reference to authorization-scoped verification evidence, not raw identity documents."
+          },
+          "reason_code": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Institution-approved reason code."
+          }
+        }
+      },
+      "ClientOnboardingReceipt": {
+        "type": "object",
+        "required": [
+          "request_id",
+          "status",
+          "created_at"
+        ],
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "status": {
+            "const": "PENDING_APPROVAL"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "correlation_id": {
+            "type": "string"
+          }
+        }
+      },
+      "OnboardingApproval": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "decision_note",
+          "expected_version"
+        ],
+        "properties": {
+          "decision_note": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Checker justification; no customer value or sensitive evidence text."
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The request version the checker saw. A stale version is a 409, not an overwrite."
+          }
+        }
+      },
+      "OnboardingApprovalReceipt": {
+        "type": "object",
+        "required": [
+          "request_id",
+          "operation_id",
+          "status",
+          "request_version"
+        ],
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "operation_id": {
+            "type": "string"
+          },
+          "status": {
+            "const": "PENDING"
+          },
+          "request_version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The request version after the approval was recorded."
+          },
+          "correlation_id": {
+            "type": "string"
+          }
+        }
+      },
+      "OnboardingRejection": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "decision_note",
+          "expected_version"
+        ],
+        "properties": {
+          "decision_note": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Checker justification; no customer value or sensitive evidence text."
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The request version the checker saw. A stale version is a 409, not an overwrite."
+          }
+        }
+      },
+      "OnboardingRejectionReceipt": {
+        "type": "object",
+        "required": [
+          "request_id",
+          "status",
+          "request_version"
+        ],
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "status": {
+            "const": "REJECTED"
+          },
+          "request_version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The request version after the rejection was recorded."
+          },
+          "correlation_id": {
+            "type": "string"
+          }
+        }
+      },
+      "OnboardingAssignment": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expected_version",
+          "assignee_subject"
+        ],
+        "properties": {
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The request version the caller saw. A stale version is a 409, not an overwrite."
+          },
+          "assignee_subject": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Identity-provider subject of the staff member assigned to check the request."
+          }
+        }
+      },
+      "OnboardingAssignmentReceipt": {
+        "type": "object",
+        "required": [
+          "request_id",
+          "status",
+          "request_version",
+          "assignee_subject"
+        ],
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "status": {
+            "const": "PENDING_APPROVAL"
+          },
+          "request_version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The request version after the assignment was recorded."
+          },
+          "assignee_subject": {
+            "type": "string"
+          },
+          "correlation_id": {
+            "type": "string"
+          }
+        }
+      },
+      "OnboardingWithdrawal": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expected_version"
+        ],
+        "properties": {
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The request version the maker saw. A stale version is a 409, not an overwrite."
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Optional maker justification, recorded in the audit trail. No sensitive evidence text."
+          }
+        }
+      },
+      "OnboardingWithdrawalReceipt": {
+        "type": "object",
+        "required": [
+          "request_id",
+          "status",
+          "request_version"
+        ],
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "status": {
+            "const": "CANCELLED"
+          },
+          "request_version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The request version after the withdrawal was recorded."
+          },
+          "correlation_id": {
+            "type": "string"
+          }
+        }
+      },
+      "SavingsApplicationCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "clientId",
+          "productId",
+          "dateFormat",
+          "locale",
+          "submittedOnDate",
+          "evidence_reference",
+          "reason_code"
+        ],
+        "properties": {
+          "clientId": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Core-banking client id the savings account belongs to."
+          },
+          "productId": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Core-banking savings product id."
+          },
+          "dateFormat": {
+            "type": "string",
+            "pattern": "^(dd MM yyyy|dd-MM-yyyy|dd/MM/yyyy|MM-dd-yyyy|MM/dd/yyyy|yyyy-MM-dd)$",
+            "description": "Date format used for date fields."
+          },
+          "locale": {
+            "type": "string",
+            "pattern": "^[a-z]{2}(-[A-Z]{2})?$",
+            "description": "Locale, e.g. en. Required when submittedOnDate is present."
+          },
+          "submittedOnDate": {
+            "type": "string",
+            "format": "date",
+            "description": "Date the application was submitted. Requires locale to be present."
+          },
+          "evidence_reference": {
+            "type": "string",
+            "description": "Reference to authorization-scoped verification evidence."
+          },
+          "reason_code": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Institution-approved reason code."
+          }
+        }
+      },
+      "SavingsApplicationReceipt": {
+        "type": "object",
+        "required": [
+          "request_id",
+          "status",
+          "created_at"
+        ],
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "status": {
+            "const": "PENDING_APPROVAL"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "correlation_id": {
+            "type": "string"
+          }
+        }
+      },
+      "SavingsApplicationApproval": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "decision_note",
+          "expected_version"
+        ],
+        "properties": {
+          "decision_note": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Checker justification; no account value or sensitive evidence text."
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The request version the checker saw. A stale version is a 409, not an overwrite."
+          }
+        }
+      },
+      "SavingsApplicationApprovalReceipt": {
+        "type": "object",
+        "required": [
+          "request_id",
+          "operation_id",
+          "status",
+          "request_version"
+        ],
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "operation_id": {
+            "type": "string"
+          },
+          "status": {
+            "const": "PENDING"
+          },
+          "request_version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The request version after the approval was recorded."
+          },
+          "correlation_id": {
+            "type": "string"
+          }
+        }
+      },
+      "SavingsApplicationRejection": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "decision_note",
+          "expected_version"
+        ],
+        "properties": {
+          "decision_note": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Checker justification; no account value or sensitive evidence text."
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The request version the checker saw. A stale version is a 409, not an overwrite."
+          }
+        }
+      },
+      "SavingsApplicationRejectionReceipt": {
+        "type": "object",
+        "required": [
+          "request_id",
+          "status",
+          "request_version"
+        ],
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "status": {
+            "const": "REJECTED"
+          },
+          "request_version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The request version after the rejection was recorded."
+          },
+          "correlation_id": {
+            "type": "string"
+          }
+        }
+      },
+      "SavingsApplicationAssignment": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expected_version",
+          "assignee_subject"
+        ],
+        "properties": {
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The request version the caller saw. A stale version is a 409, not an overwrite."
+          },
+          "assignee_subject": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Identity-provider subject of the staff member assigned to check the request."
+          }
+        }
+      },
+      "SavingsApplicationAssignmentReceipt": {
+        "type": "object",
+        "required": [
+          "request_id",
+          "status",
+          "request_version",
+          "assignee_subject"
+        ],
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "status": {
+            "const": "PENDING_APPROVAL"
+          },
+          "request_version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The request version after the assignment was recorded."
+          },
+          "assignee_subject": {
+            "type": "string"
+          },
+          "correlation_id": {
+            "type": "string"
+          }
+        }
+      },
+      "SavingsApplicationWithdrawal": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expected_version"
+        ],
+        "properties": {
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The request version the maker saw. A stale version is a 409, not an overwrite."
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Optional maker justification, recorded in the audit trail. No sensitive evidence text."
+          }
+        }
+      },
+      "SavingsApplicationWithdrawalReceipt": {
         "type": "object",
         "required": [
           "request_id",
