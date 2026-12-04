@@ -150,7 +150,8 @@ because the Docker daemon is unavailable (`postgres:16-alpine` cannot be started
 ## Blocked
 
 - **B08b** Keycloak realm and OIDC session: needs a running identity provider.
-- **B05b/B09/B10/B11/B15** and the remaining CBA-derived work: gated on B03 probes being complete (B03 probes done; write implementation remains gated on B04 contracts).
+- **B09/B10/B11/B15** and the remaining CBA-derived work: gated on B03 probes being complete (B03 probes done; write implementation remains gated on B04 contracts).
+- **B05b** `external_links` table and CBA-owned field mapping (issue #80, branch `feature/B04-onboarding-savings-contract`): implemented migration `0013_external_links.sql` linking TOVARYN records (operational_request, case_record) to CBA-side identifiers (client, savings_account) with copy registration (source_system, source_entity_type, source_entity_id, source_updated_at, copied_at, freshness_status) per LDM §3/§11/§13 and Data_Ownership_Model §31. Added `client.create` and `savings.application.create` to `CBA_CAPABILITIES` in `@tovaryn/contracts`. Added `x-cba-owned: true` extensions to CBA-owned fields in `ClientOnboardingCreate` and `SavingsApplicationCreate` OpenAPI schemas. Migration test added to `tests/db/migrations.test.mjs`. **No CBA write path implemented — external link registry only.**
 - **B12.2b** audit retention deletion/archival: decision register D15 must supply
   durations and the append-only/operator-role design must be reviewed before a
   deletion job is enabled. B12.2a configuration, holds and status are implemented.

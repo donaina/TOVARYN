@@ -5101,42 +5101,50 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "Client first name. Mirrors verified core-banking mandatory client field."
+            "description": "Client first name. Mirrors verified core-banking mandatory client field.",
+            "x-cba-owned": true
           },
           "lastname": {
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "Client last name. Mirrors verified core-banking mandatory client field."
+            "description": "Client last name. Mirrors verified core-banking mandatory client field.",
+            "x-cba-owned": true
           },
           "active": {
             "type": "boolean",
-            "description": "Whether the client is active. The core bank creates clients immediately Active."
+            "description": "Whether the client is active. The core bank creates clients immediately Active.",
+            "x-cba-owned": true
           },
           "officeId": {
             "type": "integer",
             "minimum": 1,
-            "description": "Core-banking office id the client belongs to."
+            "description": "Core-banking office id the client belongs to.",
+            "x-cba-owned": true
           },
           "legalFormId": {
             "type": "integer",
             "minimum": 1,
-            "description": "Core-banking legal form id for the client."
+            "description": "Core-banking legal form id for the client.",
+            "x-cba-owned": true
           },
           "dateFormat": {
             "type": "string",
             "pattern": "^(dd MM yyyy|dd-MM-yyyy|dd/MM/yyyy|MM-dd-yyyy|MM/dd/yyyy|yyyy-MM-dd)$",
-            "description": "Date format used for date fields."
+            "description": "Date format used for date fields.",
+            "x-cba-owned": true
           },
           "activationDate": {
             "type": "string",
             "format": "date",
-            "description": "Client activation date. Requires locale to be present."
+            "description": "Client activation date. Requires locale to be present.",
+            "x-cba-owned": true
           },
           "locale": {
             "type": "string",
             "pattern": "^[a-z]{2}(-[A-Z]{2})?$",
-            "description": "Locale, e.g. en. Required when activationDate is present."
+            "description": "Locale, e.g. en. Required when activationDate is present.",
+            "x-cba-owned": true
           },
           "evidence_reference": {
             "type": "string",
@@ -5372,27 +5380,32 @@
           "clientId": {
             "type": "integer",
             "minimum": 1,
-            "description": "Core-banking client id the savings account belongs to."
+            "description": "Core-banking client id the savings account belongs to.",
+            "x-cba-owned": true
           },
           "productId": {
             "type": "integer",
             "minimum": 1,
-            "description": "Core-banking savings product id."
+            "description": "Core-banking savings product id.",
+            "x-cba-owned": true
           },
           "dateFormat": {
             "type": "string",
             "pattern": "^(dd MM yyyy|dd-MM-yyyy|dd/MM/yyyy|MM-dd-yyyy|MM/dd/yyyy|yyyy-MM-dd)$",
-            "description": "Date format used for date fields."
+            "description": "Date format used for date fields.",
+            "x-cba-owned": true
           },
           "locale": {
             "type": "string",
             "pattern": "^[a-z]{2}(-[A-Z]{2})?$",
-            "description": "Locale, e.g. en. Required when submittedOnDate is present."
+            "description": "Locale, e.g. en. Required when submittedOnDate is present.",
+            "x-cba-owned": true
           },
           "submittedOnDate": {
             "type": "string",
             "format": "date",
-            "description": "Date the application was submitted. Requires locale to be present."
+            "description": "Date the application was submitted. Requires locale to be present.",
+            "x-cba-owned": true
           },
           "evidence_reference": {
             "type": "string",

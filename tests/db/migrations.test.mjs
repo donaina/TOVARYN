@@ -100,7 +100,8 @@ describe("migrations applied to a database that already has data", { skip: !hasD
       "0009_case_annotations.sql",
       "0010_notification_core.sql",
       "0011_retention_policy_and_hold.sql",
-      "0012_audit_recorded_time_index.sql"
+      "0012_audit_recorded_time_index.sql",
+      "0013_external_links.sql"
     ]);
   });
 
@@ -530,5 +531,126 @@ describe("migrations applied to a database that already has data", { skip: !hasD
     );
     assert.equal(rows.length, 1);
     assert.match(rows[0].indexdef, /\(tenant_id, recorded_at, id\)/);
+  });
+
+  // ── 0013: external links (CBA-derived, B05b) ────────────────────────────────
+
+  it("0013 creates the external_link table with copy-registration columns", async () => {
+    const { rows } = await pool.query(
+      `SELECT column_name, data_type, is_nullable, column_default
+         FROM information_schema.columns
+        WHERE table_name = 'external_link'
+        ORDER BY ordinal_position`
+    );
+    const byName = Object.fromEntries(rows.map((row) => [row.column_name, row]));
+    assert.ok(byName.id);
+    assert.ok(byName.tenant_id);
+    assert.ok(byName.local_entity_type);
+    assert.ok(byName.local_entity_id);
+    assert.ok(byName.source_system);
+    assert.ok(byName.source_entity_type);
+    assert.ok(byName.source_entity_id);
+    assert.ok(byName.source_updated_at);
+    assert.ok(byName.copied_at);
+    assert.ok(byName.freshness_status);
+    assert.ok(byName.version);
+    assert.ok(byName.created_at);
+    assert.ok(byName.updated_at);
+    // Copy registration columns are present (Data_Ownership_Model §31).
+    assert.equal(byName.source_updated_at.is_nullable, "YES");
+    assert.equal(byName.copied_at.is_nullable, "NO");
+    assert.equal(byName.freshness_status.is_nullable, "NO");
+  });
+
+  it("0013 enforces the external link uniqueness constraints", async () => {
+    await pool.query(
+      `INSERT INTO external_link (id, tenant_id, local_entity_type, local_entity_id,
+                                 source_system, source_entity_type, source_entity_id)
+       VALUES ($1, $2, 'operational_request', $3, 'core-bank', 'client', '101')`,
+      ["aaaaaaaa-0000-0000-0000-000000000001", TENANT, "aaaaaaaa-0000-0000-0000-000000000001"]
+    );
+
+    // Same local entity + source entity type cannot be linked twice.
+    await assert.rejects(
+      pool.query(
+        `INSERT INTO external_link (id, tenant_id, local_entity_type, local_entity_id,
+                                   source_system, source_entity_type, source_entity_id)
+         VALUES ($1, $2, 'operational_request', $3, 'core-bank', 'client', '102')`,
+        ["aaaaaaaa-0000-0000-0000-000000000002", TENANT, "aaaaaaaa-0000-0000-0000-000000000001"]
+      ),
+      /external_link_local_unique/
+    );
+
+    // Same CBA entity cannot be linked twice.
+    await assert.rejects(
+      pool.query(
+        `INSERT INTO external_link (id, tenant_id, local_entity_type, local_entity_id,
+                                   source_system, source_entity_type, source_entity_id)
+         VALUES ($1, $2, 'operational_request', $3, 'core-bank', 'client', '101')`,
+        ["aaaaaaaa-0000-0000-0000-000000000003", TENANT, "aaaaaaaa-0000-0000-0000-000000000002"]
+      ),
+      /external_link_source_unique/
+    );
+
+    // Different source entity types may share a local entity.
+    await pool.query(
+      `INSERT INTO external_link (id, tenant_id, local_entity_type, local_entity_id,
+                                 source_system, source_entity_type, source_entity_id)
+       VALUES ($1, $2, 'operational_request', $3, 'core-bank', 'savings_account', '201')`,
+      ["aaaaaaaa-0000-0000-0000-000000000004", TENANT, "aaaaaaaa-0000-0000-0000-000000000001"]
+    );
+  });
+
+  it("0013 rejects invalid source entity types and freshness statuses", async () => {
+    await assert.rejects(
+      pool.query(
+        `INSERT INTO external_link (id, tenant_id, local_entity_type, local_entity_id,
+                                   source_system, source_entity_type, source_entity_id)
+         VALUES ($1, $2, 'operational_request', $3, 'core-bank', 'loan_account', '301')`,
+        ["aaaaaaaa-0000-0000-0000-000000000005", TENANT, "aaaaaaaa-0000-0000-0000-000000000001"]
+      ),
+      /external_link_source_entity_type_check/
+    );
+
+    await assert.rejects(
+      pool.query(
+        `INSERT INTO external_link (id, tenant_id, local_entity_type, local_entity_id,
+                                   source_system, source_entity_type, source_entity_id,
+                                   freshness_status)
+         VALUES ($1, $2, 'operational_request', $3, 'core-bank', 'client', '301', 'STALENESS')`,
+        ["aaaaaaaa-0000-0000-0000-000000000006", TENANT, "aaaaaaaa-0000-0000-0000-000000000001"]
+      ),
+      /external_link_freshness_status_check/
+    );
+  });
+
+  it("0013 indexes the local and source lookup paths", async () => {
+    const { rows } = await pool.query(
+      `SELECT indexname FROM pg_indexes
+        WHERE tablename = 'external_link'
+        ORDER BY indexname`
+    );
+    assert.deepEqual(
+      rows.map((row) => row.indexname),
+      ["external_link_local_idx", "external_link_pkey", "external_link_source_idx"]
+    );
+  });
+
+  it("0013 defaults freshness_status to COPIED and copied_at to now", async () => {
+    const now = new Date();
+    await pool.query(
+      `INSERT INTO external_link (id, tenant_id, local_entity_type, local_entity_id,
+                                 source_system, source_entity_type, source_entity_id)
+       VALUES ($1, $2, 'operational_request', $3, 'core-bank', 'client', '401')`,
+      ["aaaaaaaa-0000-0000-0000-000000000007", TENANT, "aaaaaaaa-0000-0000-0000-000000000001"]
+    );
+    const { rows } = await pool.query(
+      `SELECT freshness_status, copied_at, version FROM external_link WHERE id = $1`,
+      ["aaaaaaaa-0000-0000-0000-000000000007"]
+    );
+    assert.equal(rows[0].freshness_status, "COPIED");
+    assert.ok(rows[0].copied_at instanceof Date);
+    assert.ok(Math.abs(rows[0].copied_at.getTime() - now.getTime()) < 60_000);
+    assert.equal(rows[0].version, 0);
   });
 });

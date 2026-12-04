@@ -37,7 +37,7 @@
     },
     {
       "path": "BUILD_STATUS.md",
-      "sha256": "e2487c4efd4b8e7c8e1b06bfe586862c870511ba01996075e61e910b2b0a2dc2"
+      "sha256": "9cedfe621deefc79912b2b26d304f60a63a38eb74601dc9582773e6041353ba4"
     },
     {
       "path": "CHANGELOG.md",
@@ -1253,7 +1253,7 @@
     },
     {
       "path": "packages/contracts/src/index.ts",
-      "sha256": "ff04379b43052538d1fb91e1899d0113945f7ddaf0928597406df3518e3b4049"
+      "sha256": "5631697f8c092c63a549bbdcb63bf4e475008e90d8b4fbbdd51e649ea24afc8e"
     },
     {
       "path": "packages/contracts/tsconfig.json",
@@ -1273,7 +1273,7 @@
     },
     {
       "path": "schemas/openapi/mvp-read-and-status.openapi.json",
-      "sha256": "8dd5523f0ca3a7837bc4fa00eb4a2e595cdface5296729c3b0fbc5fe2e1ab3b9"
+      "sha256": "afef98fece3af887a0b48c5aa639c69ed8c52483faa7c29f28d964d999628fc7"
     },
     {
       "path": "scripts/cba-probe.mjs",
@@ -1453,7 +1453,7 @@
     },
     {
       "path": "tests/db/migrations.test.mjs",
-      "sha256": "423c5c2d6b0be0648735146c14d133329256d44e9cf78ee9bdab9803b96046e6"
+      "sha256": "270deabf129f46fed96d9a37bfda46b0a468378d0e78d9e8820b7cd317afdc93"
     },
     {
       "path": "tests/db/notification-store.test.mjs",
