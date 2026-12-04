@@ -15,6 +15,8 @@ import { mountAuditRoutes } from "./http/audit-routes.js";
 import type { AuditRoutesOptions } from "./http/audit-routes.js";
 import { mountCaseRoutes } from "./http/case-routes.js";
 import type { CaseRoutesOptions } from "./http/case-routes.js";
+import { mountCustomerRoutes } from "./http/customer-routes.js";
+import type { CustomerRoutesOptions } from "./http/customer-routes.js";
 import { mountNotificationRoutes } from "./http/notification-routes.js";
 import type { NotificationRoutesOptions } from "./http/notification-routes.js";
 import { mountRequestRoutes } from "./http/request-routes.js";
@@ -57,6 +59,12 @@ export interface AppOptions {
    * (B08b) a mounted route could neither authorize nor persist.
    */
   cases?: CaseRoutesOptions;
+  /**
+   * B10. The customer read routes are mounted only when a CBA adapter is
+   * supplied. Without B08b there is no identity provider, so the routes cannot
+   * authorize; leaving them unmounted is the honest default.
+   */
+  customers?: CustomerRoutesOptions;
   /**
    * B27a. The notification routes are mounted only when a notification service
    * is supplied, for the same reason as audit and cases: without an identity
@@ -156,6 +164,10 @@ export function createApp(options: AppOptions = {}): Express {
 
   if (options.cases !== undefined) {
     mountCaseRoutes(app, options.cases);
+  }
+
+  if (options.customers !== undefined) {
+    mountCustomerRoutes(app, options.customers);
   }
 
   if (options.notifications !== undefined) {
