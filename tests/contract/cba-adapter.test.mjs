@@ -150,3 +150,197 @@ test("loadCbaAdapter dynamically loads the built Fineract adapter", async () => 
   const health = await adapter.health();
   assert.ok(["unconfigured", "up", "down"].includes(health.status));
 });
+
+
+	// --- read method tests (B09) ---
+
+	function okJson(body, status = 200) {
+	  return {
+	    ok: status >= 200 && status < 300,
+	    status,
+	    text: async () => JSON.stringify(body),
+	    body: { cancel: async () => {} }
+	  };
+	}
+
+	test("readCustomer maps Fineract client read to neutral Customer shape", async () => {
+	  const calls = [];
+	  const adapter = createAdapter(
+	    {
+	      baseUrl: "http://127.0.0.1:8080/fineract-provider/api/v1/",
+	      tenantId: "default",
+	      authHeader: "Basic test",
+	      fetchImpl: async (url, init) => {
+	        calls.push({ url: String(url), init });
+	        return okJson({
+	          id: 1,
+	          accountNo: "000000001",
+	          firstname: "Synthetic",
+	          lastname: "Client",
+	          displayName: "Synthetic Client",
+	          status: { id: 300, code: "clientStatusType.active", value: "Active" }
+	        });
+	      }
+	    },
+	    {}
+	  );
+
+	  const customer = await adapter.readCustomer({
+	    tenantId: "default",
+	    customerId: "1"
+	  });
+
+	  assert.equal(customer.id, "1");
+	  assert.equal(customer.display_name, "Synthetic Client");
+	  assert.equal(customer.status, "Active");
+	  assert.ok(customer.source);
+	  assert.equal(customer.source.system, "fineract");
+	  assert.ok(customer.source.as_of);
+	  assert.deepEqual(customer.identifiers, [
+	    { type: "account_no", masked_value: "*****0001" }
+	  ]);
+	  assert.equal(calls.length, 1);
+	  assert.ok(calls[0].url.endsWith("/clients/1"));
+	  assert.equal(calls[0].init.headers["Fineract-Platform-TenantId"], "default");
+	});
+
+	test("readCustomer rejects non-numeric customer id with validation error", async () => {
+	  const adapter = createAdapter(
+	    { baseUrl: "http://127.0.0.1:8080/fineract-provider/api/v1/", tenantId: "default" },
+	    {}
+	  );
+
+	  await assert.rejects(
+	    adapter.readCustomer({ tenantId: "default", customerId: "abc" }),
+	    (err) => {
+	      assert.equal(err.type, "validation");
+	      assert.equal(err.status, 400);
+	      return true;
+	    }
+	  );
+	});
+
+	test("readCustomer maps HTTP 404 to not_found error", async () => {
+	  const adapter = createAdapter(
+	    {
+	      baseUrl: "http://127.0.0.1:8080/fineract-provider/api/v1/",
+	      tenantId: "default",
+	      fetchImpl: async () => okJson({}, 404)
+	    },
+	    {}
+	  );
+
+	  await assert.rejects(
+	    adapter.readCustomer({ tenantId: "default", customerId: "999" }),
+	    (err) => {
+	      assert.equal(err.type, "not_found");
+	      assert.equal(err.status, 404);
+	      return true;
+	    }
+	  );
+	});
+
+	test("searchCustomers maps Fineract client search to neutral page shape", async () => {
+	  const adapter = createAdapter(
+	    {
+	      baseUrl: "http://127.0.0.1:8080/fineract-provider/api/v1/",
+	      tenantId: "default",
+	      fetchImpl: async () =>
+	        okJson({
+	          pageItems: [
+	            { id: 1, accountNo: "000000001", firstname: "A", lastname: "B" }
+	          ],
+	          totalFilteredRecords: 1,
+	          next_cursor: null
+	        })
+	    },
+	    {}
+	  );
+
+	  const page = await adapter.searchCustomers({
+	    tenantId: "default",
+	    query: "synthetic",
+	    limit: 10,
+	    cursor: "0"
+	  });
+
+	  assert.equal(page.items.length, 1);
+	  assert.equal(page.items[0].id, "1");
+	  assert.equal(page.items[0].display_name, "A B");
+	  assert.equal(page.next_cursor, null);
+	});
+
+	test("listAccounts maps Fineract client accounts to neutral AccountSummary list", async () => {
+	  const adapter = createAdapter(
+	    {
+	      baseUrl: "http://127.0.0.1:8080/fineract-provider/api/v1/",
+	      tenantId: "default",
+	      fetchImpl: async () =>
+	        okJson({
+	          savingsAccounts: [
+	            {
+	              id: 1,
+	              accountNo: "000000001",
+	              productId: 1,
+	              productName: "Test Savings Product",
+	              currency: { code: "USD" },
+	              status: {
+	                id: 100,
+	                code: "savingsAccountStatusType.submitted.and.pending.approval",
+	                value: "Submitted and pending approval"
+	              }
+	            }
+	          ]
+	        })
+	    },
+	    {}
+	  );
+
+	  const accounts = await adapter.listAccounts({
+	    tenantId: "default",
+	    customerId: "1"
+	  });
+
+	  assert.equal(accounts.length, 1);
+	  assert.equal(accounts[0].id, "1");
+	  assert.equal(accounts[0].customer_id, "1");
+	  assert.equal(accounts[0].masked_account_number, "*****0001");
+	  assert.equal(accounts[0].product_name, "Test Savings Product");
+	  assert.equal(accounts[0].currency, "USD");
+	  assert.equal(accounts[0].status, "Submitted and pending approval");
+	  assert.ok(accounts[0].source);
+	});
+
+	test("unconfigured adapter read methods throw transport_error", async () => {
+	  const adapter = createAdapter({}, {});
+	  await assert.rejects(
+	    adapter.readCustomer({ tenantId: "default", customerId: "1" }),
+	    (err) => err.type === "transport_error"
+	  );
+	  await assert.rejects(
+	    adapter.searchCustomers({ tenantId: "default" }),
+	    (err) => err.type === "transport_error"
+	  );
+	  await assert.rejects(
+	    adapter.listAccounts({ tenantId: "default", customerId: "1" }),
+	    (err) => err.type === "transport_error"
+	  );
+	});
+
+	test("transport error during read is classified as transport_error", async () => {
+	  const adapter = createAdapter(
+	    {
+	      baseUrl: "http://127.0.0.1:8080/fineract-provider/api/v1/",
+	      tenantId: "default",
+	      fetchImpl: async () => {
+	        throw new Error("ECONNREFUSED");
+	      }
+	    },
+	    {}
+	  );
+
+	  await assert.rejects(
+	    adapter.readCustomer({ tenantId: "default", customerId: "1" }),
+	    (err) => err.type === "transport_error"
+	  );
+	});
