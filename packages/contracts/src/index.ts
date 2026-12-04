@@ -45,6 +45,105 @@ export interface CbaAdapterDescriptor {
 export interface CbaAdapter {
   readonly descriptor: CbaAdapterDescriptor;
   health(): Promise<DependencyHealth>;
+  searchCustomers(_params: CbaSearchCustomersParams): Promise<CbaCustomerSearchPage>;
+  readCustomer(_params: CbaReadCustomerParams): Promise<CbaCustomer>;
+  listAccounts(_params: CbaListAccountsParams): Promise<CbaAccountSummary[]>;
+}
+
+/**
+ * Neutral read results for CBA-owned customer and account data.
+ *
+ * These shapes mirror the governed TOVARYN OpenAPI contract (CustomerSummary,
+ * Customer, CustomerSearchPage, AccountSummary, SourceAttribution,
+ * MaskedIdentifier) so the API layer can project them without knowing the
+ * vendor's response structure. Balances and financial postings are
+ * deliberately outside this first read contract.
+ */
+
+/** Authoritative source of a returned record, with freshness metadata. */
+export interface CbaSourceAttribution {
+  /** Authoritative source or approved projection name. */
+  system: string;
+  /** ISO-8601 timestamp when the source record was last observed. */
+  as_of: string;
+  /** True when the response is known to be stale. */
+  stale?: boolean;
+}
+
+/** A redacted customer identifier safe to display in neutral surfaces. */
+export interface CbaMaskedIdentifier {
+  type: string;
+  masked_value: string;
+}
+
+/** Summary-level customer record returned by search or list operations. */
+export interface CbaCustomerSummary {
+  id: string;
+  display_name: string;
+  identifiers?: CbaMaskedIdentifier[];
+  source: CbaSourceAttribution;
+}
+
+/** Full customer record, extending the summary with status and context. */
+export interface CbaCustomer extends CbaCustomerSummary {
+  status?: string;
+  operational_context?: string[];
+}
+
+/** Paginated customer search results. */
+export interface CbaCustomerSearchPage {
+  items: CbaCustomerSummary[];
+  next_cursor: string | null;
+}
+
+/** Summary-level account record. Balances are outside this contract. */
+export interface CbaAccountSummary {
+  id: string;
+  customer_id: string;
+  masked_account_number: string;
+  product_name?: string;
+  currency?: string;
+  status?: string;
+  source: CbaSourceAttribution;
+}
+
+/** Parameters for searching customers. */
+export interface CbaSearchCustomersParams {
+  tenantId: string;
+  query?: string;
+  limit?: number;
+  cursor?: string;
+}
+
+/** Parameters for reading one customer. */
+export interface CbaReadCustomerParams {
+  tenantId: string;
+  customerId: string;
+}
+
+/** Parameters for listing one customer's accounts. */
+export interface CbaListAccountsParams {
+  tenantId: string;
+  customerId: string;
+}
+
+/** Neutral classification of a CBA adapter error. */
+export type CbaErrorType =
+  | "validation"
+  | "authentication"
+  | "authorization"
+  | "not_found"
+  | "conflict"
+  | "rate_limited"
+  | "server_error"
+  | "transport_error"
+  | "unknown";
+
+/** Typed error raised by a CBA adapter method. */
+export interface CbaAdapterError extends Error {
+  type: CbaErrorType;
+  status?: number;
+  code?: string;
 }
 
 /**

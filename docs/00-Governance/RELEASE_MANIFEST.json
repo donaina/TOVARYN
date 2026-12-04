@@ -424,6 +424,10 @@
       "sha256": "377ed51c180951945d6304e408a48ec78c7c12a7dce06cd8c7eea3117d686991"
     },
     {
+      "path": "db/migrations/0013_external_links.sql",
+      "sha256": "c294c9946f23cb1ad2864a7d744061470a25ae77aaa0abffb369b15aeea17116"
+    },
+    {
       "path": "db/migrations/README.md",
       "sha256": "740f4ebaaf2d911c33969289a58df2bd0e3335b99da550263d8750b1007a5f93"
     },
@@ -1237,7 +1241,7 @@
     },
     {
       "path": "packages/adapter-fineract/src/index.ts",
-      "sha256": "074eeb11f8a73271eb318d0f81f661ff964e44a6c01245882ee6357d9a3c7e0b"
+      "sha256": "f7e0459257ae041bb2cccb4f792af69567498650d0ee53a7476fe4ebcfa024a1"
     },
     {
       "path": "packages/adapter-fineract/src/probe.ts",
@@ -1253,7 +1257,7 @@
     },
     {
       "path": "packages/contracts/src/index.ts",
-      "sha256": "5631697f8c092c63a549bbdcb63bf4e475008e90d8b4fbbdd51e649ea24afc8e"
+      "sha256": "caa91e59858f7be62585b79515a8cdfb06a40845eb159a93adc8c2c57223b0ac"
     },
     {
       "path": "packages/contracts/tsconfig.json",
@@ -1409,7 +1413,7 @@
     },
     {
       "path": "tests/contract/cba-adapter.test.mjs",
-      "sha256": "1d0215a8fdefcc481c585f6fb2b6a5e1869a33f89f231b764d48acab077ad192"
+      "sha256": "0637744b5b5e1598c0528c06821eab2ffe864f18bbd2615ec6cea86c9320f9bd"
     },
     {
       "path": "tests/contract/cba-boundary.test.mjs",

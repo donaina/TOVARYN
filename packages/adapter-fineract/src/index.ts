@@ -2,9 +2,20 @@
 //
 // The production adapter is gated by B03 deployed-version contract probes.
 // This module provides the concrete CbaAdapter implementation with
-// descriptor declaration and dependency health observation.
+// descriptor declaration, dependency health observation, and read-method
+// implementations (customer.search, customer.read, account.list).
 
-import type { CbaAdapter, CbaAdapterDescriptor, DependencyHealth } from "@tovaryn/contracts";
+import type {
+  CbaAdapter,
+  CbaAdapterDescriptor,
+  DependencyHealth
+} from "@tovaryn/contracts";
+import {
+  createReadMethods,
+  FineractAdapterError,
+  ReadClientConfig,
+  ReadMethods
+} from "./read.js";
 
 export interface FineractConnection {
   baseUrl: string;
@@ -91,12 +102,25 @@ export function createAdapter(
 ): CbaAdapter {
   const fetchImpl = options.fetchImpl ?? fetch;
   const clock = options.clock ?? (() => new Date().toISOString());
+  const resolved = resolveFineractConfig(options, env);
+
+  let readMethods: ReadMethods | undefined;
+  if (resolved.configured && resolved.connection) {
+    readMethods = createReadMethods(
+      {
+        baseUrl: resolved.connection.baseUrl,
+        tenantId: resolved.connection.tenantId,
+        authHeader: resolved.connection.authHeader,
+        timeoutMs: resolved.connection.timeoutMs
+      },
+      fetchImpl
+    );
+  }
 
   return {
     descriptor: FINERACT_DESCRIPTOR,
     async health(): Promise<DependencyHealth> {
       const checkedAt = clock();
-      const resolved = resolveFineractConfig(options, env);
       if (!resolved.configured) {
         return { status: "unconfigured", checkedAt };
       }
@@ -131,6 +155,36 @@ export function createAdapter(
       } catch {
         return { status: "down", checkedAt };
       }
+    },
+    async searchCustomers(params) {
+      if (!readMethods) {
+        throw new FineractAdapterError(
+          "CBA adapter is not configured.",
+          "transport_error"
+        );
+      }
+      return readMethods.searchCustomers(params);
+    },
+    async readCustomer(params) {
+      if (!readMethods) {
+        throw new FineractAdapterError(
+          "CBA adapter is not configured.",
+          "transport_error"
+        );
+      }
+      return readMethods.readCustomer(params);
+    },
+    async listAccounts(params) {
+      if (!readMethods) {
+        throw new FineractAdapterError(
+          "CBA adapter is not configured.",
+          "transport_error"
+        );
+      }
+      return readMethods.listAccounts(params);
     }
   };
 }
+
+export { createReadMethods, FineractAdapterError };
+export type { ReadClientConfig, ReadMethods };
