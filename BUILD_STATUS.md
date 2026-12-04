@@ -1,4 +1,4 @@
-# Build status — 2026-10-23
+# Build status — 2026-12-04
 
 Local verification only. GitHub Actions cannot start for this repository (account
 minutes/billing), so **no run below is a CI pass and no release gate has been
@@ -7,7 +7,23 @@ production banking operation is enabled.
 
 ## Implemented and locally verified
 
+- **B00** VPS inventory — all six workflow phases completed read-only against
+  ubuntu@132.226.80.40 (Oracle A1 ARM64, Ubuntu 24.04.4 LTS, kernel
+  6.17.0-1011-oracle): system resources, storage/filesystems, network/ports,
+  Docker/workloads, SSH/security, backup/capacity. Nothing modified on the VPS.
+  Workflow execution ID wf_deb58e56-0ab. Docker 29.6.1 / Compose v5.3.1 available
+  on the VPS (~19 containers incl. PostgreSQL on :59027, MySQL, Redis, Portainer,
+  Caddy, Aeroplane control plane, Cloudflare Tunnel). Disk: 150G root, 68G used
+  (46%), /var/lib/docker 39G. RAM 11Gi (3.5Gi used). Cron: root bearer-token curl
+  to circuitvrse.co/api/cron/sweep every 2 min; ubuntu jobs every 15 min, weekly
+  docker prune at 3 AM Sun, daily job-pipeline at 7 AM. ufw active, iptables INPUT
+  DROP, password auth disabled, fail2ban not installed. No /backups or /opt/backups;
+  /var/backups ~2.5MB standard dpkg/apt. Phase 6 exited code 1 only because
+  `sudo du -sh /app` failed (/app absent) — all needed inventory data captured
+  before failure; benign, no data loss.
 - **B01** repository scaffold, workspace packages, lint/typecheck/test/build.
+- **B02** Fineract test core on VPS: disposable `apache/fineract:bfdc70c39d3c6c85927d68f316eb3d565894f729` (arm64) + `postgres:16-alpine` running on `ubuntu@132.226.80.40` via Docker Compose at `~/.tovaryn/b02/docker-compose.yml`. Fineract version `1.17.0-SNAPSHOT` (commit `bfdc70c`, closest tag `1.16.1`). Healthcheck fixed (was `curl` on `:8080`, image has neither; now `wget --no-check-certificate` on `https://localhost:8443/fineract-provider/actuator/health`). Container is `healthy`. PostgreSQL on `:5432` is `healthy`. Tenant `default` configured with `tenant_server_connections.schema_password` as valid Jasypt ciphertext (iv||salt||ciphertext byte order, master password `fineract`). `m_tenant` view maps tenants→connections. Synthetic tenant/office seeded.
+- **B03** Deployed-version contract probes completed against running Fineract on VPS. Verified: client search/read/create/update, client-account overview, savings product read, savings application create/read. Savings accounts are created in `submitted.and.pending.approval` state (`approved: false`, `active: false`) — separate approval/activation required. Clients are created immediately `Active`. Sanitized fixtures saved at `b02/fixtures/probe-results.md`. Fineract version `1.17.0-SNAPSHOT` captured. Auth: Basic `mifos`/`password` (synthetic, default), tenant header `Fineract-Platform-TenantId: default`, base path `/fineract-provider/api/v1` over HTTPS `:8443`. No CBA write implementation yet — probes only.
 - **Governance artifacts (issue #54)** reproducible release manifest generated
   from 366 tracked files and test-enforced for path, checksum and version drift;
   `docs/11-Build-Packs/` index created. No module release pack is approved and no
@@ -120,24 +136,20 @@ production banking operation is enabled.
   variables, template body or error message. Full B28 remains blocked.
 
 Current local evidence: `npm run verify` passes lint, typecheck, 378/378 pure
-tests and the build. The B12.2a.1 gate passed `npm run test:db` 213/213 against a
-disposable PostgreSQL 18.6, applying all twelve migrations from empty in its
-scratch databases and exercising the migration upgrade path. The two retention
-regressions prove that a backdated `occurred_at` is not eligible and that a
-time-scoped hold follows `recorded_at`. The earlier docs-only B12.2b design slice
-re-ran `npm run verify` (347/347) but did not run the database suite because the
-disposable server was down; no code changed in that slice. `npm run db:verify`
-still cannot run because the Docker daemon is unavailable in this shell
-(`postgres:16-alpine` cannot be started); `psql` is also not installed on `PATH`.
-That is a missing local tool, not a passing gate.
+tests and the build. B00 inventory is complete and recorded above (nothing
+modified on the VPS; read-only run). B02 Fineract test core is running and
+healthy on the VPS; B03 deployed-version contract probes are complete with
+sanitized fixtures at `b02/fixtures/probe-results.md`. The B12.2a.1 gate passed
+`npm run test:db` 213/213 against a disposable PostgreSQL 18.6, applying all
+twelve migrations from empty in its scratch databases and exercising the
+migration upgrade path. `npm run db:verify` still cannot run in this shell
+because the Docker daemon is unavailable (`postgres:16-alpine` cannot be started,
+`psql` not on PATH — a missing local tool, not a passing gate).
 
 ## Blocked
 
-- **B00** VPS inventory: script prepared, not run on the Oracle VPS.
-- **B02/B03** Fineract test core and deployed-version contract probes: need a
-  human shell with environment access; Docker is unavailable here.
 - **B08b** Keycloak realm and OIDC session: needs a running identity provider.
-- **B05b/B09/B10/B11/B15** and the remaining CBA-derived work: gated on B03.
+- **B05b/B09/B10/B11/B15** and the remaining CBA-derived work: gated on B03 probes being complete (B03 probes done; write implementation remains gated on B04 contracts).
 - **B12.2b** audit retention deletion/archival: decision register D15 must supply
   durations and the append-only/operator-role design must be reviewed before a
   deletion job is enabled. B12.2a configuration, holds and status are implemented.
