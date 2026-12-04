@@ -15,7 +15,9 @@ export const CBA_CAPABILITIES = [
   "customer.search",
   "customer.read",
   "account.list",
-  "phone.change"
+  "phone.change",
+  "client.create",
+  "savings.application.create"
 ] as const;
 
 export type CbaCapability = (typeof CBA_CAPABILITIES)[number];
