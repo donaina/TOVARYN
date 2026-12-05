@@ -344,3 +344,217 @@ test("loadCbaAdapter dynamically loads the built Fineract adapter", async () => 
 	    (err) => err.type === "transport_error"
 	  );
 	});
+
+// --- write method tests (B15) ---
+
+function okJsonWrite(body, status = 200) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    text: async () => JSON.stringify(body),
+    body: { cancel: async () => {} }
+  };
+}
+
+test("changePhone PUTs only mobileNo and returns SUCCEEDED when read-back confirms", async () => {
+  const calls = [];
+  let getCount = 0;
+  const adapter = createAdapter(
+    {
+      baseUrl: "http://127.0.0.1:8080/fineract-provider/api/v1/",
+      tenantId: "default",
+      authHeader: "Basic test",
+      fetchImpl: async (url, init) => {
+        calls.push({ url: String(url), init });
+        if (init.method === "GET") {
+          getCount += 1;
+          // First GET (expected-state check): old value.
+          // Second GET (read-back verification): new value confirmed.
+          return okJsonWrite({
+            id: 1,
+            mobileNo: getCount === 1 ? "07000000001" : "07000000002"
+          });
+        }
+        return okJsonWrite({ clientId: 1, changes: { mobileNo: "07000000002" } });
+      }
+    },
+    {}
+  );
+
+  const result = await adapter.changePhone({
+    tenantId: "default",
+    clientId: "1",
+    mobileNo: "07000000002"
+  });
+
+  assert.equal(result.clientId, "1");
+  assert.equal(result.mobileNo, "07000000002");
+  assert.equal(result.status, "SUCCEEDED");
+  assert.ok(result.source);
+  assert.equal(result.source.system, "fineract");
+  assert.ok(result.source.as_of);
+
+  // Expected-state check: GET before PUT. Read-back: GET after PUT.
+  assert.equal(calls.length, 3);
+  assert.equal(calls[0].init.method, "GET");
+  assert.ok(calls[0].url.endsWith("/clients/1"));
+  assert.equal(calls[1].init.method, "PUT");
+  assert.ok(calls[1].url.endsWith("/clients/1"));
+  assert.equal(calls[2].init.method, "GET");
+  assert.equal(calls[1].init.headers["Fineract-Platform-TenantId"], "default");
+  assert.equal(calls[1].init.headers.Authorization, "Basic test");
+  assert.equal(calls[1].init.headers["Content-Type"], "application/json");
+  assert.deepEqual(JSON.parse(calls[1].init.body), { mobileNo: "07000000002" });
+});
+
+test("changePhone returns SUCCEEDED without PUT when value is already current", async () => {
+  const calls = [];
+  const adapter = createAdapter(
+    {
+      baseUrl: "http://127.0.0.1:8080/fineract-provider/api/v1/",
+      tenantId: "default",
+      fetchImpl: async (url, init) => {
+        calls.push(init.method);
+        return okJsonWrite({ id: 1, mobileNo: "07000000002" });
+      }
+    },
+    {}
+  );
+
+  const result = await adapter.changePhone({
+    tenantId: "default",
+    clientId: "1",
+    mobileNo: "07000000002"
+  });
+
+  assert.equal(result.status, "SUCCEEDED");
+  assert.deepEqual(calls, ["GET"]);
+});
+
+test("changePhone rejects non-numeric client id with validation error", async () => {
+  const adapter = createAdapter(
+    { baseUrl: "http://127.0.0.1:8080/fineract-provider/api/v1/", tenantId: "default" },
+    {}
+  );
+
+  await assert.rejects(
+    adapter.changePhone({ tenantId: "default", clientId: "abc", mobileNo: "07000000002" }),
+    (err) => {
+      assert.equal(err.type, "validation");
+      assert.equal(err.status, 400);
+      return true;
+    }
+  );
+});
+
+test("changePhone maps PUT HTTP 400 to validation error", async () => {
+  const adapter = createAdapter(
+    {
+      baseUrl: "http://127.0.0.1:8080/fineract-provider/api/v1/",
+      tenantId: "default",
+      fetchImpl: async (url, init) => {
+        if (init.method === "GET") {
+          return okJsonWrite({ id: 1, mobileNo: "07000000001" });
+        }
+        return okJsonWrite({}, 400);
+      }
+    },
+    {}
+  );
+
+  await assert.rejects(
+    adapter.changePhone({ tenantId: "default", clientId: "1", mobileNo: "07000000002" }),
+    (err) => {
+      assert.equal(err.type, "validation");
+      assert.equal(err.status, 400);
+      return true;
+    }
+  );
+});
+
+test("changePhone returns UNKNOWN when read-back fails after successful PUT", async () => {
+  let getCount = 0;
+  const adapter = createAdapter(
+    {
+      baseUrl: "http://127.0.0.1:8080/fineract-provider/api/v1/",
+      tenantId: "default",
+      fetchImpl: async (url, init) => {
+        if (init.method === "GET") {
+          getCount += 1;
+          if (getCount === 1) {
+            return okJsonWrite({ id: 1, mobileNo: "07000000001" });
+          }
+          // Read-back GET fails: write may have succeeded but outcome unknown.
+          throw new Error("ECONNREFUSED");
+        }
+        return okJsonWrite({ clientId: 1, changes: { mobileNo: "07000000002" } });
+      }
+    },
+    {}
+  );
+
+  const result = await adapter.changePhone({
+    tenantId: "default",
+    clientId: "1",
+    mobileNo: "07000000002"
+  });
+
+  assert.equal(result.status, "UNKNOWN");
+  assert.equal(result.clientId, "1");
+  assert.equal(result.mobileNo, "07000000002");
+});
+
+test("changePhone returns UNKNOWN when read-back does not confirm new value", async () => {
+  const adapter = createAdapter(
+    {
+      baseUrl: "http://127.0.0.1:8080/fineract-provider/api/v1/",
+      tenantId: "default",
+      fetchImpl: async (url, init) => {
+        if (init.method === "GET") {
+          return okJsonWrite({ id: 1, mobileNo: "07000000001" });
+        }
+        return okJsonWrite({ clientId: 1, changes: { mobileNo: "07000000002" } });
+      }
+    },
+    {}
+  );
+
+  const result = await adapter.changePhone({
+    tenantId: "default",
+    clientId: "1",
+    mobileNo: "07000000002"
+  });
+
+  assert.equal(result.status, "UNKNOWN");
+  assert.equal(result.clientId, "1");
+});
+
+test("unconfigured adapter changePhone throws transport_error", async () => {
+  const adapter = createAdapter({}, {});
+  await assert.rejects(
+    adapter.changePhone({
+      tenantId: "default",
+      clientId: "1",
+      mobileNo: "07000000002"
+    }),
+    (err) => err.type === "transport_error"
+  );
+});
+
+test("changePhone transport error is classified as transport_error", async () => {
+  const adapter = createAdapter(
+    {
+      baseUrl: "http://127.0.0.1:8080/fineract-provider/api/v1/",
+      tenantId: "default",
+      fetchImpl: async () => {
+        throw new Error("ECONNREFUSED");
+      }
+    },
+    {}
+  );
+
+  await assert.rejects(
+    adapter.changePhone({ tenantId: "default", clientId: "1", mobileNo: "07000000002" }),
+    (err) => err.type === "transport_error"
+  );
+});

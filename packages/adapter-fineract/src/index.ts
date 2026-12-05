@@ -16,6 +16,7 @@ import {
   ReadClientConfig,
   ReadMethods
 } from "./read.js";
+import { createWriteMethods, WriteMethods } from "./write.js";
 
 export interface FineractConnection {
   baseUrl: string;
@@ -105,8 +106,18 @@ export function createAdapter(
   const resolved = resolveFineractConfig(options, env);
 
   let readMethods: ReadMethods | undefined;
+  let writeMethods: WriteMethods | undefined;
   if (resolved.configured && resolved.connection) {
     readMethods = createReadMethods(
+      {
+        baseUrl: resolved.connection.baseUrl,
+        tenantId: resolved.connection.tenantId,
+        authHeader: resolved.connection.authHeader,
+        timeoutMs: resolved.connection.timeoutMs
+      },
+      fetchImpl
+    );
+    writeMethods = createWriteMethods(
       {
         baseUrl: resolved.connection.baseUrl,
         tenantId: resolved.connection.tenantId,
@@ -182,6 +193,15 @@ export function createAdapter(
         );
       }
       return readMethods.listAccounts(params);
+    },
+    async changePhone(params) {
+      if (!writeMethods) {
+        throw new FineractAdapterError(
+          "CBA adapter is not configured.",
+          "transport_error"
+        );
+      }
+      return writeMethods.changePhone(params);
     }
   };
 }

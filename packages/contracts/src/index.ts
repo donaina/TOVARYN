@@ -48,6 +48,7 @@ export interface CbaAdapter {
   searchCustomers(_params: CbaSearchCustomersParams): Promise<CbaCustomerSearchPage>;
   readCustomer(_params: CbaReadCustomerParams): Promise<CbaCustomer>;
   listAccounts(_params: CbaListAccountsParams): Promise<CbaAccountSummary[]>;
+  changePhone(_params: CbaChangePhoneParams): Promise<CbaChangePhoneResult>;
 }
 
 /**
@@ -125,6 +126,25 @@ export interface CbaReadCustomerParams {
 export interface CbaListAccountsParams {
   tenantId: string;
   customerId: string;
+}
+
+/** Parameters for changing a client's phone number through the CBA adapter. */
+export interface CbaChangePhoneParams {
+  tenantId: string;
+  clientId: string;
+  mobileNo: string;
+}
+
+/** Neutral result of a phone-change write through the CBA adapter. */
+export interface CbaChangePhoneResult {
+  clientId: string;
+  mobileNo: string;
+  /** PENDING when the write was accepted but final outcome is not yet known;
+   *  SUCCEEDED when read-back confirmed the change; FAILED when the CBA
+   *  rejected it; UNKNOWN when the outcome cannot be determined without
+   *  operator investigation. */
+  status: "PENDING" | "SUCCEEDED" | "FAILED" | "UNKNOWN";
+  source: CbaSourceAttribution;
 }
 
 /** Neutral classification of a CBA adapter error. */
