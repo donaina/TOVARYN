@@ -37,7 +37,7 @@
     },
     {
       "path": "BUILD_STATUS.md",
-      "sha256": "917cf7540dc093c3ca0b0ae4a02776cd493007587602b99e5fd37757f1a1c39c"
+      "sha256": "5ee7843b5ad615f21e9928b88a2a26c61609e2ab655ce1347bacef288fd9a7e5"
     },
     {
       "path": "CHANGELOG.md",
@@ -133,7 +133,7 @@
     },
     {
       "path": "apps/api/src/auth/dev-verifier.ts",
-      "sha256": "f70f9f72c129a89c52b1e32557a00e656a02bd809ab31e9c4109907d69ac913f"
+      "sha256": "96cb985f226212994a7c6ff7630a72e770d09e4acf806437d8f57c89e7511bbe"
     },
     {
       "path": "apps/api/src/auth/middleware.ts",
@@ -349,7 +349,7 @@
     },
     {
       "path": "apps/web/app/customers/[customerId]/page.tsx",
-      "sha256": "8219f4e840262b7593b2ae108ebf5ab1427db564644febfad6e8e99b5d376262"
+      "sha256": "945bfc97c8e34e5ee4175671854c71bd47853010c4b5413e55c29f6b650545ea"
     },
     {
       "path": "apps/web/app/customers/customer-search.tsx",
@@ -365,7 +365,7 @@
     },
     {
       "path": "apps/web/app/login/page.tsx",
-      "sha256": "9e96f3b8b57e66dd1720ecaf2ee3c1eb62b2a2701828152e32a488d302a66f68"
+      "sha256": "dc7d6042c297fd12b425481ef5f504e15dc7a1be8555f0478d24b395b0038d32"
     },
     {
       "path": "apps/web/app/page.tsx",
@@ -377,11 +377,11 @@
     },
     {
       "path": "apps/web/components/nav.tsx",
-      "sha256": "e37130863b67201a0afd610cce92af71fff3e78d8027a6b11518e7f2e97260c6"
+      "sha256": "aa551696981b246ff2f5d9aa9ff1f04ece8e8ebe18e3a1b9c8b0d20ebd824178"
     },
     {
       "path": "apps/web/lib/api.ts",
-      "sha256": "b5235af1f991e7378a423990430a8727d3070e67caeef69d3b627223f63da063"
+      "sha256": "25de5d59ed963cd220a101e2a1ab9f97afb6374148f3b6f9069a11c16bb87fd7"
     },
     {
       "path": "apps/web/lib/auth.ts",

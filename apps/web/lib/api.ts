@@ -83,6 +83,20 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return (await res.json()) as T;
 }
 
+/** Generate a client-side Idempotency-Key (8–255 chars) scoped to one command. */
+export function generateIdempotencyKey(): string {
+  const bytes = new Uint8Array(16);
+  if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  return `pc-${hex}`;
+}
+
 export interface CustomerSummary {
   id: string;
   display_name: string;
@@ -125,4 +139,186 @@ export async function readCustomer(customerId: string): Promise<CustomerDetail> 
 
 export async function listCustomerAccounts(customerId: string): Promise<AccountSummary[]> {
   return request<AccountSummary[]>(`/api/v1/customers/${encodeURIComponent(customerId)}/accounts`);
+}
+
+// ============================================================================
+// Phone-change request client (ticket B16)
+// ============================================================================
+
+export interface PhoneChangeRequestCreate {
+  new_phone: string;
+  reason_code: string;
+  evidence_reference: string;
+}
+
+export interface PhoneChangeRequestReceipt {
+  request_id: string;
+  status: "PENDING_APPROVAL";
+  created_at: string;
+  correlation_id?: string;
+}
+
+export interface PhoneChangeApproval {
+  expected_version: number;
+  decision_note: string;
+}
+
+export interface PhoneChangeApprovalReceipt {
+  request_id: string;
+  operation_id: string;
+  status: "PENDING";
+  request_version: number;
+  correlation_id?: string;
+}
+
+export interface PhoneChangeRejection {
+  expected_version: number;
+  decision_note: string;
+}
+
+export interface PhoneChangeRejectionReceipt {
+  request_id: string;
+  status: "REJECTED";
+  request_version: number;
+  correlation_id?: string;
+}
+
+/** Mask a phone number for safe display (ticket B16: mask phone). */
+export function maskPhone(phone: string): string {
+  if (!phone) return "";
+  const digits = phone.replace(/\D/g, "");
+  if (digits.length <= 4) return digits;
+  return `*****${digits.slice(-4)}`;
+}
+
+export async function createPhoneChangeRequest(
+  customerId: string,
+  body: PhoneChangeRequestCreate,
+  idempotencyKey: string
+): Promise<PhoneChangeRequestReceipt> {
+  return request<PhoneChangeRequestReceipt>(
+    `/api/v1/customers/${encodeURIComponent(customerId)}/phone-change-requests`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey,
+      },
+      body: JSON.stringify(body),
+    }
+  );
+}
+
+export async function approvePhoneChangeRequest(
+  requestId: string,
+  body: PhoneChangeApproval,
+  idempotencyKey: string
+): Promise<PhoneChangeApprovalReceipt> {
+  return request<PhoneChangeApprovalReceipt>(
+    `/api/v1/phone-change-requests/${encodeURIComponent(requestId)}/approve`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey,
+      },
+      body: JSON.stringify(body),
+    }
+  );
+}
+
+export async function rejectPhoneChangeRequest(
+  requestId: string,
+  body: PhoneChangeRejection,
+  idempotencyKey: string
+): Promise<PhoneChangeRejectionReceipt> {
+  return request<PhoneChangeRejectionReceipt>(
+    `/api/v1/phone-change-requests/${encodeURIComponent(requestId)}/reject`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey,
+      },
+      body: JSON.stringify(body),
+    }
+  );
+}
+
+// ============================================================================
+// Operational request queue & detail (ticket B16)
+// ============================================================================
+
+export interface OperationalRequestQueueItem {
+  id: string;
+  status: string;
+  outcome_status: string;
+  created_at: string;
+  updated_at: string;
+  request_type: string;
+  version: number;
+  assignee_subject: string | null;
+  sla_due_at: string | null;
+}
+
+export interface OperationalRequestPage {
+  items: OperationalRequestQueueItem[];
+  next_cursor: string | null;
+}
+
+export interface OperationalRequest {
+  id: string;
+  status: string;
+  outcome_status: string;
+  correlation_id?: string;
+  external_reference?: string;
+  operation_id?: string;
+  created_at: string;
+  updated_at: string;
+  resolved_at?: string;
+  evidence_reference?: string;
+}
+
+export interface ListOperationalRequestsQuery {
+  status?: string;
+  request_type?: string;
+  assignee_subject?: string;
+  limit?: number;
+  cursor?: string;
+}
+
+export async function listOperationalRequests(
+  tenantId: string,
+  query: ListOperationalRequestsQuery = {}
+): Promise<OperationalRequestPage> {
+  const params = new URLSearchParams();
+  if (query.status) params.set("status", query.status);
+  if (query.request_type) params.set("request_type", query.request_type);
+  if (query.assignee_subject) params.set("assignee_subject", query.assignee_subject);
+  if (query.limit !== undefined) params.set("limit", String(query.limit));
+  if (query.cursor) params.set("cursor", query.cursor);
+  return request<OperationalRequestPage>(
+    `/api/v1/tenants/${encodeURIComponent(tenantId)}/operational-requests?${params}`
+  );
+}
+
+export async function getOperationalRequest(requestId: string): Promise<OperationalRequest> {
+  return request<OperationalRequest>(`/api/v1/operational-requests/${encodeURIComponent(requestId)}`);
+}
+
+// ============================================================================
+// Operation status (ticket B16)
+// ============================================================================
+
+export interface Operation {
+  id: string;
+  status: string;
+  created_at: string;
+  updated_at: string;
+  request_id: string;
+  external_reference?: string;
+}
+
+export async function getOperation(operationId: string): Promise<Operation> {
+  return request<Operation>(`/api/v1/operations/${encodeURIComponent(operationId)}`);
 }

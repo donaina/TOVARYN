@@ -27,6 +27,13 @@ export function Nav() {
               >
                 Customer search
               </Link>
+              <span style={{ fontSize: "0.875rem", color: "#6b7280" }}>·</span>
+              <Link
+                href="/operational-requests"
+                style={{ color: "#2563eb", textDecoration: "none", fontWeight: 500 }}
+              >
+                Approval queue
+              </Link>
               <span style={{ fontSize: "0.875rem", color: "#6b7280" }}>· Tenant: {tenantId}</span>
             </>
           )}

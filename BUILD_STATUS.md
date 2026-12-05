@@ -26,7 +26,7 @@ production banking operation is enabled.
 - **B03** Deployed-version contract probes completed against running Fineract on VPS. Verified: client search/read/create/update, client-account overview, savings product read, savings application create/read. Savings accounts are created in `submitted.and.pending.approval` state (`approved: false`, `active: false`) — separate approval/activation required. Clients are created immediately `Active`. Sanitized fixtures saved at `b02/fixtures/probe-results.md`. Fineract version `1.17.0-SNAPSHOT` captured. Auth: Basic `mifos`/`password` (synthetic, default), tenant header `Fineract-Platform-TenantId: default`, base path `/fineract-provider/api/v1` over HTTPS `:8443`. No CBA write implementation yet — probes only.
 - **B04** Versioned TOVARYN OpenAPI contracts for onboarding (client creation) and savings application journeys (J2/J3 from the Expanded Reference MVP), grounded in the verified B03 deployed-version probe results. Adds `POST /api/v1/onboarding/clients` and `POST /api/v1/savings-applications` with approve/reject/assign/withdraw sub-routes, following the same maker-checker pattern as B04a phone-change contracts. Request bodies mirror verified core-banking mandatory fields (firstname, lastname, active, officeId, legalFormId, dateFormat, activationDate, locale for onboarding; clientId, productId, dateFormat, locale, submittedOnDate for savings application) plus TOVARYN-owned `evidence_reference` and `reason_code`. No vendor names leak into the neutral contract surface. Idempotency-Key (8–255 chars), `expected_version` optimistic locking, non-blank `decision_note` for approve/reject, maker/checker separation (approve/reject require non-maker; withdraw requires maker). Error envelope reuses existing `BANKOS_*` codes. Version bumped to `0.9.0-draft` per OpenAPI Governance §35. Contract lint passes; all 397 contract tests pass; local verify gate green. **Contracts only — no CBA write path implemented, no automatic activation.** Linked issue #80, branch `feature/B04-onboarding-savings-contract`.
 - **Governance artifacts (issue #54)** reproducible release manifest generated
-  from 366 tracked files and test-enforced for path, checksum and version drift;
+  from 391 tracked files and test-enforced for path, checksum and version drift;
   `docs/11-Build-Packs/` index created. No module release pack is approved and no
   release baseline is claimed.
 - **Web security baseline (issue #5)** Next.js 16.4.2 and React 19.3.1;
@@ -111,6 +111,12 @@ production banking operation is enabled.
   - `npm run lint`: pass (5/5 workspaces)
   - `npm test`: pass (416 tests)
   - `npm run build`: pass (5/5 workspaces)
+- **B16** phone-change web UX (branch `feature/B16-phone-change-web-ux`): Next.js staff frontend for the phone-change maker-checker journey — maker request submission (`/customers/[customerId]/phone-change-requests/create`) with customer lookup, masked new phone, evidence reference, and request reference/receipt; checker queue (`/operational-requests`) listing PENDING_APPROVAL requests; checker detail/decision (`/operational-requests/[requestId]`) with approve/reject, decision note, expected_version optimistic locking, operation_id and outcome_status display; "Request phone change" link on customer detail; "Approval queue" nav link. Updated dev verifier with distinct `dev-token-maker` (`request.create`, `request.view`, `customer.read`) and `dev-token-checker` (`workflow.approve`, `request.view`, `customer.read`, `operation.view`) principals. Extended `apps/web/lib/api.ts` with phone-change request client functions (create, approve, reject), operational request queue/detail/operation client functions, `generateIdempotencyKey()` and `maskPhone()`. Synthetic data only; no CBA write path.
+  - `npm run typecheck`: pass (6/6 workspaces)
+  - `npm run lint`: pass (5/5 workspaces)
+  - `npm test`: pass (432 tests)
+  - `npm run build`: pass (5/5 workspaces)
+  - Release manifest regenerated to version 0.14.0-draft.
 - **B12.1** audit query window/filter echo.
 - **B12.2a** retention configuration and legal hold: per-category policy with
   active/archive durations, immutable version rows, audited create/update and
