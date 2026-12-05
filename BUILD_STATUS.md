@@ -105,7 +105,7 @@ production banking operation is enabled.
 - **B14a** durable idempotency records.
 - **B14b/B14b.1** transactional outbox, publisher lease/claim, consumer inbox,
   and the reviewed envelope extension.
-- **B11** customer 360 web frontend (issue #87, branch `feature/B11-customer-360-web`, PR #88 draft): Next.js staff frontend for customer discovery (J1 journey) — dev login, nav shell, customer search, customer 360 detail, linked accounts. Dev/mock bearer-token verifier used since B08b Keycloak OIDC is not provisioned. Reads only through the CBA adapter seam; masked identifiers and source attribution displayed.
+- **B11** customer 360 web frontend (issue #87, branch `feature/B11-customer-360-web`, PR #88 merged): Next.js staff frontend for customer discovery (J1 journey) — dev login, nav shell, customer search, customer 360 detail, linked accounts. Dev/mock bearer-token verifier used since B08b Keycloak OIDC is not provisioned. Reads only through the CBA adapter seam; masked identifiers and source attribution displayed.
   - `npm run typecheck`: pass (6/6 workspaces)
   - `npm run lint`: pass (5/5 workspaces)
   - `npm test`: pass (416 tests)
