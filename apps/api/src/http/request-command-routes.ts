@@ -1,9 +1,10 @@
-// Request command routes (tickets B04a.2 maker withdrawal, B04a.3 assignment, B04a.4 rejection, B04a.5 creation).
+// Request command routes (tickets B04a.2 maker withdrawal, B04a.3 assignment, B04a.4 rejection, B04a.5 creation, B15 approval).
 //
 // POST /api/v1/customers/{customerId}/phone-change-requests
 // POST /api/v1/phone-change-requests/{requestId}/withdraw
 // POST /api/v1/phone-change-requests/{requestId}/assign
 // POST /api/v1/phone-change-requests/{requestId}/reject
+// POST /api/v1/phone-change-requests/{requestId}/approve
 //
 // Creation requires `request.create` and is guarded by `protect`. The route
 // accepts customerId and phone change details, enforcing idempotency.
@@ -19,6 +20,11 @@
 // Rejection requires `workflow.approve` and is guarded by `protect`. The domain
 // re-checks tenant and branch scope, and enforces maker-checker separation
 // (the maker cannot decide their own request).
+//
+// Approval requires `workflow.approve` and is guarded by `protect`. The domain
+// enforces maker-checker separation (the maker cannot approve their own request)
+// and returns 202 with a PhoneChangeApprovalReceipt. Approval authorizes
+// downstream execution but does not assert the core-banking write succeeded.
 //
 // All commands require an Idempotency-Key.
 //
@@ -236,6 +242,56 @@ function parseRejectBody(req: Request): RejectBody | ErrorDetail[] {
 
   const details = [
     ...unknownKeys(body, REJECT_FIELDS),
+    ...validateObject(body, [
+      { field: "expected_version", required: true, type: "number" },
+      { field: "decision_note", required: true, type: "string", maxLength: 1000 }
+    ])
+  ];
+
+  const source = body as Record<string, unknown>;
+  const rawNote = source.decision_note;
+  if (typeof rawNote === "string" && rawNote.trim() === "") {
+    details.push({
+      field: "decision_note",
+      code: "invalid",
+      message: "decision_note cannot be blank."
+    });
+  }
+
+  const expectedVersion = source.expected_version;
+  if (typeof expectedVersion === "number") {
+    if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 0) {
+      details.push({
+        field: "expected_version",
+        code: "invalid",
+        message: "expected_version must be a non-negative integer."
+      });
+    }
+  }
+
+  if (details.length > 0) return details;
+
+  return {
+    expectedVersion: expectedVersion as number,
+    decisionNote: (rawNote as string).trim()
+  };
+}
+
+const APPROVE_FIELDS = ["expected_version", "decision_note"] as const;
+
+interface ApproveBody {
+  expectedVersion: number;
+  decisionNote: string;
+}
+
+function parseApproveBody(req: Request): ApproveBody | ErrorDetail[] {
+  const body: unknown = req.body ?? {};
+  if (body === null || typeof body !== "object" || Array.isArray(body)) {
+    return [{ field: "body", code: "must_be_object", message: "The request body must be a JSON object." }];
+  }
+
+  const details = [
+    ...unknownKeys(body, APPROVE_FIELDS),
     ...validateObject(body, [
       { field: "expected_version", required: true, type: "number" },
       { field: "decision_note", required: true, type: "string", maxLength: 1000 }
@@ -503,6 +559,70 @@ export function mountRequestCommandRoutes(app: Express, options: RequestCommandR
     })().catch(next);
   };
 
+  const approve: RequestHandler = (req, res, next) => {
+    void (async () => {
+      const requestId = req.params.requestId;
+      if (typeof requestId !== "string" || !UUID.test(requestId)) {
+        next(
+          validationError([
+            { field: "requestId", code: "invalid_format", message: "requestId must be a UUID." }
+          ])
+        );
+        return;
+      }
+
+      const principal = principalOf(res);
+      if (principal === null) throw new Error("request command route reached without a principal");
+      if (principal.tenantId === null) {
+        next(tenantContextRequiredError());
+        return;
+      }
+
+      const parsed = parseApproveBody(req);
+      if (Array.isArray(parsed)) {
+        next(validationError(parsed));
+        return;
+      }
+
+      const idem = readIdempotency(req, "request.approve", {
+        tenant_id: principal.tenantId,
+        request_id: requestId,
+        expected_version: parsed.expectedVersion,
+        decision_note: parsed.decisionNote
+      });
+      if (!idem.ok) {
+        next(idem.error);
+        return;
+      }
+
+      const correlationId = correlationIdOf(res);
+      const result = await service.approve(
+        principal,
+        principal.tenantId,
+        requestId,
+        {
+          expectedVersion: parsed.expectedVersion,
+          decisionNote: parsed.decisionNote,
+          correlationId
+        },
+        idem.value
+      );
+
+      if (!result.ok) {
+        next(toApiError(result.error));
+        return;
+      }
+
+      res.status(202).json({
+        request_id: result.state.requestId,
+        operation_id: result.state.requestId,
+        status: "PENDING",
+        request_version: result.state.version,
+        ...(correlationId === null ? {} : { correlation_id: correlationId })
+      });
+    })().catch(next);
+  };
+
   const create: RequestHandler = (req, res, next) => {
     (async () => {
       const customerId = req.params.customerId?.trim();
@@ -591,5 +711,14 @@ export function mountRequestCommandRoutes(app: Express, options: RequestCommandR
     "/api/v1/phone-change-requests/:requestId/reject",
     ...protect(verifier, "workflow.approve"),
     reject
+  );
+
+  // Approval requires workflow.approve capability and enforces checker != maker.
+  // 202 Accepted: approval authorizes downstream execution but does not assert
+  // the core-banking write has already succeeded.
+  app.post(
+    "/api/v1/phone-change-requests/:requestId/approve",
+    ...protect(verifier, "workflow.approve"),
+    approve
   );
 }
