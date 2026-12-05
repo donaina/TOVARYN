@@ -119,6 +119,13 @@ export default function CustomerDetailPage() {
         >
           Linked accounts
         </Link>
+        <span style={{ marginLeft: "0.5rem", color: "#6b7280" }}>·</span>
+        <Link
+          href={`/customers/${customer.id}/phone-change-requests/create`}
+          style={{ color: "#2563eb", textDecoration: "none", fontSize: "0.95rem" }}
+        >
+          Request phone change
+        </Link>
       </nav>
 
       <h1 style={{ fontSize: "1.75rem", marginBottom: "0.25rem" }}>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth-provider";
 
@@ -14,10 +14,11 @@ export default function LoginPage() {
   const [tenantId, setTenantId] = useState(DEV_TENANT);
   const [error, setError] = useState<string | null>(null);
 
-  if (isAuthenticated) {
-    router.push("/customers");
-    return null;
-  }
+  useEffect(() => {
+    if (isAuthenticated) {
+      router.push("/customers");
+    }
+  }, [isAuthenticated, router]);
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
@@ -103,8 +104,10 @@ export default function LoginPage() {
         </button>
       </form>
       <p style={{ marginTop: 1.5, fontSize: "0.875rem", color: "#6b7280" }}>
-        Dev defaults: token <code>dev-token-123</code>, tenant{" "}
-        <code>{DEV_TENANT}</code>.
+        Dev defaults: tenant{" "}
+        <code>{DEV_TENANT}</code>. Tokens:
+        <code>dev-token-maker</code> (can create requests) or{" "}
+        <code>dev-token-checker</code> (can approve/reject).
       </p>
     </div>
   );
