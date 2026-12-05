@@ -37,7 +37,7 @@
     },
     {
       "path": "BUILD_STATUS.md",
-      "sha256": "4ef4c0608563a2a1929c71ef8433fb1ba49986fc456956742a42aa4b41f06ea2"
+      "sha256": "917cf7540dc093c3ca0b0ae4a02776cd493007587602b99e5fd37757f1a1c39c"
     },
     {
       "path": "CHANGELOG.md",
@@ -1298,6 +1298,10 @@
     {
       "path": "packages/adapter-fineract/src/read.ts",
       "sha256": "5fedaa87cdbc098cc0826100b12df18de25ff9ce247a3454b1f474c340933f3a"
+    },
+    {
+      "path": "packages/adapter-fineract/src/write.ts",
+      "sha256": "659ad530b325517a1bc7e2870a6a47886e6c06fe9e07cb8b493bc4504d68e9f8"
     },
     {
       "path": "packages/adapter-fineract/tsconfig.json",
