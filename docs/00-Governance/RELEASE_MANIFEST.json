@@ -156,6 +156,10 @@
       "sha256": "0e49ef74faac43492dba5775b3cfde16f4b875dc67eed3f9faf2fc25e7da112e"
     },
     {
+      "path": "apps/api/src/domain/customer.ts",
+      "sha256": "e7d39a7144fd48b38dc1c3c90d3d77d2ec2c530fcca45c519eb33572027897cf"
+    },
+    {
       "path": "apps/api/src/domain/idempotency.ts",
       "sha256": "a98066cb1ad6419351e5d58b62b7e82461bb7fa7bc1df67386dee84fc879cec3"
     },
@@ -196,6 +200,10 @@
       "sha256": "b8e3491e129afbdb610c164d5c643ca07ad7fee81a81f7bc5422e84e9407b46e"
     },
     {
+      "path": "apps/api/src/http/customer-routes.ts",
+      "sha256": "25f69d473ba38de4dea631e50f1eb67b7ff91d49a6ed71c60a493656bc21631a"
+    },
+    {
       "path": "apps/api/src/http/domain-error-mapping.ts",
       "sha256": "f1b8321fcfd4912b1c39ded46b4dbea2217ec5b8526ced99c2c7b841787a31e9"
     },
@@ -229,7 +237,7 @@
     },
     {
       "path": "apps/api/src/index.ts",
-      "sha256": "3d83bce119e79ea6705edc7d88b5ca1394fe61b359f534a191a17a659db55a67"
+      "sha256": "aa2caae3333c47894a372e9fb0b6d58d4350ca66e649f7dac7ce5aa19aa3aa4a"
     },
     {
       "path": "apps/api/src/notifications/provider.ts",
@@ -333,11 +341,11 @@
     },
     {
       "path": "apps/web/app/layout.tsx",
-      "sha256": "1445e699a30dc42e440ea43961503a256b29f38482edd58f04d73c062b64267b"
+      "sha256": "549b3fcf8b0ff21b69e24171a78a6b627e8b4e701fcd63473fc236955e766012"
     },
     {
       "path": "apps/web/app/page.tsx",
-      "sha256": "ea2579c1cb5284334b8756f440f331aa21c70871e7d7811b504840fb4766c925"
+      "sha256": "2268fc440c460b755a4be3623f4e75f3ef3c8959f7a7bcea4e673ff76e2e72b4"
     },
     {
       "path": "apps/web/next-env.d.ts",
@@ -353,7 +361,7 @@
     },
     {
       "path": "apps/web/tsconfig.json",
-      "sha256": "86d1cbe66624d1d2c23821c848fa4f85f0ded954b1b3c38745d308ff6d91b5ae"
+      "sha256": "3b9f447ed1db52c583ac1577f9ad388d0109351f609b9366e90618408bdecea0"
     },
     {
       "path": "apps/worker/package.json",
@@ -1350,6 +1358,10 @@
     {
       "path": "tests/api/case.test.mjs",
       "sha256": "5a644ebf928b03989d9f3cacb419906d5c7856a679ef082613b70e4165022e2a"
+    },
+    {
+      "path": "tests/api/customer-route.test.mjs",
+      "sha256": "0cdd8f1835e06899b516d607c8b01fcc16198eeda4943cf50f54522e73c5aaa0"
     },
     {
       "path": "tests/api/errors.test.mjs",

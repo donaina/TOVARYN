@@ -1,3 +1,20 @@
+"use client";
+
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/components/auth-provider";
+
 export default function Home() {
-  return <main><h1>TOVARYN</h1><p>Engineering foundation</p><p>Customer operations are not enabled yet. The reference MVP is being built against synthetic data.</p></main>;
+  const { isAuthenticated } = useAuth();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      router.push("/customers");
+    } else {
+      router.push("/login");
+    }
+  }, [isAuthenticated, router]);
+
+  return null;
 }

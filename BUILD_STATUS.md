@@ -105,6 +105,11 @@ production banking operation is enabled.
 - **B14a** durable idempotency records.
 - **B14b/B14b.1** transactional outbox, publisher lease/claim, consumer inbox,
   and the reviewed envelope extension.
+- **B11** customer 360 web frontend (issue #87, branch `feature/B11-customer-360-web`, PR #88 draft): Next.js staff frontend for customer discovery (J1 journey) — dev login, nav shell, customer search, customer 360 detail, linked accounts. Dev/mock bearer-token verifier used since B08b Keycloak OIDC is not provisioned. Reads only through the CBA adapter seam; masked identifiers and source attribution displayed.
+  - `npm run typecheck`: pass (6/6 workspaces)
+  - `npm run lint`: pass (5/5 workspaces)
+  - `npm test`: pass (416 tests)
+  - `npm run build`: pass (5/5 workspaces)
 - **B12.1** audit query window/filter echo.
 - **B12.2a** retention configuration and legal hold: per-category policy with
   active/archive durations, immutable version rows, audited create/update and
@@ -136,7 +141,7 @@ production banking operation is enabled.
   failures; optional thresholds exit `1`. It opens no port and selects no address,
   variables, template body or error message. Full B28 remains blocked.
 
-Current local evidence: `npm run verify` passes lint, typecheck, 378/378 pure
+Current local evidence: `npm run verify` passes lint, typecheck, 416/416 pure
 tests and the build. B00 inventory is complete and recorded above (nothing
 modified on the VPS; read-only run). B02 Fineract test core is running and
 healthy on the VPS; B03 deployed-version contract probes are complete with
@@ -150,7 +155,7 @@ because the Docker daemon is unavailable (`postgres:16-alpine` cannot be started
 ## Blocked
 
 - **B08b** Keycloak realm and OIDC session: needs a running identity provider.
-- **B09/B10/B11/B15** and the remaining CBA-derived work: gated on B03 probes being complete (B03 probes done; write implementation remains gated on B04 contracts).
+- **B09/B15** and the remaining CBA-derived work: gated on B03 probes being complete (B03 probes done; write implementation remains gated on B04 contracts).
 - **B05b** `external_links` table and CBA-owned field mapping (issue #80, branch `feature/B04-onboarding-savings-contract`): implemented migration `0013_external_links.sql` linking TOVARYN records (operational_request, case_record) to CBA-side identifiers (client, savings_account) with copy registration (source_system, source_entity_type, source_entity_id, source_updated_at, copied_at, freshness_status) per LDM §3/§11/§13 and Data_Ownership_Model §31. Added `client.create` and `savings.application.create` to `CBA_CAPABILITIES` in `@tovaryn/contracts`. Added `x-cba-owned: true` extensions to CBA-owned fields in `ClientOnboardingCreate` and `SavingsApplicationCreate` OpenAPI schemas. Migration test added to `tests/db/migrations.test.mjs`. **No CBA write path implemented — external link registry only.**
 - **B12.2b** audit retention deletion/archival: decision register D15 must supply
   durations and the append-only/operator-role design must be reviewed before a
