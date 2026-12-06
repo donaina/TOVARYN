@@ -123,6 +123,12 @@ production banking operation is enabled.
   - `npm test`: pass (462 tests)
   - `npm run build`: pass (5/5 workspaces)
   - Release manifest regenerated to version 0.14.0-draft.
+- **B18** onboarding contract and policy config — CBA-independent half (ticket B18, branch `feature/B18-onboarding-policy-config`, issue #94): module contract pack at `docs/11-Build-Packs/onboarding/r1/` (README, permissions matrix, state machine, data design, integrations, security-and-operations) recording scope, authority/trust, permissions, state machine, HTTP contracts, events/jobs, data design, external adapters, UX/accessibility, threat/failure model, nonfunctional, observability/operations and acceptance sections, with unresolved bank/vendor facts recorded as blockers deferred to B19/B20 behind B03. Pure domain module `apps/api/src/domain/onboarding-policy.ts` (`OnboardingPolicyConfig`/`OnboardingPolicyConfigInput`, `OnboardingPolicyValidationError`, `validateOnboardingPolicyConfig()`, `DEFAULT_ONBOARDING_POLICY`, `validateOnboardingCreateRequest(body, config)`) governing the J2 minimum fields (firstname, lastname, active, officeId, legalFormId, dateFormat, activationDate, locale, evidence_reference, reason_code), officeId required positive integer, duplicate-screening keys (firstname+lastname+officeId policy default), evidence_reference required, and consent/KYC placeholders explicitly `verified: false` (unverified, never a compliance conclusion). Rejects unknown fields (`additionalProperties: false`), enforces minimum fields, validates officeId as a positive integer, requires non-blank evidence_reference, records consent_kyc unverified. No new table, no migration, no CBA adapter, no network, no CBA write path — all CBA-derived behavior (client-create adapter execution, durable external link, preflight enquiry, post-write read-back, UNKNOWN resolution) is B19 and stays behind B03 per the CBA-independent build sequence. Linked issue #94, branch `feature/B18-onboarding-policy-config`.
+  - `npm run typecheck`: pass (6/6 workspaces)
+  - `npm run lint`: pass (5/5 workspaces)
+  - `npm test`: pass (477 tests; 15 new onboarding-policy tests)
+  - `npm run build`: pass (5/5 workspaces)
+  - Release manifest regenerated to version 0.14.0-draft.
 - **B12.1** audit query window/filter echo.
 - **B12.2a** retention configuration and legal hold: per-category policy with
   active/archive durations, immutable version rows, audited create/update and
@@ -154,7 +160,7 @@ production banking operation is enabled.
   failures; optional thresholds exit `1`. It opens no port and selects no address,
   variables, template body or error message. Full B28 remains blocked.
 
-Current local evidence: `npm run verify` passes lint, typecheck, 432/432 pure
+Current local evidence: `npm run verify` passes lint, typecheck, 477/477 pure
 tests and the build. B00 inventory is complete and recorded above (nothing
 modified on the VPS; read-only run). B02 Fineract test core is running and
 healthy on the VPS; B03 deployed-version contract probes are complete with
