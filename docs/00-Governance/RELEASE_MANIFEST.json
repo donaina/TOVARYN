@@ -125,7 +125,7 @@
     },
     {
       "path": "apps/api/src/app.ts",
-      "sha256": "f21aa0a111c6f44ef511da30dfe195db06af46e15fd29a353f50345ba443f2b7"
+      "sha256": "003862ef1e2f0303b8482bbf3431879b80812dc1b9d653d867e1802640b1de5b"
     },
     {
       "path": "apps/api/src/auth/authorize.ts",
@@ -170,6 +170,10 @@
     {
       "path": "apps/api/src/domain/notification.ts",
       "sha256": "0208242756a699bc3a3ecb51e64d730b4512bdf95a4ef7a6e07be0893c1d2eb5"
+    },
+    {
+      "path": "apps/api/src/domain/onboarding-policy.ts",
+      "sha256": "a802df95923667ddfaf61c664b480b8c76132adf21e40e80bde1341453bdb3ee"
     },
     {
       "path": "apps/api/src/domain/operation-read.ts",
@@ -237,7 +241,7 @@
     },
     {
       "path": "apps/api/src/http/request-command-routes.ts",
-      "sha256": "fb83e26dffcab1b5740e35f024ee0595079c91c3493f08d8fb991f49fa1edf3c"
+      "sha256": "db4fa555f2514f742f81d2913164f24dcb88bca1c10bb52d77e75925083b9588"
     },
     {
       "path": "apps/api/src/http/request-routes.ts",
@@ -249,7 +253,7 @@
     },
     {
       "path": "apps/api/src/index.ts",
-      "sha256": "c261b46879e804a9f24e47655a5e1b8a8d19e4017e7c881bd215ee9925cf16a0"
+      "sha256": "140dd0ef6c4f9d183cf44ae533f1152bfb8b1c375168560fbbb61794a4294a4b"
     },
     {
       "path": "apps/api/src/notifications/provider.ts",
@@ -313,7 +317,7 @@
     },
     {
       "path": "apps/api/src/persistence/request-command-service.ts",
-      "sha256": "d3f618c349740318caf6e6c01fc7bb04adc34c725e86415f8390294135726aaa"
+      "sha256": "afa29659de015dcf9e03137d692fd4543b4756583c0a1a8543e9d6798a51d408"
     },
     {
       "path": "apps/api/src/persistence/request-read-store.ts",
@@ -1288,6 +1292,30 @@
       "sha256": "96af775486b02d77357dd4ef3f452c463cd7a8623dc4a5513058c5f170ae2da7"
     },
     {
+      "path": "docs/11-Build-Packs/onboarding/r1/README.md",
+      "sha256": "8ef4c9e75d920d7d693e196d71cf3bd7c5b7a30bbc2c7e43d5d2857b659ecc9d"
+    },
+    {
+      "path": "docs/11-Build-Packs/onboarding/r1/data.md",
+      "sha256": "9a30fd5ff949fde8a356eda20026cdec7f519986946159f71b2e8216e7461fcb"
+    },
+    {
+      "path": "docs/11-Build-Packs/onboarding/r1/integrations.md",
+      "sha256": "73ba40d3d7af69b3b0ad6206fa185cba143ea923a8e2af1fe31e03a86d3e7556"
+    },
+    {
+      "path": "docs/11-Build-Packs/onboarding/r1/permissions.md",
+      "sha256": "f6e518c9259cf38778419269701e125c5e67ace8e9f83b1b6d88072ca583c1fc"
+    },
+    {
+      "path": "docs/11-Build-Packs/onboarding/r1/security-and-operations.md",
+      "sha256": "a39bf82ee1c350d68760cfc9cbfc60efe42e7886f193634c9805296ff8fbd158"
+    },
+    {
+      "path": "docs/11-Build-Packs/onboarding/r1/state-machine.md",
+      "sha256": "06a16209380f710e4fda54798367bde9a4e7edbf92b37b6fc678092404630392"
+    },
+    {
       "path": "eslint.config.mjs",
       "sha256": "d867f78ff1657a148828bc881d4b8734060eaaf192869e45bb0636da3f73876c"
     },
@@ -1333,7 +1361,7 @@
     },
     {
       "path": "packages/adapter-fineract/src/index.ts",
-      "sha256": "1c20c095a0580b891b213357fd5232fd90dc25a49fb70bde5d34255ff697709e"
+      "sha256": "fdf690326ef14a620ff2e883858e5dad2d85cddd364cff9e0432460805f08306"
     },
     {
       "path": "packages/adapter-fineract/src/probe.ts",
@@ -1345,11 +1373,11 @@
     },
     {
       "path": "packages/adapter-fineract/src/write.ts",
-      "sha256": "659ad530b325517a1bc7e2870a6a47886e6c06fe9e07cb8b493bc4504d68e9f8"
+      "sha256": "d5fec0436fe094127a5be0075cd3724437dc2aa4f1314c477e89367d15e166c8"
     },
     {
       "path": "packages/adapter-fineract/tests/write-injection.test.mjs",
-      "sha256": "32e845bdadd25dad07a2fc7cde27e2791018edfabfef8735ccbc088255e9fd84"
+      "sha256": "0b1e2cb03e76877f2d53742836cf0a5627c8d55250f7d9f061a3c7e88054ce83"
     },
     {
       "path": "packages/adapter-fineract/tsconfig.json",
@@ -1361,7 +1389,7 @@
     },
     {
       "path": "packages/contracts/src/index.ts",
-      "sha256": "637c5e8edaa756e807e1c6465a127afda7f6049457b168825fc78751157f1f1a"
+      "sha256": "ad2e3888d731693e12e14ebb75dd1d6d3fb411a9f4c1b9ea828707654c7a667a"
     },
     {
       "path": "packages/contracts/tsconfig.json",
@@ -1484,6 +1512,10 @@
       "sha256": "b9ee59a9a1b243ca7777de7449993bb703e7b6bc58e9f96f7418dc88ae246a41"
     },
     {
+      "path": "tests/api/onboarding-policy.test.mjs",
+      "sha256": "ad0df4f4338cc847d28fa7ef90a5ef15a9a9603f2f55feb5197368fe298e5205"
+    },
+    {
       "path": "tests/api/operation-resolution-alert.test.mjs",
       "sha256": "dadd8cabe01e28798a1ea5c24842cbc3618bc6514f11bf73f59515433063532e"
     },
@@ -1505,7 +1537,7 @@
     },
     {
       "path": "tests/api/request-command-route.test.mjs",
-      "sha256": "155e465328b969b240344bcb3c6aef2d79113cf11bcdf04291ef04427addc867"
+      "sha256": "2d695f26cd7ad9008f9119fe3366e07a380c1808cd0486615555b7b98e6b8743"
     },
     {
       "path": "tests/api/request-read-route.test.mjs",

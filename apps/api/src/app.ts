@@ -23,6 +23,8 @@ import { mountRequestRoutes } from "./http/request-routes.js";
 import type { RequestRoutesOptions } from "./http/request-routes.js";
 import { mountRequestCommandRoutes } from "./http/request-command-routes.js";
 import type { RequestCommandRoutesOptions } from "./http/request-command-routes.js";
+import { mountOnboardingCommandRoutes } from "./http/onboarding-command-routes.js";
+import type { OnboardingCommandRoutesOptions } from "./http/onboarding-command-routes.js";
 import { mountOperationRoutes } from "./http/operation-routes.js";
 import type { OperationRoutesOptions } from "./http/operation-routes.js";
 import { mountOperationResolutionRoutes } from "./http/operation-resolution-routes.js";
@@ -84,6 +86,11 @@ export interface AppOptions {
    * Rejection and approval remain unmounted.
    */
   requestCommands?: RequestCommandRoutesOptions;
+  /**
+   * B19. Onboarding command routes (create/approve/reject/assign/withdraw).
+   * Mounted only when a command service is supplied.
+   */
+  onboardingCommands?: OnboardingCommandRoutesOptions;
   /**
    * Read-only operation status route (GET /api/v1/operations/{operationId}).
    */
@@ -188,6 +195,10 @@ export function createApp(options: AppOptions = {}): Express {
 
   if (options.requestCommands !== undefined) {
     mountRequestCommandRoutes(app, options.requestCommands);
+  }
+
+  if (options.onboardingCommands !== undefined) {
+    mountOnboardingCommandRoutes(app, options.onboardingCommands);
   }
 
   if (options.operations !== undefined) {

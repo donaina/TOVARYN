@@ -36,9 +36,10 @@ import {
 
 export interface CreateRequestInput {
   customerId: string;
-  newPhone: string;
+  newPhone: string | null;
   reasonCode: string;
   evidenceReference: string;
+  requestType: string;
   correlationId?: string | null;
 }
 
@@ -182,12 +183,13 @@ export function createRequestCommandService(pool: Pool): RequestCommandService {
                  priority, created_by, created_at, updated_at, evidence_reference, version,
                  branch_reference
                ) VALUES (
-                 $1, $2, 'PHONE_CHANGE', $3, 'PENDING_APPROVAL', 'NOT_ATTEMPTED',
-                 'NORMAL', $4, $5, $5, $6, 0, $7
+                 $1, $2, $3, $4, 'PENDING_APPROVAL', 'NOT_ATTEMPTED',
+                 'NORMAL', $5, $6, $6, $7, 0, $8
                )`,
               [
                 requestId,
                 tenantId,
+                input.requestType,
                 input.customerId,
                 staffId,
                 occurredAt,
@@ -243,7 +245,7 @@ export function createRequestCommandService(pool: Pool): RequestCommandService {
               causationId: null,
               payload: {
                 request_id: requestId,
-                request_type: "PHONE_CHANGE",
+                request_type: input.requestType,
                 customer_reference: input.customerId,
                 status: "PENDING_APPROVAL",
                 version: 0,

@@ -669,6 +669,7 @@ export function mountRequestCommandRoutes(app: Express, options: RequestCommandR
           newPhone: parsed.newPhone,
           reasonCode: parsed.reasonCode,
           evidenceReference: parsed.evidenceReference,
+          requestType: "PHONE_CHANGE",
           correlationId
         },
         idem.value

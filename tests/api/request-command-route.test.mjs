@@ -1274,6 +1274,7 @@ test("creation normalizes the body, fingerprints it and returns 201 receipt", as
     newPhone: "+2348000000000",
     reasonCode: "LOST_PHONE",
     evidenceReference: "EVID-DOC-001",
+    requestType: "PHONE_CHANGE",
     correlationId: "corr_create-1"
   });
   assert.equal(idempotency.key, KEY);
