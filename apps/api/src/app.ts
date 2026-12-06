@@ -25,6 +25,8 @@ import { mountRequestCommandRoutes } from "./http/request-command-routes.js";
 import type { RequestCommandRoutesOptions } from "./http/request-command-routes.js";
 import { mountOperationRoutes } from "./http/operation-routes.js";
 import type { OperationRoutesOptions } from "./http/operation-routes.js";
+import { mountOperationResolutionRoutes } from "./http/operation-resolution-routes.js";
+import type { OperationResolutionRoutesOptions } from "./http/operation-resolution-routes.js";
 import { correlationIdOf, requestContext, requestIdOf } from "./http/correlation.js";
 import { normalizeError, notFoundError, toEnvelope } from "./http/errors.js";
 import { createLogger } from "./http/logging.js";
@@ -86,6 +88,12 @@ export interface AppOptions {
    * Read-only operation status route (GET /api/v1/operations/{operationId}).
    */
   operations?: OperationRoutesOptions;
+  /**
+   * B17. Operator enquiry and resolution of operations stuck in UNKNOWN status.
+   * Mounted only when a verifier and a pool-backed resolution service are
+   * supplied; without them the route cannot authorize or persist.
+   */
+  operationResolution?: OperationResolutionRoutesOptions;
 }
 
 /** Exported so route modules and tests can build apps with the same envelope. */
@@ -184,6 +192,10 @@ export function createApp(options: AppOptions = {}): Express {
 
   if (options.operations !== undefined) {
     mountOperationRoutes(app, options.operations);
+  }
+
+  if (options.operationResolution !== undefined) {
+    mountOperationResolutionRoutes(app, options.operationResolution);
   }
 
   app.use((_req, _res, next) => {
