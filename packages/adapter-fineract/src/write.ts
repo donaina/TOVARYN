@@ -14,6 +14,8 @@ import type {
   CbaChangePhoneResult,
   CbaCreateClientParams,
   CbaCreateClientResult,
+  CbaCreateSavingsApplicationParams,
+  CbaCreateSavingsApplicationResult,
   CbaErrorType,
   CbaSourceAttribution,
 } from "@tovaryn/contracts";
@@ -28,6 +30,7 @@ export interface WriteClientConfig {
 export interface WriteMethods {
   changePhone: (_params: CbaChangePhoneParams) => Promise<CbaChangePhoneResult>;
   createClient: (_params: CbaCreateClientParams) => Promise<CbaCreateClientResult>;
+  createSavingsApplication: (_params: CbaCreateSavingsApplicationParams) => Promise<CbaCreateSavingsApplicationResult>;
 }
 
 export class FineractWriteError extends Error implements CbaAdapterError {
@@ -406,5 +409,146 @@ export function createWriteMethods(
     };
   }
 
-  return { changePhone, createClient };
+  async function createSavingsApplication(params: CbaCreateSavingsApplicationParams): Promise<CbaCreateSavingsApplicationResult> {
+    if (!Number.isInteger(params.clientId) || params.clientId < 1) {
+      throw new FineractWriteError("clientId must be a positive integer.", "validation", 400);
+    }
+    if (!Number.isInteger(params.productId) || params.productId < 1) {
+      throw new FineractWriteError("productId must be a positive integer.", "validation", 400);
+    }
+    if (!/^(dd MM yyyy|dd-MM-yyyy|dd\/MM\/yyyy|MM-dd-yyyy|MM\/dd\/yyyy|yyyy-MM-dd)$/.test(params.dateFormat)) {
+      throw new FineractWriteError("dateFormat must be one of: dd MM yyyy, dd-MM-yyyy, dd/MM/yyyy, MM-dd-yyyy, MM/dd/yyyy, yyyy-MM-dd.", "validation", 400);
+    }
+    if (!/^[a-z]{2}(-[A-Z]{2})?$/.test(params.locale)) {
+      throw new FineractWriteError("locale must be a valid locale, e.g. en or en-GB.", "validation", 400);
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(params.submittedOnDate)) {
+      throw new FineractWriteError("submittedOnDate must be a date in YYYY-MM-DD format.", "validation", 400);
+    }
+
+    const asOf = new Date().toISOString();
+
+    // 1. Expected-state check: confirm the referenced savings product exists
+    //    before creating an application against it (verified B03 probe: GET
+    //    /api/v1/savingsproducts returns the product catalogue).
+    const productsUrl = buildUrl(baseUrl, "savingsproducts");
+    const { status: productsStatus, ok: productsOk, body: productsBody } = await fetchJson(
+      fetchImpl,
+      productsUrl,
+      baseHeaders,
+      timeoutMs,
+      "GET"
+    );
+    if (!productsOk) {
+      const { code, message } = parseFineractErrorBody(productsBody);
+      throw new FineractWriteError(
+        message ?? `Savings product read failed with HTTP ${productsStatus}.`,
+        classifyError(productsStatus),
+        productsStatus,
+        code
+      );
+    }
+    const products = Array.isArray(productsBody) ? productsBody : [];
+    const productExists = products.some((p) => {
+      const r = p as Record<string, unknown>;
+      return (r.id ?? r.productId) === params.productId;
+    });
+    if (!productExists) {
+      throw new FineractWriteError(`Savings product ${params.productId} not found.`, "not_found", 404);
+    }
+
+    // 2. Create: POST /api/v1/savingsaccounts with the verified mandatory fields.
+    const createUrl = buildUrl(baseUrl, "savingsaccounts");
+    const { status: createStatus, ok: createOk, body: createBody } = await fetchJson(
+      fetchImpl,
+      createUrl,
+      baseHeaders,
+      timeoutMs,
+      "POST",
+      {
+        clientId: params.clientId,
+        productId: params.productId,
+        dateFormat: params.dateFormat,
+        locale: params.locale,
+        submittedOnDate: params.submittedOnDate
+      }
+    );
+
+    if (!createOk) {
+      const { code, message } = parseFineractErrorBody(createBody);
+      throw new FineractWriteError(
+        message ?? `Savings application creation failed with HTTP ${createStatus}.`,
+        classifyError(createStatus),
+        createStatus,
+        code
+      );
+    }
+
+    const createdSavingsId = extractSavingsId(createBody);
+    if (!createdSavingsId) {
+      throw new FineractWriteError(
+        "Savings application creation succeeded but no savings id was returned.",
+        "unknown",
+        createStatus
+      );
+    }
+
+    // 3. Read-back verification: confirm the application now exists with the right
+    //    product and client. Fineract creates savings accounts in
+    //    `submitted.and.pending.approval` (approved: false, active: false) — a
+    //    separate approval/activation step is required, so this only confirms the
+    //    application record exists, not that the account is usable.
+    let created: Record<string, unknown>;
+    try {
+      created = await readSavingsAccount(createdSavingsId);
+    } catch (error) {
+      return {
+        savingsId: createdSavingsId,
+        status: "UNKNOWN",
+        source: sourceAttribution(asOf)
+      };
+    }
+
+    if (savingsMatches(created, params.clientId, params.productId)) {
+      return {
+        savingsId: createdSavingsId,
+        status: "SUCCEEDED",
+        source: sourceAttribution(asOf)
+      };
+    }
+
+    return {
+      savingsId: createdSavingsId,
+      status: "UNKNOWN",
+      source: sourceAttribution(asOf)
+    };
+  }
+
+  async function readSavingsAccount(savingsId: string): Promise<Record<string, unknown>> {
+    const url = buildUrl(baseUrl, `savingsaccounts/${savingsId}`);
+    const { status, ok, body } = await fetchJson(fetchImpl, url, baseHeaders, timeoutMs, "GET");
+    if (!ok) {
+      const { code, message } = parseFineractErrorBody(body);
+      throw new FineractWriteError(
+        message ?? `Savings account read failed with HTTP ${status}.`,
+        classifyError(status),
+        status,
+        code
+      );
+    }
+    return (body as Record<string, unknown>) ?? {};
+  }
+
+  return { changePhone, createClient, createSavingsApplication };
+}
+
+function extractSavingsId(record: unknown): string | undefined {
+  const r = record as Record<string, unknown>;
+  const id = r.savingsId ?? r.id ?? r.resourceId;
+  return typeof id === "number" ? String(id) : typeof id === "string" ? id : undefined;
+}
+
+function savingsMatches(record: unknown, clientId: number, productId: number): boolean {
+  const r = record as Record<string, unknown>;
+  return (r.clientId ?? r.client_id) === clientId && (r.savingsProductId ?? r.productId) === productId;
 }

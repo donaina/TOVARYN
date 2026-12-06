@@ -1373,7 +1373,7 @@
     },
     {
       "path": "packages/adapter-fineract/src/index.ts",
-      "sha256": "fdf690326ef14a620ff2e883858e5dad2d85cddd364cff9e0432460805f08306"
+      "sha256": "951ea132bda36347c2dc0cd79ace009fb64631d5e71b647924bcc0cdc45c0f73"
     },
     {
       "path": "packages/adapter-fineract/src/probe.ts",
@@ -1385,11 +1385,11 @@
     },
     {
       "path": "packages/adapter-fineract/src/write.ts",
-      "sha256": "d5fec0436fe094127a5be0075cd3724437dc2aa4f1314c477e89367d15e166c8"
+      "sha256": "ee68306fb249dc8ee81e8c5377d5eced1bd1fcf9e9fadd5c9cd8143f42496482"
     },
     {
       "path": "packages/adapter-fineract/tests/write-injection.test.mjs",
-      "sha256": "0b1e2cb03e76877f2d53742836cf0a5627c8d55250f7d9f061a3c7e88054ce83"
+      "sha256": "e51ddd37bb49b1ee996f0fef2de9632b8064dbe7c4846cddf39b019a0c8beae2"
     },
     {
       "path": "packages/adapter-fineract/tsconfig.json",
@@ -1401,7 +1401,7 @@
     },
     {
       "path": "packages/contracts/src/index.ts",
-      "sha256": "ad2e3888d731693e12e14ebb75dd1d6d3fb411a9f4c1b9ea828707654c7a667a"
+      "sha256": "082c9f9a574e08b77ffebcffa5894ed290ebc9b40d45d3f53fdbcc8ec1fb3784"
     },
     {
       "path": "packages/contracts/tsconfig.json",
@@ -1421,7 +1421,7 @@
     },
     {
       "path": "schemas/openapi/mvp-read-and-status.openapi.json",
-      "sha256": "afef98fece3af887a0b48c5aa639c69ed8c52483faa7c29f28d964d999628fc7"
+      "sha256": "6d1167c455ef6e685668ed3e3df2b24b7b1d08c3186d17a4e162fbdd7741ebbc"
     },
     {
       "path": "scripts/cba-probe.mjs",

@@ -47,7 +47,8 @@ export const FINERACT_DESCRIPTOR: CbaAdapterDescriptor = {
     { capability: "customer.read", contractVersion: "1.0" },
     { capability: "account.list", contractVersion: "1.0" },
     { capability: "phone.change", contractVersion: "1.0" },
-    { capability: "client.create", contractVersion: "1.0" }
+    { capability: "client.create", contractVersion: "1.0" },
+    { capability: "savings.application.create", contractVersion: "1.0" }
   ]
 };
 
@@ -212,6 +213,15 @@ export function createAdapter(
         );
       }
       return writeMethods.createClient(params);
+    },
+    async createSavingsApplication(params) {
+      if (!writeMethods) {
+        throw new FineractAdapterError(
+          "CBA adapter is not configured.",
+          "transport_error"
+        );
+      }
+      return writeMethods.createSavingsApplication(params);
     }
   };
 }
