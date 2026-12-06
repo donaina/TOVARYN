@@ -322,3 +322,166 @@ export interface Operation {
 export async function getOperation(operationId: string): Promise<Operation> {
   return request<Operation>(`/api/v1/operations/${encodeURIComponent(operationId)}`);
 }
+
+// ============================================================================
+// Onboarding client request client (ticket B20)
+// ============================================================================
+
+export interface ClientOnboardingCreate {
+  firstname: string;
+  lastname: string;
+  active: boolean;
+  officeId: number;
+  legalFormId: number;
+  dateFormat: string;
+  activationDate: string;
+  locale: string;
+  evidence_reference: string;
+  reason_code: string;
+}
+
+export interface ClientOnboardingReceipt {
+  request_id: string;
+  status: "PENDING_APPROVAL";
+  created_at: string;
+  correlation_id?: string;
+}
+
+export interface OnboardingApproval {
+  expected_version: number;
+  decision_note: string;
+}
+
+export interface OnboardingApprovalReceipt {
+  request_id: string;
+  operation_id: string;
+  status: "PENDING";
+  request_version: number;
+  correlation_id?: string;
+}
+
+export interface OnboardingRejection {
+  expected_version: number;
+  decision_note: string;
+}
+
+export interface OnboardingRejectionReceipt {
+  request_id: string;
+  status: "REJECTED";
+  request_version: number;
+  correlation_id?: string;
+}
+
+export interface OnboardingAssignment {
+  expected_version: number;
+  assignee_subject: string;
+}
+
+export interface OnboardingAssignmentReceipt {
+  request_id: string;
+  status: "PENDING_APPROVAL";
+  request_version: number;
+  assignee_subject: string;
+  correlation_id?: string;
+}
+
+export interface OnboardingWithdrawal {
+  expected_version: number;
+  reason?: string;
+}
+
+export interface OnboardingWithdrawalReceipt {
+  request_id: string;
+  status: "CANCELLED";
+  request_version: number;
+  correlation_id?: string;
+}
+
+export async function createOnboardingClient(
+  body: ClientOnboardingCreate,
+  idempotencyKey: string
+): Promise<ClientOnboardingReceipt> {
+  return request<ClientOnboardingReceipt>(
+    "/api/v1/onboarding/clients",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey,
+      },
+      body: JSON.stringify(body),
+    }
+  );
+}
+
+export async function approveOnboardingClient(
+  requestId: string,
+  body: OnboardingApproval,
+  idempotencyKey: string
+): Promise<OnboardingApprovalReceipt> {
+  return request<OnboardingApprovalReceipt>(
+    `/api/v1/onboarding/clients/${encodeURIComponent(requestId)}/approve`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey,
+      },
+      body: JSON.stringify(body),
+    }
+  );
+}
+
+export async function rejectOnboardingClient(
+  requestId: string,
+  body: OnboardingRejection,
+  idempotencyKey: string
+): Promise<OnboardingRejectionReceipt> {
+  return request<OnboardingRejectionReceipt>(
+    `/api/v1/onboarding/clients/${encodeURIComponent(requestId)}/reject`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey,
+      },
+      body: JSON.stringify(body),
+    }
+  );
+}
+
+export async function assignOnboardingClient(
+  requestId: string,
+  body: OnboardingAssignment,
+  idempotencyKey: string
+): Promise<OnboardingAssignmentReceipt> {
+  return request<OnboardingAssignmentReceipt>(
+    `/api/v1/onboarding/clients/${encodeURIComponent(requestId)}/assign`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey,
+      },
+      body: JSON.stringify(body),
+    }
+  );
+}
+
+export async function withdrawOnboardingClient(
+  requestId: string,
+  body: OnboardingWithdrawal,
+  idempotencyKey: string
+): Promise<OnboardingWithdrawalReceipt> {
+  return request<OnboardingWithdrawalReceipt>(
+    `/api/v1/onboarding/clients/${encodeURIComponent(requestId)}/withdraw`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey,
+      },
+      body: JSON.stringify(body),
+    }
+  );
+}
