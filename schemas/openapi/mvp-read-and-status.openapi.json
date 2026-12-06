@@ -41,6 +41,10 @@
     {
       "name": "Savings Applications",
       "description": "Draft maker-checker savings account application journey (J3)"
+    },
+    {
+      "name": "Savings Products",
+      "description": "Read-only savings product catalogue and eligibility"
     }
   ],
   "security": [
@@ -4467,6 +4471,397 @@
           }
         }
       }
+    },
+    "/api/v1/savings-products": {
+      "get": {
+        "tags": [
+          "Savings Products"
+        ],
+        "operationId": "listSavingsProducts",
+        "summary": "List savings products in the product catalogue",
+        "description": "Read-only catalogue of savings products available to the tenant. Product settings remain in the core banking system; TOVARYN does not own product definitions. Returns products active and available for application.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "name": "officeId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "When present, only products offered at this office are returned (office/product eligibility)."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Opaque cursor from page.next_cursor. Clients must not parse it."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A bounded page of savings products",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavingsProductPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/savings-products/{productId}": {
+      "get": {
+        "tags": [
+          "Savings Products"
+        ],
+        "operationId": "getSavingsProduct",
+        "summary": "Read a savings product",
+        "description": "Read-only view of a single savings product from the catalogue, including its activation policy. Product settings remain in the core banking system; TOVARYN does not own product definitions.",
+        "parameters": [
+          {
+            "name": "productId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The savings product",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavingsProduct"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/savings-products/{productId}/eligibility": {
+      "get": {
+        "tags": [
+          "Savings Products"
+        ],
+        "operationId": "checkSavingsProductEligibility",
+        "summary": "Check eligibility for a savings product",
+        "description": "Read-only eligibility check: whether a client can apply for a given savings product. Returns eligible true/false plus a reason. This is a pre-application enquiry only; it does not create or reserve anything in the core banking system.",
+        "parameters": [
+          {
+            "name": "productId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "clientId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "Core-banking client id to check eligibility for."
+          },
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Eligibility result for the client and product",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavingsProductEligibility"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/offices/{officeId}/savings-products": {
+      "get": {
+        "tags": [
+          "Savings Products"
+        ],
+        "operationId": "listOfficeSavingsProducts",
+        "summary": "List savings products offered at an office",
+        "description": "Read-only office/product eligibility: which savings products are offered at a given office and can be applied for there. Product settings remain in the core banking system; TOVARYN does not own product definitions.",
+        "parameters": [
+          {
+            "name": "officeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Opaque cursor from page.next_cursor. Clients must not parse it."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A bounded page of savings products offered at the office",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavingsProductPage"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5622,6 +6017,108 @@
           },
           "correlation_id": {
             "type": "string"
+          }
+        }
+      },
+      "SavingsProduct": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "shortName",
+          "currency",
+          "isActive"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Core-banking savings product id."
+          },
+          "name": {
+            "type": "string",
+            "description": "Human-readable product name."
+          },
+          "shortName": {
+            "type": "string",
+            "description": "Short product code used in the core banking system."
+          },
+          "currency": {
+            "type": "string",
+            "description": "Settlement currency of the product."
+          },
+          "isActive": {
+            "type": "boolean",
+            "description": "Whether the product is active and available for new applications."
+          },
+          "interestRate": {
+            "type": "number",
+            "description": "Annual interest rate, if applicable. Core-banking owned."
+          },
+          "activationPolicy": {
+            "type": "string",
+            "enum": [
+              "immediate",
+              "approval_required"
+            ],
+            "description": "Activation policy: immediate means the account is usable on creation; approval_required means a separate approval/activation step is required before the account is usable."
+          },
+          "officeId": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Core-banking office id that offers this product."
+          }
+        }
+      },
+      "SavingsProductPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SavingsProduct"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "SavingsProductEligibility": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "productId",
+          "clientId",
+          "eligible",
+          "reason"
+        ],
+        "properties": {
+          "productId": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Core-banking savings product id."
+          },
+          "clientId": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Core-banking client id."
+          },
+          "eligible": {
+            "type": "boolean",
+            "description": "Whether the client is eligible to apply for this product."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Human-readable eligibility reason. Not sensitive evidence text."
           }
         }
       },

@@ -351,3 +351,212 @@ test("createClient: happy path — POST accepted and read-back confirms, result 
   assert.equal(result.clientId, "3");
   assert.equal(postCount(calls), 1);
 });
+
+// ── createSavingsApplication fixtures ─────────────────────────────────────────
+
+const PRODUCT_ID = 101;
+const SAVINGS_CLIENT_ID = 2002;
+const SUBMITTED_ON = "2026-12-06";
+
+const VALID_SAVINGS_PARAMS = {
+  tenantId: TENANT,
+  clientId: SAVINGS_CLIENT_ID,
+  productId: PRODUCT_ID,
+  dateFormat: "dd MM yyyy",
+  locale: "en",
+  submittedOnDate: SUBMITTED_ON
+};
+
+function productRecord(id = PRODUCT_ID, name = "Synthetic Savings") {
+  return { id, name, shortName: "SYN-SAV", currency: "NGN", isActive: true };
+}
+
+function savingsAccountRecord(id, clientId = SAVINGS_CLIENT_ID, productId = PRODUCT_ID) {
+  return {
+    id,
+    clientId,
+    savingsProductId: productId,
+    accountState: { code: "submitted.and.pending.approval" },
+    approved: false,
+    active: false
+  };
+}
+
+function createSavingsFakeFetch(opts = {}) {
+  const {
+    productsBody = [productRecord()],
+    createStatus = 200,
+    createBody = { savingsId: 9, id: 9 },
+    readbackBody = savingsAccountRecord(9),
+    productsThrows = null,
+    readbackThrows = null,
+    createThrows = null
+  } = opts;
+
+  const calls = [];
+
+  const impl = async (url, init) => {
+    calls.push({ method: init.method, url, body: init.body });
+    const u = new URL(url);
+
+    if (u.pathname === "/savingsproducts" || u.pathname.endsWith("/savingsproducts")) {
+      if (init.method === "GET") {
+        if (productsThrows) throw productsThrows;
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify(productsBody),
+          json: async () => productsBody
+        };
+      }
+    }
+
+    if (u.pathname === "/savingsaccounts" || u.pathname.endsWith("/savingsaccounts")) {
+      if (init.method === "POST") {
+        if (createThrows) throw createThrows;
+        const ok = createStatus >= 200 && createStatus < 300;
+        return {
+          ok,
+          status: createStatus,
+          text: async () => JSON.stringify(createBody),
+          json: async () => createBody
+        };
+      }
+    }
+
+    const isSavingsId = u.pathname.match(/^\/savingsaccounts\/\d+$/);
+    if (isSavingsId && init.method === "GET") {
+      if (readbackThrows) throw readbackThrows;
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify(readbackBody),
+        json: async () => readbackBody
+      };
+    }
+
+    return { ok: false, status: 404, text: async () => "", json: async () => undefined };
+  };
+  return { impl, calls };
+}
+
+async function createSavingsWriteMethods(fetchImpl) {
+  return createWriteMethods(CONFIG, fetchImpl);
+}
+
+function savingsPostCount(calls) {
+  return calls.filter((call) => call.method === "POST" && call.url.includes("/savingsaccounts")).length;
+}
+
+// ── createSavingsApplication: happy path ──────────────────────────────────────
+
+test("createSavingsApplication: happy path — POST accepted and read-back confirms, result is SUCCEEDED", async () => {
+  const { impl, calls } = createSavingsFakeFetch({
+    createBody: { savingsId: 5, id: 5 },
+    readbackBody: savingsAccountRecord(5)
+  });
+  const { createSavingsApplication } = await createSavingsWriteMethods(impl);
+
+  const result = await createSavingsApplication(VALID_SAVINGS_PARAMS);
+
+  assert.equal(result.status, "SUCCEEDED");
+  assert.equal(result.savingsId, "5");
+  assert.equal(savingsPostCount(calls), 1);
+
+  // The POST body must carry the mandatory Fineract fields.
+  const postCall = calls.find((c) => c.method === "POST" && c.url.includes("/savingsaccounts"));
+  assert.equal(postCall.url.endsWith("/savingsaccounts"), true);
+  const body = JSON.parse(postCall.body);
+  assert.equal(body.clientId, SAVINGS_CLIENT_ID);
+  assert.equal(body.productId, PRODUCT_ID);
+  assert.equal(body.dateFormat, "dd MM yyyy");
+  assert.equal(body.locale, "en");
+  assert.equal(body.submittedOnDate, SUBMITTED_ON);
+});
+
+// ── createSavingsApplication: timeout-before-send ─────────────────────────────
+
+test("createSavingsApplication: timeout-before-send — product lookup times out, no POST sent, error propagates", async () => {
+  const { impl, calls } = createSavingsFakeFetch({ productsThrows: transportError() });
+  const { createSavingsApplication } = await createSavingsWriteMethods(impl);
+
+  await assert.rejects(
+    createSavingsApplication(VALID_SAVINGS_PARAMS),
+    (error) => error.name === "FineractWriteError" && error.type === "transport_error"
+  );
+
+  // The product lookup was attempted; no POST was sent.
+  assert.equal(savingsPostCount(calls), 0);
+});
+
+// ── createSavingsApplication: product not found ───────────────────────────────
+
+test("createSavingsApplication: product not found — product lookup returns no match, not_found error, no POST sent", async () => {
+  const { impl, calls } = createSavingsFakeFetch({ productsBody: [] });
+  const { createSavingsApplication } = await createSavingsWriteMethods(impl);
+
+  await assert.rejects(
+    createSavingsApplication(VALID_SAVINGS_PARAMS),
+    (error) => error.name === "FineractWriteError" && error.type === "not_found"
+  );
+
+  assert.equal(savingsPostCount(calls), 0);
+});
+
+// ── createSavingsApplication: timeout-after-write ─────────────────────────────
+
+test("createSavingsApplication: timeout-after-write — POST applied but read-back times out, result is UNKNOWN", async () => {
+  const { impl, calls } = createSavingsFakeFetch({
+    createBody: { savingsId: 6, id: 6 },
+    readbackThrows: transportError()
+  });
+  const { createSavingsApplication } = await createSavingsWriteMethods(impl);
+
+  const result = await createSavingsApplication(VALID_SAVINGS_PARAMS);
+
+  assert.equal(result.status, "UNKNOWN");
+  assert.equal(result.savingsId, "6");
+  assert.equal(savingsPostCount(calls), 1);
+});
+
+// ── createSavingsApplication: contradictory read-back ─────────────────────────
+
+test("createSavingsApplication: contradictory read-back — POST accepted but read-back shows different client/product, result is UNKNOWN", async () => {
+  const { impl, calls } = createSavingsFakeFetch({
+    createBody: { savingsId: 8, id: 8 },
+    readbackBody: savingsAccountRecord(8, 9999, 777)
+  });
+  const { createSavingsApplication } = await createSavingsWriteMethods(impl);
+
+  const result = await createSavingsApplication(VALID_SAVINGS_PARAMS);
+
+  assert.equal(result.status, "UNKNOWN");
+  assert.equal(result.savingsId, "8");
+  assert.equal(savingsPostCount(calls), 1);
+});
+
+// ── createSavingsApplication: validation ──────────────────────────────────────
+
+test("createSavingsApplication: validation — invalid clientId throws validation error, no POST sent", async () => {
+  const { impl, calls } = createSavingsFakeFetch();
+  const { createSavingsApplication } = await createSavingsWriteMethods(impl);
+
+  await assert.rejects(
+    createSavingsApplication({ ...VALID_SAVINGS_PARAMS, clientId: 0 }),
+    (error) => error.name === "FineractWriteError" && error.type === "validation"
+  );
+
+  assert.equal(savingsPostCount(calls), 0);
+});
+
+test("createSavingsApplication: validation — invalid productId throws validation error, no POST sent", async () => {
+  const { impl, calls } = createSavingsFakeFetch();
+  const { createSavingsApplication } = await createSavingsWriteMethods(impl);
+
+  await assert.rejects(
+    createSavingsApplication({ ...VALID_SAVINGS_PARAMS, productId: -1 }),
+    (error) => error.name === "FineractWriteError" && error.type === "validation"
+  );
+
+  assert.equal(savingsPostCount(calls), 0);
+});

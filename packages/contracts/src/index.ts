@@ -50,6 +50,7 @@ export interface CbaAdapter {
   listAccounts(_params: CbaListAccountsParams): Promise<CbaAccountSummary[]>;
   changePhone(_params: CbaChangePhoneParams): Promise<CbaChangePhoneResult>;
   createClient(_params: CbaCreateClientParams): Promise<CbaCreateClientResult>;
+  createSavingsApplication(_params: CbaCreateSavingsApplicationParams): Promise<CbaCreateSavingsApplicationResult>;
 }
 
 /**
@@ -167,6 +168,27 @@ export interface CbaCreateClientResult {
   /** PENDING when the write was accepted but final outcome is not yet known;
    *  SUCCEEDED when read-back confirmed the client exists; FAILED when the CBA
    *  rejected it; UNKNOWN when the outcome cannot be determined without
+   *  operator investigation. */
+  status: "PENDING" | "SUCCEEDED" | "FAILED" | "UNKNOWN";
+  source: CbaSourceAttribution;
+}
+
+/** Parameters for creating a savings application through the CBA adapter. */
+export interface CbaCreateSavingsApplicationParams {
+  tenantId: string;
+  clientId: number;
+  productId: number;
+  dateFormat: string;
+  locale: string;
+  submittedOnDate: string;
+}
+
+/** Neutral result of a savings-application write through the CBA adapter. */
+export interface CbaCreateSavingsApplicationResult {
+  savingsId: string;
+  /** PENDING when the write was accepted but final outcome is not yet known;
+   *  SUCCEEDED when read-back confirmed the application exists; FAILED when the
+   *  CBA rejected it; UNKNOWN when the outcome cannot be determined without
    *  operator investigation. */
   status: "PENDING" | "SUCCEEDED" | "FAILED" | "UNKNOWN";
   source: CbaSourceAttribution;
