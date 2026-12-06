@@ -125,7 +125,7 @@
     },
     {
       "path": "apps/api/src/app.ts",
-      "sha256": "003862ef1e2f0303b8482bbf3431879b80812dc1b9d653d867e1802640b1de5b"
+      "sha256": "5d252d1f56bd6bfe056ebd1727ae7e844e46847d388967a9bfe15fa22e020ea7"
     },
     {
       "path": "apps/api/src/auth/authorize.ts",
@@ -1326,6 +1326,30 @@
     {
       "path": "docs/11-Build-Packs/onboarding/r1/state-machine.md",
       "sha256": "06a16209380f710e4fda54798367bde9a4e7edbf92b37b6fc678092404630392"
+    },
+    {
+      "path": "docs/11-Build-Packs/savings-application/r1/README.md",
+      "sha256": "3ac5a09baebee445eef048945cc0b106b28c7ffa1960d9c286cee8797e9ce727"
+    },
+    {
+      "path": "docs/11-Build-Packs/savings-application/r1/data.md",
+      "sha256": "8c4f03437cdd54538855daae526cced49b60ddccc897e476a1ea57b0adbc92c0"
+    },
+    {
+      "path": "docs/11-Build-Packs/savings-application/r1/integrations.md",
+      "sha256": "de5f2c983ec224825481a5d81702cff1adbb39b6c1c623a2ab131a6bb17b3962"
+    },
+    {
+      "path": "docs/11-Build-Packs/savings-application/r1/permissions.md",
+      "sha256": "29d9fc455e4702172b6b9a5a41f718fe1dd1718137fbdc83f51d81d8307b4633"
+    },
+    {
+      "path": "docs/11-Build-Packs/savings-application/r1/security-and-operations.md",
+      "sha256": "93dd69b3149149fe27b7bfe9c766c8fd4f4fab5a0b8a7fd630511ffbbdcd4e57"
+    },
+    {
+      "path": "docs/11-Build-Packs/savings-application/r1/state-machine.md",
+      "sha256": "c67a6951b375f0c85489a02390fd008067c4aacd9f0d97e62189480209a90378"
     },
     {
       "path": "eslint.config.mjs",

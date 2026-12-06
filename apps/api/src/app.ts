@@ -25,6 +25,8 @@ import { mountRequestCommandRoutes } from "./http/request-command-routes.js";
 import type { RequestCommandRoutesOptions } from "./http/request-command-routes.js";
 import { mountOnboardingCommandRoutes } from "./http/onboarding-command-routes.js";
 import type { OnboardingCommandRoutesOptions } from "./http/onboarding-command-routes.js";
+import { mountSavingsCommandRoutes } from "./http/savings-command-routes.js";
+import type { SavingsCommandRoutesOptions } from "./http/savings-command-routes.js";
 import { mountOperationRoutes } from "./http/operation-routes.js";
 import type { OperationRoutesOptions } from "./http/operation-routes.js";
 import { mountOperationResolutionRoutes } from "./http/operation-resolution-routes.js";
@@ -91,6 +93,11 @@ export interface AppOptions {
    * Mounted only when a command service is supplied.
    */
   onboardingCommands?: OnboardingCommandRoutesOptions;
+  /**
+   * B22. Savings application command routes (create/approve/reject/assign/withdraw).
+   * Mounted only when a command service is supplied.
+   */
+  savingsCommands?: SavingsCommandRoutesOptions;
   /**
    * Read-only operation status route (GET /api/v1/operations/{operationId}).
    */
@@ -199,6 +206,10 @@ export function createApp(options: AppOptions = {}): Express {
 
   if (options.onboardingCommands !== undefined) {
     mountOnboardingCommandRoutes(app, options.onboardingCommands);
+  }
+
+  if (options.savingsCommands !== undefined) {
+    mountSavingsCommandRoutes(app, options.savingsCommands);
   }
 
   if (options.operations !== undefined) {
