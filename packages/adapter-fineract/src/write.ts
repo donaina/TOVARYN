@@ -12,6 +12,8 @@ import type {
   CbaAdapterError,
   CbaChangePhoneParams,
   CbaChangePhoneResult,
+  CbaCreateClientParams,
+  CbaCreateClientResult,
   CbaErrorType,
   CbaSourceAttribution,
 } from "@tovaryn/contracts";
@@ -25,6 +27,7 @@ export interface WriteClientConfig {
 
 export interface WriteMethods {
   changePhone: (_params: CbaChangePhoneParams) => Promise<CbaChangePhoneResult>;
+  createClient: (_params: CbaCreateClientParams) => Promise<CbaCreateClientResult>;
 }
 
 export class FineractWriteError extends Error implements CbaAdapterError {
@@ -77,7 +80,7 @@ async function fetchJson(
   url: URL,
   headers: Record<string, string>,
   timeoutMs: number,
-  method: "GET" | "PUT",
+  method: "GET" | "PUT" | "POST",
   body?: unknown
 ): Promise<{ status: number; ok: boolean; body: unknown }> {
   const init: RequestInit = {
@@ -114,6 +117,53 @@ function extractMobileNo(record: unknown): string | undefined {
   const r = record as Record<string, unknown>;
   const value = r.mobileNo;
   return typeof value === "string" ? value : undefined;
+}
+
+function extractClientId(record: unknown): string | undefined {
+  const r = record as Record<string, unknown>;
+  const id = r.clientId ?? r.id;
+  return typeof id === "number" ? String(id) : typeof id === "string" ? id : undefined;
+}
+
+function clientMatches(
+  record: unknown,
+  firstname: string,
+  lastname: string,
+  officeId: number
+): boolean {
+  const r = record as Record<string, unknown>;
+  return (
+    String(r.firstname ?? "") === firstname &&
+    String(r.lastname ?? "") === lastname &&
+    (r.officeId ?? undefined) === officeId
+  );
+}
+
+async function searchClientsByName(
+  fetchImpl: typeof fetch,
+  baseUrl: string,
+  headers: Record<string, string>,
+  timeoutMs: number,
+  firstname: string,
+  lastname: string,
+  officeId: number
+): Promise<string | undefined> {
+  const url = buildUrl(baseUrl, "clients");
+  url.searchParams.set("query", `${firstname} ${lastname}`);
+  url.searchParams.set("limit", "100");
+
+  const { ok, body } = await fetchJson(fetchImpl, url, headers, timeoutMs, "GET");
+  if (!ok) return undefined;
+
+  const b = body as Record<string, unknown> | undefined;
+  const pageItems = Array.isArray(b?.pageItems) ? b.pageItems : [];
+  for (const item of pageItems) {
+    if (clientMatches(item, firstname, lastname, officeId)) {
+      const id = extractClientId(item);
+      if (id) return id;
+    }
+  }
+  return undefined;
 }
 
 export function createWriteMethods(
@@ -243,5 +293,118 @@ export function createWriteMethods(
     };
   }
 
-  return { changePhone };
+  async function createClient(params: CbaCreateClientParams): Promise<CbaCreateClientResult> {
+    if (
+      typeof params.firstname !== "string" ||
+      params.firstname.trim() === ""
+    ) {
+      throw new FineractWriteError("firstname is required.", "validation", 400);
+    }
+    if (
+      typeof params.lastname !== "string" ||
+      params.lastname.trim() === ""
+    ) {
+      throw new FineractWriteError("lastname is required.", "validation", 400);
+    }
+    if (!Number.isInteger(params.officeId) || params.officeId < 1) {
+      throw new FineractWriteError("officeId must be a positive integer.", "validation", 400);
+    }
+    if (!Number.isInteger(params.legalFormId) || params.legalFormId < 1) {
+      throw new FineractWriteError("legalFormId must be a positive integer.", "validation", 400);
+    }
+
+    const asOf = new Date().toISOString();
+    const firstname = params.firstname.trim();
+    const lastname = params.lastname.trim();
+
+    // 1. Expected-state check: search for an existing client with the same
+    //    identity fields. If one exists and matches, no write is needed.
+    const existingClientId = await searchClientsByName(
+      fetchImpl,
+      baseUrl,
+      baseHeaders,
+      timeoutMs,
+      firstname,
+      lastname,
+      params.officeId
+    );
+
+    if (existingClientId !== undefined) {
+      return {
+        clientId: existingClientId,
+        status: "SUCCEEDED",
+        source: sourceAttribution(asOf)
+      };
+    }
+
+    // 2. Create: POST /api/v1/clients with the verified mandatory fields.
+    const createUrl = buildUrl(baseUrl, "clients");
+    const { status: createStatus, ok: createOk, body: createBody } = await fetchJson(
+      fetchImpl,
+      createUrl,
+      baseHeaders,
+      timeoutMs,
+      "POST",
+      {
+        firstname,
+        lastname,
+        active: params.active,
+        officeId: params.officeId,
+        legalFormId: params.legalFormId,
+        dateFormat: params.dateFormat,
+        activationDate: params.activationDate,
+        locale: params.locale
+      }
+    );
+
+    if (!createOk) {
+      const { code, message } = parseFineractErrorBody(createBody);
+      throw new FineractWriteError(
+        message ?? `Client creation failed with HTTP ${createStatus}.`,
+        classifyError(createStatus),
+        createStatus,
+        code
+      );
+    }
+
+    const createdClientId = extractClientId(createBody);
+    if (!createdClientId) {
+      throw new FineractWriteError(
+        "Client creation succeeded but no client id was returned.",
+        "unknown",
+        createStatus
+      );
+    }
+
+    // 3. Read-back verification: confirm the client now exists with the right fields.
+    let created: Record<string, unknown>;
+    try {
+      created = await readClient(createdClientId);
+    } catch (error) {
+      // The write may have succeeded but read-back failed. Return UNKNOWN
+      // so the operator can investigate rather than blindly retrying.
+      return {
+        clientId: createdClientId,
+        status: "UNKNOWN",
+        source: sourceAttribution(asOf)
+      };
+    }
+
+    if (clientMatches(created, firstname, lastname, params.officeId)) {
+      return {
+        clientId: createdClientId,
+        status: "SUCCEEDED",
+        source: sourceAttribution(asOf)
+      };
+    }
+
+    // 4. The write was accepted but read-back does not confirm the expected values.
+    return {
+      clientId: createdClientId,
+      status: "UNKNOWN",
+      source: sourceAttribution(asOf)
+    };
+  }
+
+  return { changePhone, createClient };
 }
