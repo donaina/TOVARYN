@@ -37,7 +37,7 @@
     },
     {
       "path": "BUILD_STATUS.md",
-      "sha256": "e5a99b15ab5896cc46df0da903b65aa97deb36f260667fde118ec6af79aaf62f"
+      "sha256": "27d3192f2b41a76393627a157151587f264960337eba475dd3d6fcaf43fb0c7c"
     },
     {
       "path": "CHANGELOG.md",
@@ -176,6 +176,10 @@
       "sha256": "2c88e86ec1677c1da99e54663be59fd229812ab21ec551728c9616fc57d1774e"
     },
     {
+      "path": "apps/api/src/domain/operation-resolution.ts",
+      "sha256": "773e903e5448e5fdf16e6c8b7976b5dad3837b3ade1bdb485b5e19841f6c365d"
+    },
+    {
       "path": "apps/api/src/domain/outbox.ts",
       "sha256": "944acf7019224fec5945ca652e865bdbad53353c0bce83d6b20f188cff2b8145"
     },
@@ -222,6 +226,10 @@
     {
       "path": "apps/api/src/http/notification-routes.ts",
       "sha256": "14f48c5ac47001d02477a00ee3b83b2087c2ebfb34632ef41c3f4e147b2f0383"
+    },
+    {
+      "path": "apps/api/src/http/operation-resolution-routes.ts",
+      "sha256": "6931165fb09dffd64c1624b7ea59d7cbf2ab81fa6442f68babe5e9ef4cf10d35"
     },
     {
       "path": "apps/api/src/http/operation-routes.ts",
@@ -288,6 +296,14 @@
       "sha256": "361b82ab895e4d201a9374cd257cdb615bce873b440afd07dc5cb057b33c408f"
     },
     {
+      "path": "apps/api/src/persistence/operation-resolution-alert.ts",
+      "sha256": "26bed4fd6c1c2b5ffd83d2684af8b2b27af535332eecc9c17058be9b212958e2"
+    },
+    {
+      "path": "apps/api/src/persistence/operation-resolution-service.ts",
+      "sha256": "c56a2f1edd26a031733ddb36d313201a3e83c45e004bc33a5d510d1249b598c7"
+    },
+    {
       "path": "apps/api/src/persistence/outbox-publisher.ts",
       "sha256": "097145a9ca3e5eca061040ac6059a1e4e92b6a0d167903560620476b1694cbd0"
     },
@@ -330,6 +346,18 @@
     {
       "path": "apps/api/src/worker/notification-worker-status.ts",
       "sha256": "5d7d5031ca7a8ddc74582fdef7f1bc41327e18931f638ee4bd61dedf8f06bc5e"
+    },
+    {
+      "path": "apps/api/src/worker/operation-resolution-worker-config.ts",
+      "sha256": "cfbb4b001b00b766b5e07ba6040d753c2ea0a79ff908600f44bcb2f88ad3b99d"
+    },
+    {
+      "path": "apps/api/src/worker/operation-resolution-worker-loop.ts",
+      "sha256": "c951f6f21c2625eab4e77e766780c943d954bed11c9bf7812b9b6122d0021f3e"
+    },
+    {
+      "path": "apps/api/src/worker/operation-resolution-worker-main.ts",
+      "sha256": "6281224b2ce91f728f5018eb471b0803d14e0d17874b561c9299e47554f941bf"
     },
     {
       "path": "apps/api/src/worker/retention-status-cli.ts",
@@ -486,6 +514,10 @@
     {
       "path": "db/migrations/0013_external_links.sql",
       "sha256": "c294c9946f23cb1ad2864a7d744061470a25ae77aaa0abffb369b15aeea17116"
+    },
+    {
+      "path": "db/migrations/0014_operation_resolution.sql",
+      "sha256": "8aad2aa1b5feada852afba9b87a0017d2f6f7b498478bca495f25bc0b4f42c60"
     },
     {
       "path": "db/migrations/README.md",
@@ -1316,6 +1348,10 @@
       "sha256": "659ad530b325517a1bc7e2870a6a47886e6c06fe9e07cb8b493bc4504d68e9f8"
     },
     {
+      "path": "packages/adapter-fineract/tests/write-injection.test.mjs",
+      "sha256": "32e845bdadd25dad07a2fc7cde27e2791018edfabfef8735ccbc088255e9fd84"
+    },
+    {
       "path": "packages/adapter-fineract/tsconfig.json",
       "sha256": "893597deeb408eddce51db86aa75bb0cfe1e7a2f65a8550443deb055a2a8ed7c"
     },
@@ -1448,6 +1484,18 @@
       "sha256": "b9ee59a9a1b243ca7777de7449993bb703e7b6bc58e9f96f7418dc88ae246a41"
     },
     {
+      "path": "tests/api/operation-resolution-alert.test.mjs",
+      "sha256": "dadd8cabe01e28798a1ea5c24842cbc3618bc6514f11bf73f59515433063532e"
+    },
+    {
+      "path": "tests/api/operation-resolution-route.test.mjs",
+      "sha256": "7e8b198863a4d80f16c9e545acf5fcdaee1052e34e01bc2caeadd30ae96845c2"
+    },
+    {
+      "path": "tests/api/operation-resolution-worker.test.mjs",
+      "sha256": "1e28024cd08919a9277f483add52af04443540acd42a436955902a4695b294cc"
+    },
+    {
       "path": "tests/api/operation-route.test.mjs",
       "sha256": "c0984999665a4886956d56bdf0b247544f09796fde704c843ac3d5ca559fab99"
     },
@@ -1546,6 +1594,10 @@
     {
       "path": "tests/db/operation-read-store.test.mjs",
       "sha256": "ad2e983b502417d352f0e932b5dfc44e4cf9bd7affc679d262ad89cd1c03c525"
+    },
+    {
+      "path": "tests/db/operation-resolution-service.test.mjs",
+      "sha256": "a8f99c4fff6fe4553d7381ee20fc99537eb2eee67cccfdfaf2335ce0a98c584a"
     },
     {
       "path": "tests/db/outbox-publisher.test.mjs",
