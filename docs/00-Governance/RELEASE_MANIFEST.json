@@ -172,6 +172,10 @@
       "sha256": "0208242756a699bc3a3ecb51e64d730b4512bdf95a4ef7a6e07be0893c1d2eb5"
     },
     {
+      "path": "apps/api/src/domain/onboarding-policy.ts",
+      "sha256": "a802df95923667ddfaf61c664b480b8c76132adf21e40e80bde1341453bdb3ee"
+    },
+    {
       "path": "apps/api/src/domain/operation-read.ts",
       "sha256": "2c88e86ec1677c1da99e54663be59fd229812ab21ec551728c9616fc57d1774e"
     },
@@ -1288,6 +1292,30 @@
       "sha256": "96af775486b02d77357dd4ef3f452c463cd7a8623dc4a5513058c5f170ae2da7"
     },
     {
+      "path": "docs/11-Build-Packs/onboarding/r1/README.md",
+      "sha256": "8ef4c9e75d920d7d693e196d71cf3bd7c5b7a30bbc2c7e43d5d2857b659ecc9d"
+    },
+    {
+      "path": "docs/11-Build-Packs/onboarding/r1/data.md",
+      "sha256": "9a30fd5ff949fde8a356eda20026cdec7f519986946159f71b2e8216e7461fcb"
+    },
+    {
+      "path": "docs/11-Build-Packs/onboarding/r1/integrations.md",
+      "sha256": "73ba40d3d7af69b3b0ad6206fa185cba143ea923a8e2af1fe31e03a86d3e7556"
+    },
+    {
+      "path": "docs/11-Build-Packs/onboarding/r1/permissions.md",
+      "sha256": "f6e518c9259cf38778419269701e125c5e67ace8e9f83b1b6d88072ca583c1fc"
+    },
+    {
+      "path": "docs/11-Build-Packs/onboarding/r1/security-and-operations.md",
+      "sha256": "a39bf82ee1c350d68760cfc9cbfc60efe42e7886f193634c9805296ff8fbd158"
+    },
+    {
+      "path": "docs/11-Build-Packs/onboarding/r1/state-machine.md",
+      "sha256": "06a16209380f710e4fda54798367bde9a4e7edbf92b37b6fc678092404630392"
+    },
+    {
       "path": "eslint.config.mjs",
       "sha256": "d867f78ff1657a148828bc881d4b8734060eaaf192869e45bb0636da3f73876c"
     },
@@ -1482,6 +1510,10 @@
     {
       "path": "tests/api/notification.test.mjs",
       "sha256": "b9ee59a9a1b243ca7777de7449993bb703e7b6bc58e9f96f7418dc88ae246a41"
+    },
+    {
+      "path": "tests/api/onboarding-policy.test.mjs",
+      "sha256": "ad0df4f4338cc847d28fa7ef90a5ef15a9a9603f2f55feb5197368fe298e5205"
     },
     {
       "path": "tests/api/operation-resolution-alert.test.mjs",
