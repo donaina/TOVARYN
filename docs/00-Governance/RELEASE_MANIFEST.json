@@ -408,6 +408,14 @@
       "sha256": "dc7d6042c297fd12b425481ef5f504e15dc7a1be8555f0478d24b395b0038d32"
     },
     {
+      "path": "apps/web/app/onboarding/clients/[requestId]/page.tsx",
+      "sha256": "6bf613a7ac929e6735cd7e8a3deb20c84b85974201b16f7c3c2be85e30d35e70"
+    },
+    {
+      "path": "apps/web/app/onboarding/clients/create/page.tsx",
+      "sha256": "d71706f58e8c760778a3692226133ce57175a404594fffccb4f63d91bdd914d7"
+    },
+    {
       "path": "apps/web/app/operational-requests/[requestId]/page.tsx",
       "sha256": "f3a98ff3286eac4594fbb6897de1da5e5ec8950b3a2f2d0c38f24d688194ae76"
     },
@@ -441,11 +449,11 @@
     },
     {
       "path": "apps/web/next.config.ts",
-      "sha256": "e6232dc1d08cd3854249aa9afa53523b5f512aeca8ca3a7a1af2b59c1bea383a"
+      "sha256": "0f5e938fce3d9bd34b2df499cd5e8e9db0fdf60237c9992a12d1c298c9b656f0"
     },
     {
       "path": "apps/web/package.json",
-      "sha256": "cc9bb4aea2db99b75011ac03308dc328c85689f0e7caf6f1bc1339ef13cd1393"
+      "sha256": "10c30e490084b283ff02b5758ec39efdfa2912b6771757236046225483cb0226"
     },
     {
       "path": "apps/web/tsconfig.json",
@@ -1353,7 +1361,7 @@
     },
     {
       "path": "package-lock.json",
-      "sha256": "abb86206cd3271c8c77b650a340218995bea30cfc1389406e268d80fd322e489"
+      "sha256": "9b022f263e6c3eeda4ca5a7f87c9be539fd561c7f3e6074ae58c32ffb558341a"
     },
     {
       "path": "package.json",
