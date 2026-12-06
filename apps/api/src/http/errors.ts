@@ -126,6 +126,16 @@ export function selfApprovalForbiddenError(): ApiError {
   );
 }
 
+/** The person who initiated an operation cannot resolve its UNKNOWN outcome. */
+export function selfResolutionForbiddenError(): ApiError {
+  return new ApiError(
+    "BANKOS_WORKFLOW_SELF_RESOLUTION_FORBIDDEN",
+    "business_rejection",
+    409,
+    "The person who initiated this operation cannot resolve its UNKNOWN outcome."
+  );
+}
+
 /** A state-machine rule was violated (an illegal or no-longer-legal transition). */
 export function invalidStateError(message: string): ApiError {
   return new ApiError("BANKOS_INVALID_STATE", "business_rejection", 409, message);

@@ -36,6 +36,8 @@ export const PERMISSIONS = [
   "request.assign",
   "operation.view",
   "operation.execute",
+  "operation.enquire",
+  "operation.resolve",
   "notification.view",
   "notification.send",
   "customer.read",
@@ -61,7 +63,7 @@ export type Permission = (typeof PERMISSIONS)[number];
  */
 export const PROVISIONAL_ROLES = {
   "staff.operations_officer": ["case.view", "case.create", "case.update", "case.comment", "case.evidence", "request.view", "request.create", "notification.view", "notification.send", "customer.read"],
-  "staff.operations_manager": ["case.view", "case.assign", "case.update", "case.comment", "case.evidence", "case.close", "workflow.approve", "request.view", "request.assign", "customer.read", "operation.view", "notification.view", "notification.send"],
+  "staff.operations_manager": ["case.view", "case.assign", "case.update", "case.comment", "case.evidence", "case.close", "workflow.approve", "request.view", "request.assign", "customer.read", "operation.view", "operation.enquire", "operation.resolve", "notification.view", "notification.send"],
   "staff.compliance_officer": ["case.view", "case.comment", "case.evidence", "document.verify", "audit.view", "notification.view"],
   "staff.platform_administrator": PERMISSIONS
 } as const;

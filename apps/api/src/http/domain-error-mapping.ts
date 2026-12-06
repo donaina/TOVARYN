@@ -5,6 +5,7 @@
 // idempotency codes below are the four named in docs/06-API/05-Idempotency.md §42.
 
 import type { IdempotencyKeyError, IdempotencyOutcome } from "../domain/idempotency.js";
+import type { ResolutionError } from "../domain/operation-resolution.js";
 import type { WorkflowServiceError } from "../domain/request-workflow.js";
 import {
   ApiError,
@@ -15,9 +16,11 @@ import {
   idempotencyRecordExpiredError,
   invalidStateError,
   notTheMakerError,
+  operationNotFoundError,
   permissionDeniedError,
   requestNotFoundError,
   selfApprovalForbiddenError,
+  selfResolutionForbiddenError,
   tenantMismatchError,
   unprovisionedActorError,
   validationError,
@@ -50,6 +53,34 @@ export function workflowErrorToApiError(error: WorkflowServiceError): ApiError {
     case "decision_note_required":
       return validationError([
         { field: "decision_note", code: "required", message: error.message }
+      ]);
+  }
+}
+
+export function resolutionErrorToApiError(error: ResolutionError): ApiError {
+  switch (error.code) {
+    // Authorization failures (raised before the state rules).
+    case "missing_permission":
+      return permissionDeniedError();
+    case "tenant_mismatch":
+      return tenantMismatchError();
+    case "out_of_scope_branch":
+      return branchScopeDeniedError();
+    case "self_resolution_forbidden":
+      return selfResolutionForbiddenError();
+    // Storage failures raised while loading or committing.
+    case "not_found":
+      return operationNotFoundError();
+    // State-rule failures.
+    case "invalid_transition":
+      return invalidStateError(error.message);
+    case "decision_note_required":
+      return validationError([
+        { field: "note", code: "required", message: error.message }
+      ]);
+    case "evidence_reference_required":
+      return validationError([
+        { field: "evidence_reference", code: "required", message: error.message }
       ]);
   }
 }
