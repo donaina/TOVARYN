@@ -232,6 +232,10 @@
       "sha256": "14f48c5ac47001d02477a00ee3b83b2087c2ebfb34632ef41c3f4e147b2f0383"
     },
     {
+      "path": "apps/api/src/http/onboarding-command-routes.ts",
+      "sha256": "e214067209e10d0182b65c837ea6dcd3efd7a8bd7210703b535e11ddd7f58783"
+    },
+    {
       "path": "apps/api/src/http/operation-resolution-routes.ts",
       "sha256": "6931165fb09dffd64c1624b7ea59d7cbf2ab81fa6442f68babe5e9ef4cf10d35"
     },
@@ -421,11 +425,11 @@
     },
     {
       "path": "apps/web/components/nav.tsx",
-      "sha256": "aa551696981b246ff2f5d9aa9ff1f04ece8e8ebe18e3a1b9c8b0d20ebd824178"
+      "sha256": "e14bd7e212a2e2921d2e66fdfe5e33744ce83b0e5b2a78eac2f4f3147dfe61f2"
     },
     {
       "path": "apps/web/lib/api.ts",
-      "sha256": "25de5d59ed963cd220a101e2a1ab9f97afb6374148f3b6f9069a11c16bb87fd7"
+      "sha256": "ef2e42ead8519d8b53a8e449cf6758990ba623312a2c201ed77ba878f0b4a45a"
     },
     {
       "path": "apps/web/lib/auth.ts",
