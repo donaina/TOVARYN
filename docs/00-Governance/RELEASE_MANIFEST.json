@@ -121,7 +121,7 @@
     },
     {
       "path": "apps/api/Dockerfile",
-      "sha256": "c2ba9b11392d782a65931c466ca6953abe2718373c9158a49202d029e0daada4"
+      "sha256": "4ef2014d6db695f560a60ea474a310b773d95aaefe3e4f45ebd53d2df5478b94"
     },
     {
       "path": "apps/api/package.json",
@@ -405,7 +405,7 @@
     },
     {
       "path": "apps/web/Dockerfile",
-      "sha256": "43a1c74f05caf10aea9e7b700fe3c0861d3ceca69977f87a783167f32c588556"
+      "sha256": "16ca78d2ab456939acb7df1578449116212df5ce40612bde1b07697d2119a35e"
     },
     {
       "path": "apps/web/app/cases/[caseId]/page.tsx",
@@ -513,7 +513,7 @@
     },
     {
       "path": "apps/worker/Dockerfile",
-      "sha256": "1e4e14471d3277dd578647387b61485d6d7d533681c6ba7f05bd0b552b4925bf"
+      "sha256": "a6661a93ddd39fd1e93c9abb3971868d7fc5377be55741fd1f691bbe0b13bdbd"
     },
     {
       "path": "apps/worker/package.json",
@@ -1448,6 +1448,10 @@
       "sha256": "0bbeebfe9133358d0abbd7428dba2ac6955a64bfcb6cb08b67045e016b9b3dd4"
     },
     {
+      "path": "ops/runbooks/backup-restore.md",
+      "sha256": "5e17da47abacc0673ea4e8c64dd4b36a92552e644789d40a5d08c5a0f3e09ddf"
+    },
+    {
       "path": "ops/runbooks/notification-worker.md",
       "sha256": "3b0da3e368eb5eba462bb2021ebe56384ddc6b9aa98a76cb062afbf5f7a8e959"
     },
@@ -1457,7 +1461,7 @@
     },
     {
       "path": "package.json",
-      "sha256": "f32919348404a397af2d67ff6c9b2a2cf98ddddabfb5ae2376d03ff24e19072e"
+      "sha256": "a541464b54f2db1e04a2bc759a36538e2578f63774a4173fc40730c9563d09de"
     },
     {
       "path": "packages/adapter-fineract/package.json",
@@ -1516,6 +1520,10 @@
       "sha256": "6d1167c455ef6e685668ed3e3df2b24b7b1d08c3186d17a4e162fbdd7741ebbc"
     },
     {
+      "path": "scripts/backup.sh",
+      "sha256": "42149391c84e7ee6e50e54a70f4b40fbcae5f70f7b8f1923499e40184a8a0467"
+    },
+    {
       "path": "scripts/cba-probe.mjs",
       "sha256": "03989c2cb3276055d94b5a0fa8e3ef8617e674839e407937c2fa455c3330b446"
     },
@@ -1534,6 +1542,10 @@
     {
       "path": "scripts/generate-release-manifest.mjs",
       "sha256": "14d7e9d5be3c2a6b1ef7502416db204dc7fc05924be16f18a3054ba3811e7683"
+    },
+    {
+      "path": "scripts/restore.sh",
+      "sha256": "219eb343e0604c2fd298a4078685782e16f63b134013d966943801417bc41351"
     },
     {
       "path": "scripts/verify.sh",
@@ -1776,8 +1788,16 @@
       "sha256": "cba255f66e568a95f37a519e35bf2ae8c0357fda297da9f1b2133edd8f580f47"
     },
     {
+      "path": "tests/infra/backup.test.mjs",
+      "sha256": "15509031e322906ee320d54076b7c1b82bc36cd0a55f01b1e53cea5ff80d9871"
+    },
+    {
       "path": "tests/infra/compose.test.mjs",
       "sha256": "cbfdd6a3acf42d66f097f6e7d63654249cc3ccefc6cfb379ffaf37dc84243352"
+    },
+    {
+      "path": "tests/infra/restore.test.mjs",
+      "sha256": "e2ef7d07c4e2248f41357be0d365b2350e4ef1b380059080870b7dd689b1252b"
     },
     {
       "path": "tsconfig.base.json",
