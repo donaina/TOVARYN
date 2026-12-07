@@ -37,3 +37,6 @@ infra/compose/.env
 *.crt
 *.key
 *.pem
+
+# Encrypted backups (ticket B30) — never commit backup artifacts
+backups/
