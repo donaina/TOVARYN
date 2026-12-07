@@ -30,3 +30,10 @@ Thumbs.db
 # Local tooling caches
 .eslintcache
 .turbo/
+
+# Deployment secrets and runtime state (ticket B29)
+infra/compose/secrets/
+infra/compose/.env
+*.crt
+*.key
+*.pem

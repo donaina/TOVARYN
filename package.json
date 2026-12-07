@@ -13,7 +13,7 @@
   "scripts": {
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
-    "test": "node --import tsx --test tests/contract/*.test.mjs tests/api/*.test.mjs",
+    "test": "node --import tsx --test tests/contract/*.test.mjs tests/api/*.test.mjs tests/infra/*.test.mjs",
     "test:db": "bash scripts/db-test.sh",
     "verify": "bash scripts/verify.sh",
     "build": "turbo run build",

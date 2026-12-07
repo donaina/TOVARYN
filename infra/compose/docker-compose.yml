@@ -1,0 +1,364 @@
+# TOVARYN reference deployment stack (ticket B29).
+#
+# Single-host Oracle A1 (ARM64) test deployment. All infrastructure is
+# private: only Caddy on 80/443 is publicly exposed. Databases, Fineract,
+# Keycloak administration and container management have no host-port mapping.
+#
+# Secrets are injected at startup via environment files and Docker secrets —
+# never committed. Copy infra/compose/.env.example to .env and fill in
+# synthetic values before starting. Never commit a real .env.
+#
+#   docker compose -f infra/compose/docker-compose.yml up -d
+#
+# Startup order (enforced by depends_on + healthchecks):
+#   db-tovaryn -> db-keycloak -> db-fineract -> keycloak -> fineract -> tovaryn-api -> tovaryn-worker
+
+name: tovaryn
+
+services:
+  # ── Public edge: Caddy TLS ingress ─────────────────────────────────────
+  # The only service with public ports (80/443). Terminates TLS with private
+  # certificates and proxies to internal services over Docker networks.
+  caddy:
+    image: caddy:2.8-alpine
+    platform: linux/arm64
+    container_name: tovaryn-caddy
+    depends_on:
+      tovaryn-api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:80:80"
+      - "127.0.0.1:443:443"
+    networks:
+      - tovaryn_public
+      - tovaryn_app
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-certs:/etc/caddy/certs:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    healthcheck:
+      test: ["CMD-SHELL", "wget --quiet --tries=1 --spider http://localhost:2019/ || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    restart: unless-stopped
+
+  # ── TOVARYN database ──────────────────────────────────────────────────
+  # TOVARYN-owned schema (requests, approvals, outbox, audit, cases, …).
+  # Private: no host port mapping. Reachable only from tovaryn-api and
+  # tovaryn-worker over the data network.
+  db-tovaryn:
+    image: postgres:16-alpine
+    platform: linux/arm64
+    container_name: tovaryn-db-tovaryn
+    environment:
+      POSTGRES_DB: tovaryn
+      POSTGRES_USER: tovaryn
+      POSTGRES_PASSWORD_FILE: /run/secrets/DB_PASSWORD
+    secrets:
+      - DB_PASSWORD
+    networks:
+      - tovaryn_data
+    volumes:
+      - db-tovaryn-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tovaryn -d tovaryn"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
+    restart: unless-stopped
+
+  # ── Keycloak database ─────────────────────────────────────────────────
+  # Separate database and service user for Keycloak (network and trust
+  # boundary per the reference architecture).
+  db-keycloak:
+    image: postgres:16-alpine
+    platform: linux/arm64
+    container_name: tovaryn-db-keycloak
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD_FILE: /run/secrets/KEYCLOAK_DB_PASSWORD
+    secrets:
+      - KEYCLOAK_DB_PASSWORD
+    networks:
+      - tovaryn_data
+    volumes:
+      - db-keycloak-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keycloak -d keycloak"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
+    restart: unless-stopped
+
+  # ── Fineract database ─────────────────────────────────────────────────
+  # Fineract-supported database, separate from TOVARYN and Keycloak.
+  # CBA remains authoritative for its owned customer/account data.
+  db-fineract:
+    image: postgres:16-alpine
+    platform: linux/arm64
+    container_name: tovaryn-db-fineract
+    environment:
+      POSTGRES_DB: fineract_tenants
+      POSTGRES_USER: fineract
+      POSTGRES_PASSWORD_FILE: /run/secrets/FINERACT_DB_PASSWORD
+    secrets:
+      - FINERACT_DB_PASSWORD
+    networks:
+      - tovaryn_data
+    volumes:
+      - db-fineract-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fineract -d fineract_tenants"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    restart: unless-stopped
+
+  # ── Keycloak OIDC identity provider ───────────────────────────────────
+  # Staff identity and OIDC sessions. Reachable through Caddy at /auth.
+  # The administration console (/admin) is not exposed publicly — operators
+  # reach it through a controlled path (VPN/bastion) per the security ADR.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    platform: linux/arm64
+    container_name: tovaryn-keycloak
+    depends_on:
+      db-keycloak:
+        condition: service_healthy
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://db-keycloak:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD_FILE: /run/secrets/KEYCLOAK_DB_PASSWORD
+      KC_HOSTNAME_STRICT: "false"
+      KC_HOSTNAME_STRICT_NS: "false"
+      KC_FEATURES: "token-exchange"
+      KEYCLOAK_ADMIN: tovaryn-admin
+      KEYCLOAK_ADMIN_PASSWORD_FILE: /run/secrets/KEYCLOAK_ADMIN_PASSWORD
+    command:
+      - start-dev
+    secrets:
+      - KEYCLOAK_DB_PASSWORD
+      - KEYCLOAK_ADMIN_PASSWORD
+    networks:
+      - tovaryn_integration
+      - tovaryn_data
+    ports:
+      # Keycloak HTTP port is NOT published to the host. Caddy proxies
+      # /auth over the internal network. Admin console is not exposed.
+    healthcheck:
+      test: ["CMD-SHELL", "kc.sh health --url http://localhost:8080/realms/master"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    restart: unless-stopped
+
+  # ── Fineract adapter (CBA test instance) ──────────────────────────────
+  # Pinned Apache Fineract image verified on ARM64 during B02/B03. No public
+  # ports; the TOVARYN adapter reaches it over the integration network.
+  fineract:
+    image: apache/fineract:bfdc70c39d3c6c85927d68f316eb3d565894f729
+    platform: linux/arm64
+    container_name: tovaryn-fineract
+    depends_on:
+      db-fineract:
+        condition: service_healthy
+    environment:
+      FINERACT_HIKARI_JDBC_URL: jdbc:postgresql://db-fineract:5432/fineract_tenants
+      FINERACT_HIKARI_USERNAME: fineract
+      FINERACT_HIKARI_PASSWORD_FILE: /run/secrets/FINERACT_DB_PASSWORD
+      FINERACT_DEFAULT_TENANTDB_HOSTNAME: db-fineract
+      FINERACT_DEFAULT_TENANTDB_PORT: 5432
+      FINERACT_DEFAULT_TENANTDB_UID: fineract
+      FINERACT_DEFAULT_TENANTDB_PWD_FILE: /run/secrets/FINERACT_DB_PASSWORD
+      FINERACT_DEFAULT_TENANTDB_NAME: fineract_default
+      FINERACT_DEFAULT_TENANTDB_IDENTIFIER: default
+      FINERACT_BASE_URL: https://fineract:8443/fineract-provider/api/v1/
+      FINERACT_TENANT: default
+      FINERACT_CLIENT_ID: 42
+    secrets:
+      - FINERACT_DB_PASSWORD
+    networks:
+      - tovaryn_integration
+      - tovaryn_data
+    ports:
+      # Fineract ports are NOT published to the host. The adapter reaches
+      # Fineract over the internal Docker network only.
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-check-certificate -qO- https://localhost:8443/fineract-provider/actuator/health | grep -q '\"status\":\"UP\"'"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 120s
+    restart: unless-stopped
+
+  # ── TOVARYN API ───────────────────────────────────────────────────────
+  # TypeScript Node.js API. Reads TOVARYN database and (when configured)
+  # probes the Fineract adapter for core-banking health. No direct CBA writes.
+  tovaryn-api:
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+      platform: linux/arm64
+    container_name: tovaryn-api
+    depends_on:
+      db-tovaryn:
+        condition: service_healthy
+      fineract:
+        condition: service_healthy
+    environment:
+      PORT: 4311
+      DATABASE_URL: postgres://tovaryn:${DB_PASSWORD}@db-tovaryn:5432/tovaryn
+      CBA_ADAPTER: fineract
+      FINERACT_BASE_URL: https://fineract:8443/fineract-provider/api/v1/
+      FINERACT_TENANT: default
+      FINERACT_CLIENT_ID: 42
+      FINERACT_AUTH_HEADER_FILE: /run/secrets/FINERACT_AUTH_HEADER
+      NODE_ENV: production
+    secrets:
+      - DB_PASSWORD
+      - FINERACT_AUTH_HEADER
+    networks:
+      - tovaryn_app
+      - tovaryn_data
+      - tovaryn_integration
+    ports:
+      # API port is NOT published to the host. Caddy proxies /api over the
+      # internal app network only.
+    healthcheck:
+      test: ["CMD-SHELL", "wget --quiet --tries=1 --spider http://localhost:4311/health/live || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
+    restart: unless-stopped
+
+  # ── TOVARYN worker ────────────────────────────────────────────────────
+  # Durable background worker (notification dispatcher, operation resolution
+  # alert loop, …). Shares TOVARYN data contracts with the API but runs as a
+  # distinct process with its own role.
+  tovaryn-worker:
+    build:
+      context: ..
+      dockerfile: apps/worker/Dockerfile
+      platform: linux/arm64
+    container_name: tovaryn-worker
+    depends_on:
+      tovaryn-api:
+        condition: service_healthy
+      db-tovaryn:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://tovaryn:${DB_PASSWORD}@db-tovaryn:5432/tovaryn
+      NOTIFICATION_WORKER_ID: tovaryn-worker-1
+      NOTIFICATION_WORKER_POLL_MS: 5000
+      NOTIFICATION_WORKER_BATCH: 50
+      NOTIFICATION_WORKER_LEASE_MS: 30000
+      NOTIFICATION_WORKER_MAX_ATTEMPTS: 5
+      NOTIFICATION_WORKER_STALE_SENDING_MS: 300000
+      NOTIFICATION_WORKER_RETRY_BASE_MS: 1000
+      NOTIFICATION_WORKER_RETRY_FACTOR: 2
+      NOTIFICATION_WORKER_RETRY_MAX_MS: 60000
+      NOTIFICATION_WORKER_DB_POOL_MAX: 4
+      NOTIFICATION_WORKER_ONCE: "false"
+      NODE_ENV: production
+    secrets:
+      - DB_PASSWORD
+    networks:
+      - tovaryn_app
+      - tovaryn_data
+    ports:
+      # Worker opens no port.
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /app/apps/worker/dist/index.js || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+  # ── TOVARYN web (Next.js staff frontend) ──────────────────────────────
+  # Staff web frontend. Reads TOVARYN APIs only through Caddy; never calls
+  # Fineract directly. Included for completeness of the reference stack.
+  tovaryn-web:
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+      platform: linux/arm64
+    container_name: tovaryn-web
+    depends_on:
+      tovaryn-api:
+        condition: service_healthy
+    environment:
+      NEXT_PUBLIC_API_URL: https://localhost/api
+      NODE_ENV: production
+    networks:
+      - tovaryn_app
+      - tovaryn_public
+    ports:
+      # Web port is NOT published to the host. Caddy proxies /web over the
+      # internal app network only.
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /app/apps/web/.next/standalone/server.js || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+# ── Networks ─────────────────────────────────────────────────────────────
+#
+# tovaryn_public:   Caddy only — the single public entry point (80/443).
+# tovaryn_app:      API, worker, web — internal application communication.
+# tovaryn_data:     Databases only — no public or app-network reach except
+#                   from services that need them.
+# tovaryn_integration: Fineract and Keycloak — integration boundary; Keycloak
+#                   admin and Fineract ports are not publicly exposed.
+#
+networks:
+  tovaryn_public:
+    driver: bridge
+  tovaryn_app:
+    driver: bridge
+    internal: true
+  tovaryn_data:
+    driver: bridge
+    internal: true
+  tovaryn_integration:
+    driver: bridge
+    internal: true
+
+# ── Volumes ──────────────────────────────────────────────────────────────
+volumes:
+  db-tovaryn-data:
+  db-keycloak-data:
+  db-fineract-data:
+  caddy-data:
+  caddy-config:
+  caddy-certs:
+
+# ── Secrets ──────────────────────────────────────────────────────────────
+#
+# Secrets are provided at runtime through Docker secrets or mounted files.
+# The actual secret values live in `infra/compose/secrets/` (gitignored) and
+# are never committed. See .env.example for the environment template.
+#
+secrets:
+  DB_PASSWORD:
+    file: ./secrets/DB_PASSWORD
+  KEYCLOAK_DB_PASSWORD:
+    file: ./secrets/KEYCLOAK_DB_PASSWORD
+  KEYCLOAK_ADMIN_PASSWORD:
+    file: ./secrets/KEYCLOAK_ADMIN_PASSWORD
+  FINERACT_DB_PASSWORD:
+    file: ./secrets/FINERACT_DB_PASSWORD
+  FINERACT_AUTH_HEADER:
+    file: ./secrets/FINERACT_AUTH_HEADER

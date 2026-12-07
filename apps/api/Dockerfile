@@ -1,0 +1,56 @@
+# TOVARYN API container image (ticket B29).
+#
+# Multi-stage build: build dependencies and TypeScript in the first stage,
+# run a minimal runtime image in the second. Built and tested on ARM64
+# (linux/arm64) for the Oracle A1 VPS. No secrets are baked into the image;
+# all runtime configuration is supplied through environment variables or
+# Docker secrets at container startup.
+#
+#   docker build --platform linux/arm64 -t tovaryn/api:0.14.0-draft apps/api
+
+FROM node:22-alpine AS builder
+
+WORKDIR /app
+
+# Install workspace dependencies (hoisted at root).
+COPY package.json package-lock.json ./
+COPY tsconfig.base.json turbo.json ./
+COPY apps/api/package.json apps/api/package.json
+COPY packages/contracts/package.json packages/contracts/package.json
+COPY packages/adapter-fineract/package.json packages/adapter-fineract/package.json
+
+RUN npm ci --ignore-scripts
+
+# Copy source for build.
+COPY apps/api/tsconfig.json apps/api/tsconfig.json
+COPY apps/api/src apps/api/src
+COPY packages/contracts/src packages/contracts/src
+COPY packages/adapter-fineract/src packages/adapter-fineract/src
+COPY packages/contracts/tsconfig.json packages/contracts/tsconfig.json
+COPY packages/adapter-fineract/tsconfig.json packages/adapter-fineract/tsconfig.json
+
+RUN npx tsc -p apps/api/tsconfig.json
+
+FROM node:22-alpine AS runner
+
+WORKDIR /app
+
+ENV NODE_ENV=production
+ENV PORT=4311
+
+# Non-root user for least-privilege runtime (SEC-PRN-002).
+RUN addgroup -S tovaryn && adduser -S tovaryn -G tovaryn
+
+# Copy only build output and production dependencies.
+COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/apps/api/dist ./apps/api/dist
+COPY --from=builder /app/packages/contracts/dist ./packages/contracts/dist
+COPY --from=builder /app/packages/adapter-fineract/dist ./packages/adapter-fineract/dist
+
+USER tovaryn
+
+# Bind to all interfaces inside the container; Caddy is the only public
+# entry point and the host never maps this port.
+EXPOSE 4311
+
+CMD ["node", "apps/api/dist/index.js"]
