@@ -126,6 +126,20 @@ export default function CustomerDetailPage() {
         >
           Request phone change
         </Link>
+        <span style={{ marginLeft: "0.5rem", color: "#6b7280" }}>·</span>
+        <Link
+          href={`/customers/${customer.id}/savings-applications/create`}
+          style={{ color: "#2563eb", textDecoration: "none", fontSize: "0.95rem" }}
+        >
+          Apply for savings account
+        </Link>
+        <span style={{ marginLeft: "0.5rem", color: "#6b7280" }}>·</span>
+        <Link
+          href={`/customers/${customer.id}/savings-applications`}
+          style={{ color: "#2563eb", textDecoration: "none", fontSize: "0.95rem" }}
+        >
+          Savings applications
+        </Link>
       </nav>
 
       <h1 style={{ fontSize: "1.75rem", marginBottom: "0.25rem" }}>
