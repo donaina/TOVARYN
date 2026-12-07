@@ -36,6 +36,20 @@ export function Nav() {
               </Link>
               <span style={{ fontSize: "0.875rem", color: "#6b7280" }}>·</span>
               <Link
+                href="/cases"
+                style={{ color: "#2563eb", textDecoration: "none", fontWeight: 500 }}
+              >
+                Cases
+              </Link>
+              <span style={{ fontSize: "0.875rem", color: "#6b7280" }}>·</span>
+              <Link
+                href="/dashboard"
+                style={{ color: "#2563eb", textDecoration: "none", fontWeight: 500 }}
+              >
+                Dashboard
+              </Link>
+              <span style={{ fontSize: "0.875rem", color: "#6b7280" }}>·</span>
+              <Link
                 href="/onboarding/clients/create"
                 style={{ color: "#2563eb", textDecoration: "none", fontWeight: 500 }}
               >

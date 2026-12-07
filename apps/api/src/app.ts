@@ -15,6 +15,8 @@ import { mountAuditRoutes } from "./http/audit-routes.js";
 import type { AuditRoutesOptions } from "./http/audit-routes.js";
 import { mountCaseRoutes } from "./http/case-routes.js";
 import type { CaseRoutesOptions } from "./http/case-routes.js";
+import { mountDashboardRoutes } from "./http/dashboard-routes.js";
+import type { DashboardRoutesOptions } from "./http/dashboard-routes.js";
 import { mountCustomerRoutes } from "./http/customer-routes.js";
 import type { CustomerRoutesOptions } from "./http/customer-routes.js";
 import { mountNotificationRoutes } from "./http/notification-routes.js";
@@ -65,6 +67,12 @@ export interface AppOptions {
    * (B08b) a mounted route could neither authorize nor persist.
    */
   cases?: CaseRoutesOptions;
+  /**
+   * B26. The dashboard counts route is mounted only when a case service is
+   * supplied, for the same reason: without an identity provider and a database
+   * (B08b) a mounted route could neither authorize nor aggregate.
+   */
+  dashboard?: DashboardRoutesOptions;
   /**
    * B10. The customer read routes are mounted only when a CBA adapter is
    * supplied. Without B08b there is no identity provider, so the routes cannot
@@ -186,6 +194,10 @@ export function createApp(options: AppOptions = {}): Express {
 
   if (options.cases !== undefined) {
     mountCaseRoutes(app, options.cases);
+  }
+
+  if (options.dashboard !== undefined) {
+    mountDashboardRoutes(app, options.dashboard);
   }
 
   if (options.customers !== undefined) {
