@@ -20,6 +20,8 @@ import {
 export interface OperationRoutesOptions {
   verifier: TokenVerifier;
   store: OperationReadStore;
+  /** Wired to the shared authorization-denial counter (B28). */
+  onAuthDenied?: (_reason: string) => void;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -36,7 +38,7 @@ function operationToWire(item: OperationDetail): Record<string, unknown> {
 }
 
 export function mountOperationRoutes(app: Express, options: OperationRoutesOptions): void {
-  const { verifier, store } = options;
+  const { verifier, store, onAuthDenied } = options;
 
   const readOne: RequestHandler = (req, res, next) => {
     void (async () => {
@@ -69,7 +71,7 @@ export function mountOperationRoutes(app: Express, options: OperationRoutesOptio
 
   app.get(
     "/api/v1/operations/:operationId",
-    ...protect(verifier, "operation.view"),
+    ...protect(verifier, "operation.view", { onDenied: onAuthDenied }),
     readOne
   );
 }

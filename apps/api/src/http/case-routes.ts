@@ -79,6 +79,8 @@ import type { FieldRule } from "./validation.js";
 export interface CaseRoutesOptions {
   verifier: TokenVerifier;
   service: CaseService;
+  /** Wired to the shared authorization-denial counter (B28). */
+  onAuthDenied?: (_reason: string) => void;
 }
 
 const QUERY_FIELDS = new Set(["limit", "cursor", "status", "case_type", "assignee_subject"]);
@@ -530,7 +532,7 @@ const CASE_ID_INVALID: readonly ErrorDetail[] = [
 // ── Routes ───────────────────────────────────────────────────────────────────
 
 export function mountCaseRoutes(app: Express, options: CaseRoutesOptions): void {
-  const { verifier, service } = options;
+  const { verifier, service, onAuthDenied } = options;
   const base = "/api/v1/tenants/:tenantId/cases";
 
   const create: RequestHandler = (req, res, next) => {
@@ -771,15 +773,15 @@ export function mountCaseRoutes(app: Express, options: CaseRoutesOptions): void 
     })().catch(next);
   };
 
-  app.post(base, ...protect(verifier, "case.create", { tenantParam: "tenantId" }), create);
-  app.get(base, ...protect(verifier, "case.view", { tenantParam: "tenantId" }), readList);
-  app.get(`${base}/:caseId`, ...protect(verifier, "case.view", { tenantParam: "tenantId" }), readOne);
-  app.post(`${base}/:caseId/assign`, ...protect(verifier, "case.assign", { tenantParam: "tenantId" }), command("assign"));
-  app.post(`${base}/:caseId/status`, ...protect(verifier, "case.update", { tenantParam: "tenantId" }), command("status"));
-  app.post(`${base}/:caseId/close`, ...protect(verifier, "case.close", { tenantParam: "tenantId" }), command("close"));
-  app.post(`${base}/:caseId/reopen`, ...protect(verifier, "case.close", { tenantParam: "tenantId" }), command("reopen"));
-  app.get(`${base}/:caseId/comments`, ...protect(verifier, "case.view", { tenantParam: "tenantId" }), annotationKind("comments"));
-  app.post(`${base}/:caseId/comments`, ...protect(verifier, "case.comment", { tenantParam: "tenantId" }), addComment);
-  app.get(`${base}/:caseId/evidence`, ...protect(verifier, "case.view", { tenantParam: "tenantId" }), annotationKind("evidence"));
-  app.post(`${base}/:caseId/evidence`, ...protect(verifier, "case.evidence", { tenantParam: "tenantId" }), addEvidence);
+  app.post(base, ...protect(verifier, "case.create", { tenantParam: "tenantId", onDenied: onAuthDenied }), create);
+  app.get(base, ...protect(verifier, "case.view", { tenantParam: "tenantId", onDenied: onAuthDenied }), readList);
+  app.get(`${base}/:caseId`, ...protect(verifier, "case.view", { tenantParam: "tenantId", onDenied: onAuthDenied }), readOne);
+  app.post(`${base}/:caseId/assign`, ...protect(verifier, "case.assign", { tenantParam: "tenantId", onDenied: onAuthDenied }), command("assign"));
+  app.post(`${base}/:caseId/status`, ...protect(verifier, "case.update", { tenantParam: "tenantId", onDenied: onAuthDenied }), command("status"));
+  app.post(`${base}/:caseId/close`, ...protect(verifier, "case.close", { tenantParam: "tenantId", onDenied: onAuthDenied }), command("close"));
+  app.post(`${base}/:caseId/reopen`, ...protect(verifier, "case.close", { tenantParam: "tenantId", onDenied: onAuthDenied }), command("reopen"));
+  app.get(`${base}/:caseId/comments`, ...protect(verifier, "case.view", { tenantParam: "tenantId", onDenied: onAuthDenied }), annotationKind("comments"));
+  app.post(`${base}/:caseId/comments`, ...protect(verifier, "case.comment", { tenantParam: "tenantId", onDenied: onAuthDenied }), addComment);
+  app.get(`${base}/:caseId/evidence`, ...protect(verifier, "case.view", { tenantParam: "tenantId", onDenied: onAuthDenied }), annotationKind("evidence"));
+  app.post(`${base}/:caseId/evidence`, ...protect(verifier, "case.evidence", { tenantParam: "tenantId", onDenied: onAuthDenied }), addEvidence);
 }

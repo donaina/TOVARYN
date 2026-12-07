@@ -67,6 +67,8 @@ export interface AuditRoutesOptions {
   query: (_query: AuditQuery) => Promise<AuditPage>;
   /** Standalone append used for the §54 self-audit. */
   record: (_input: AuditEventInput) => Promise<unknown>;
+  /** Wired to the shared authorization-denial counter (B28). */
+  onAuthDenied?: (_reason: string) => void;
 }
 
 function singleValue(
@@ -349,7 +351,7 @@ export function mountAuditRoutes(app: Express, options: AuditRoutesOptions): voi
 
   app.get(
     "/api/v1/tenants/:tenantId/audit-events",
-    ...protect(options.verifier, "audit.view", { tenantParam: "tenantId" }),
+    ...protect(options.verifier, "audit.view", { tenantParam: "tenantId", onDenied: options.onAuthDenied }),
     handler
   );
 }

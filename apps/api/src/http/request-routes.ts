@@ -41,6 +41,8 @@ import type { ErrorDetail } from "./errors.js";
 export interface RequestRoutesOptions {
   verifier: TokenVerifier;
   store: RequestReadStore;
+  /** Wired to the shared authorization-denial counter (B28). */
+  onAuthDenied?: (_reason: string) => void;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -176,7 +178,7 @@ function queueItemToWire(item: RequestQueueItem): Record<string, unknown> {
 }
 
 export function mountRequestRoutes(app: Express, options: RequestRoutesOptions): void {
-  const { verifier, store } = options;
+  const { verifier, store, onAuthDenied } = options;
 
   const readOne: RequestHandler = (req, res, next) => {
     void (async () => {
@@ -225,12 +227,12 @@ export function mountRequestRoutes(app: Express, options: RequestRoutesOptions):
 
   app.get(
     "/api/v1/operational-requests/:requestId",
-    ...protect(verifier, "request.view"),
+    ...protect(verifier, "request.view", { onDenied: onAuthDenied }),
     readOne
   );
   app.get(
     "/api/v1/tenants/:tenantId/operational-requests",
-    ...protect(verifier, "request.view", { tenantParam: "tenantId" }),
+    ...protect(verifier, "request.view", { tenantParam: "tenantId", onDenied: onAuthDenied }),
     readQueue
   );
 }

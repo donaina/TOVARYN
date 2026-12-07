@@ -33,6 +33,9 @@ import { mountOperationRoutes } from "./http/operation-routes.js";
 import type { OperationRoutesOptions } from "./http/operation-routes.js";
 import { mountOperationResolutionRoutes } from "./http/operation-resolution-routes.js";
 import type { OperationResolutionRoutesOptions } from "./http/operation-resolution-routes.js";
+import { mountMetricsRoutes } from "./http/metrics-routes.js";
+import type { MetricsRoutesOptions } from "./http/metrics-routes.js";
+import { AuthDenialCounter } from "./domain/metrics.js";
 import { correlationIdOf, requestContext, requestIdOf } from "./http/correlation.js";
 import { normalizeError, notFoundError, toEnvelope } from "./http/errors.js";
 import { createLogger } from "./http/logging.js";
@@ -116,6 +119,12 @@ export interface AppOptions {
    * supplied; without them the route cannot authorize or persist.
    */
   operationResolution?: OperationResolutionRoutesOptions;
+  /**
+   * B28. The internal metrics view is mounted only when a verifier and a
+   * database pool are supplied. It is read-only: tenant-scoped, authorized with
+   * `metrics.view`, and calls neither the CBA nor any external provider.
+   */
+  metrics?: MetricsRoutesOptions;
 }
 
 /** Exported so route modules and tests can build apps with the same envelope. */
@@ -143,6 +152,11 @@ export function createApp(options: AppOptions = {}): Express {
   app.locals.cbaAdapter = options.cbaAdapter;
   app.use(requestContext);
   app.use(express.json({ limit: BODY_LIMIT }));
+
+  // Shared authorization-denial counter, wired into every protected route and
+  // reported by the metrics view (B28).
+  const authDenials = new AuthDenialCounter();
+  const onAuthDenied = authDenials.increment.bind(authDenials);
 
   const accessLog: RequestHandler = (req, res, next) => {
     const startedAt = Date.now();
@@ -189,47 +203,51 @@ export function createApp(options: AppOptions = {}): Express {
   });
 
   if (options.audit !== undefined) {
-    mountAuditRoutes(app, options.audit);
+    mountAuditRoutes(app, { ...options.audit, onAuthDenied });
   }
 
   if (options.cases !== undefined) {
-    mountCaseRoutes(app, options.cases);
+    mountCaseRoutes(app, { ...options.cases, onAuthDenied });
   }
 
   if (options.dashboard !== undefined) {
-    mountDashboardRoutes(app, options.dashboard);
+    mountDashboardRoutes(app, { ...options.dashboard, onAuthDenied });
   }
 
   if (options.customers !== undefined) {
-    mountCustomerRoutes(app, options.customers);
+    mountCustomerRoutes(app, { ...options.customers, onAuthDenied });
   }
 
   if (options.notifications !== undefined) {
-    mountNotificationRoutes(app, options.notifications);
+    mountNotificationRoutes(app, { ...options.notifications, onAuthDenied });
   }
 
   if (options.requests !== undefined) {
-    mountRequestRoutes(app, options.requests);
+    mountRequestRoutes(app, { ...options.requests, onAuthDenied });
   }
 
   if (options.requestCommands !== undefined) {
-    mountRequestCommandRoutes(app, options.requestCommands);
+    mountRequestCommandRoutes(app, { ...options.requestCommands, onAuthDenied });
   }
 
   if (options.onboardingCommands !== undefined) {
-    mountOnboardingCommandRoutes(app, options.onboardingCommands);
+    mountOnboardingCommandRoutes(app, { ...options.onboardingCommands, onAuthDenied });
   }
 
   if (options.savingsCommands !== undefined) {
-    mountSavingsCommandRoutes(app, options.savingsCommands);
+    mountSavingsCommandRoutes(app, { ...options.savingsCommands, onAuthDenied });
   }
 
   if (options.operations !== undefined) {
-    mountOperationRoutes(app, options.operations);
+    mountOperationRoutes(app, { ...options.operations, onAuthDenied });
   }
 
   if (options.operationResolution !== undefined) {
-    mountOperationResolutionRoutes(app, options.operationResolution);
+    mountOperationResolutionRoutes(app, { ...options.operationResolution, onAuthDenied });
+  }
+
+  if (options.metrics !== undefined) {
+    mountMetricsRoutes(app, { ...options.metrics, onAuthDenied, authDenials: options.metrics.authDenials ?? authDenials });
   }
 
   app.use((_req, _res, next) => {

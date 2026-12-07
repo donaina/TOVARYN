@@ -56,6 +56,8 @@ import type { FieldRule } from "./validation.js";
 export interface NotificationRoutesOptions {
   verifier: TokenVerifier;
   service: NotificationService;
+  /** Wired to the shared authorization-denial counter (B28). */
+  onAuthDenied?: (_reason: string) => void;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -339,7 +341,7 @@ const NOTIFICATION_ID_INVALID: readonly ErrorDetail[] = [
 // ── Routes ───────────────────────────────────────────────────────────────────
 
 export function mountNotificationRoutes(app: Express, options: NotificationRoutesOptions): void {
-  const { verifier, service } = options;
+  const { verifier, service, onAuthDenied } = options;
   const base = "/api/v1/tenants/:tenantId/notifications";
 
   const create: RequestHandler = (req, res, next) => {
@@ -393,10 +395,10 @@ export function mountNotificationRoutes(app: Express, options: NotificationRoute
     })().catch(next);
   };
 
-  app.post(base, ...protect(verifier, "notification.send", { tenantParam: "tenantId" }), create);
+  app.post(base, ...protect(verifier, "notification.send", { tenantParam: "tenantId", onDenied: onAuthDenied }), create);
   app.get(
     `${base}/:notificationId`,
-    ...protect(verifier, "notification.view", { tenantParam: "tenantId" }),
+    ...protect(verifier, "notification.view", { tenantParam: "tenantId", onDenied: onAuthDenied }),
     readOne
   );
 }
