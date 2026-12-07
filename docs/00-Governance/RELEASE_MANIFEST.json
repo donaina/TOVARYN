@@ -396,6 +396,14 @@
       "sha256": "4cec93b248a5d642c8947570cdd2600ccfb139bfbc8884ee4d87613d3f464612"
     },
     {
+      "path": "apps/web/app/customers/[customerId]/savings-applications/create/page.tsx",
+      "sha256": "aaaa950ada4af9d296c56991c70a8502f4240bcb775e995e064685483519effd"
+    },
+    {
+      "path": "apps/web/app/customers/[customerId]/savings-applications/page.tsx",
+      "sha256": "d3b869e268a627080d3ededb6f408fe3a685ae3f14d2377632ad340b4cb00903"
+    },
+    {
       "path": "apps/web/app/customers/customer-search.tsx",
       "sha256": "f50a68e904b7498712cf37384671d7aaf3384a0c85a6f2b82142c9e46a37076e"
     },
