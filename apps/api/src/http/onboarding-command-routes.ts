@@ -596,7 +596,7 @@ export function mountOnboardingCommandRoutes(app: Express, options: OnboardingCo
         return;
       }
 
-      res.status(201).json({
+      res.status(result.replayed === true ? 200 : 201).json({
         request_id: result.state.requestId,
         status: "PENDING_APPROVAL",
         created_at: result.state.createdAt,

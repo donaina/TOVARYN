@@ -249,7 +249,7 @@
     },
     {
       "path": "apps/api/src/http/onboarding-command-routes.ts",
-      "sha256": "daa041c727628b7bf176ddeef690a9ccdcdeeb0ccf5a3532991e4bd650643980"
+      "sha256": "8c04b07aabd5e88377b928621c8c228828b3faaa7567965bab04c2fe4130ed79"
     },
     {
       "path": "apps/api/src/http/operation-resolution-routes.ts",
@@ -269,7 +269,7 @@
     },
     {
       "path": "apps/api/src/http/savings-command-routes.ts",
-      "sha256": "be69d7a04c00c937f9b1a30a949037597a7c2423114c23077d910a8a5769f541"
+      "sha256": "4f3872ab8164df92f146e8e955b34ff74514eb7b7bc4ee52922d55b346c03244"
     },
     {
       "path": "apps/api/src/http/validation.ts",
@@ -1461,7 +1461,7 @@
     },
     {
       "path": "package.json",
-      "sha256": "a541464b54f2db1e04a2bc759a36538e2578f63774a4173fc40730c9563d09de"
+      "sha256": "64ac786e0aa4c9cc20ced5b3a2252def943af243de8a09277b949540818d29cb"
     },
     {
       "path": "packages/adapter-fineract/package.json",
@@ -1526,6 +1526,26 @@
     {
       "path": "scripts/cba-probe.mjs",
       "sha256": "03989c2cb3276055d94b5a0fa8e3ef8617e674839e407937c2fa455c3330b446"
+    },
+    {
+      "path": "scripts/ci/deploy.sh",
+      "sha256": "24806f98bdd3e2c950a564c90265ef6810627600b9c0ea0727bb01c3b475561d"
+    },
+    {
+      "path": "scripts/ci/migration-dry-run.sh",
+      "sha256": "cbdc3569a3f018be09d402a599735f7006e75c03bf255c27ae368eb4d5cbac06"
+    },
+    {
+      "path": "scripts/ci/rollback.sh",
+      "sha256": "53edc3b81eb6b0f1dfcfe26fc96775ac592a3aff39995ca302e31fbcd57bad80"
+    },
+    {
+      "path": "scripts/ci/run.sh",
+      "sha256": "d3e2448fde98b5426edc05a31c0c9fbf6935f28179a44c15464dc87cda44bee7"
+    },
+    {
+      "path": "scripts/ci/smoke.sh",
+      "sha256": "581e12fb2dffc6b1fada1dfe7448bc8cec8374afa5f05b813a5065918aa8449c"
     },
     {
       "path": "scripts/db-test.sh",
@@ -1681,7 +1701,7 @@
     },
     {
       "path": "tests/api/savings-command-route.test.mjs",
-      "sha256": "80a56fadcc3c4657955542bece9901f56901b92efc5f93110bc409fc3ed0a902"
+      "sha256": "960b5672ac715394d99c3d0db9fd05a0f3f2a36dbb41b0c5852d3061685b119f"
     },
     {
       "path": "tests/api/token-fixture.mjs",
@@ -1694,6 +1714,10 @@
     {
       "path": "tests/api/validation.test.mjs",
       "sha256": "5546d9bacf7d29a973f48b5ea522eff5c52bb057277316255d523286ba469024"
+    },
+    {
+      "path": "tests/ci/ci-scripts.test.mjs",
+      "sha256": "4b98a1ffc0656cc7e16dd1653ebacfbfafcfe2b496395373c8b4b12f2860e0b8"
     },
     {
       "path": "tests/contract/cba-adapter.test.mjs",
@@ -1786,6 +1810,42 @@
     {
       "path": "tests/e2e/README.md",
       "sha256": "cba255f66e568a95f37a519e35bf2ae8c0357fda297da9f1b2133edd8f580f47"
+    },
+    {
+      "path": "tests/e2e/concurrent-load.test.mjs",
+      "sha256": "c83582d06f33874a888950fbcd19e922fc4a0627147d9cf3db84a7d7f0a960f7"
+    },
+    {
+      "path": "tests/e2e/failure-injection.test.mjs",
+      "sha256": "cf71a5c741b77a7f92d428ff8f3c1b6d6a03facc458c0f9d79614473b919f390"
+    },
+    {
+      "path": "tests/e2e/j1-customer-discovery.test.mjs",
+      "sha256": "fb18554240958dfa85ebaf367e62054a1ece7ea53e04e996bb95ebcd93db1523"
+    },
+    {
+      "path": "tests/e2e/j2-onboarding.test.mjs",
+      "sha256": "44062ac9b8201d397801dde3c835ec14f0bda658b236f1c1cb2af709fec22619"
+    },
+    {
+      "path": "tests/e2e/j3-savings-application.test.mjs",
+      "sha256": "ed885004c4444f64d06588fadfc2c262ea9f7297f95260d422fa265592938440"
+    },
+    {
+      "path": "tests/e2e/j4-phone-change-adapter.test.mjs",
+      "sha256": "f84323efe0caee5b2591ef77a4b5f480fbce12be3b8e24cc02a61e40f442cab4"
+    },
+    {
+      "path": "tests/e2e/j5-case-operations.test.mjs",
+      "sha256": "31af1c0976a11556a3496b833c980883da30fe998aae9b8dfdde19f93a29f3e0"
+    },
+    {
+      "path": "tests/e2e/j6-daily-oversight.test.mjs",
+      "sha256": "eca6707aaaca223c0f8a3771fcd2c433737484cbd62a0b716a9b337c6339c271"
+    },
+    {
+      "path": "tests/e2e/permissions.test.mjs",
+      "sha256": "5abc7f6c3759253e735b813c4ae22cf6f4bafde434f2442e6c67b9eccfd40fa9"
     },
     {
       "path": "tests/infra/backup.test.mjs",
