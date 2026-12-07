@@ -25,7 +25,7 @@
     },
     {
       "path": ".gitignore",
-      "sha256": "ca6dae39dea76ac9460ac38f468e7a1383fe6c74462b0b7505cf0f83f5601a1c"
+      "sha256": "4d1b5132d19bb588ba2c559939fd298a22a00fa5c28e7f12c705fad1ce4cdf86"
     },
     {
       "path": ".nvmrc",
@@ -168,6 +168,10 @@
       "sha256": "a98066cb1ad6419351e5d58b62b7e82461bb7fa7bc1df67386dee84fc879cec3"
     },
     {
+      "path": "apps/api/src/domain/metrics.ts",
+      "sha256": "92c71c0528ddfac27550e0937dba4d905619868992a0a145248eb7a310ec0f27"
+    },
+    {
       "path": "apps/api/src/domain/notification.ts",
       "sha256": "0208242756a699bc3a3ecb51e64d730b4512bdf95a4ef7a6e07be0893c1d2eb5"
     },
@@ -230,6 +234,10 @@
     {
       "path": "apps/api/src/http/logging.ts",
       "sha256": "98b6f81c6fd49ce4a059017b862ccdb13c923765f33e162357e9874f1c40f90d"
+    },
+    {
+      "path": "apps/api/src/http/metrics-routes.ts",
+      "sha256": "3bb1600db9a0de85a71e56601d2062ac357a3fabdcccd6efbd6ab22397fedd44"
     },
     {
       "path": "apps/api/src/http/notification-routes.ts",
@@ -298,6 +306,10 @@
     {
       "path": "apps/api/src/persistence/idempotency-store.ts",
       "sha256": "372158ab390fbff01f2e6e49742c801396655b9638a9b8a5103f8324e56bf9c9"
+    },
+    {
+      "path": "apps/api/src/persistence/metrics-store.ts",
+      "sha256": "b47abb7ae3f1b27623c7867c43cdd57402b7ac61a785b4d6046794e34bef6522"
     },
     {
       "path": "apps/api/src/persistence/notification-dispatcher.ts",
@@ -1393,7 +1405,7 @@
     },
     {
       "path": "infra/compose/README.md",
-      "sha256": "ea96b48b1790ed8490379b60f81e053421e4a08490dce96a7bfd3cb0387aac92"
+      "sha256": "7ea307b68e12efd2a138b434db79b39be561ff1c5f27b307c68d97622364f981"
     },
     {
       "path": "infra/compose/docker-compose.test.yml",
@@ -1421,7 +1433,7 @@
     },
     {
       "path": "package.json",
-      "sha256": "866b0c0bc38ca60205fbe536001da2e5a999ae87bd4a23e0dfa3068aa9330c14"
+      "sha256": "f32919348404a397af2d67ff6c9b2a2cf98ddddabfb5ae2376d03ff24e19072e"
     },
     {
       "path": "packages/adapter-fineract/package.json",
@@ -1570,6 +1582,10 @@
     {
       "path": "tests/api/logging.test.mjs",
       "sha256": "b760b22dd7171783521c90fa8a6e4c3ccff208a79e913e70ad29924773aea34d"
+    },
+    {
+      "path": "tests/api/metrics-route.test.mjs",
+      "sha256": "c8a75c1997ef4d493381f465935cef12bdaf2535d903636e7054c03cc92ff2f7"
     },
     {
       "path": "tests/api/notification-route.test.mjs",
