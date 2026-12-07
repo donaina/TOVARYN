@@ -55,6 +55,8 @@ import { unknownKeys, validateObject } from "./validation.js";
 export interface OnboardingCommandRoutesOptions {
   verifier: TokenVerifier;
   service: RequestCommandService;
+  /** Wired to the shared authorization-denial counter (B28). */
+  onAuthDenied?: (_reason: string) => void;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -290,7 +292,7 @@ function toApiError(error: RequestCommandError): ApiError {
 }
 
 export function mountOnboardingCommandRoutes(app: Express, options: OnboardingCommandRoutesOptions): void {
-  const { verifier, service } = options;
+  const { verifier, service, onAuthDenied } = options;
 
   const withdraw: RequestHandler = (req, res, next) => {
     void (async () => {
@@ -606,7 +608,7 @@ export function mountOnboardingCommandRoutes(app: Express, options: OnboardingCo
   // Creation requires request.create capability and is scoped by tenant and branch.
   app.post(
     "/api/v1/onboarding/clients",
-    ...protect(verifier, "request.create"),
+    ...protect(verifier, "request.create", { onDenied: onAuthDenied }),
     create
   );
 
@@ -617,14 +619,14 @@ export function mountOnboardingCommandRoutes(app: Express, options: OnboardingCo
   // Assignment requires request.assign capability.
   app.post(
     "/api/v1/onboarding/clients/:requestId/assign",
-    ...protect(verifier, "request.assign"),
+    ...protect(verifier, "request.assign", { onDenied: onAuthDenied }),
     assign
   );
 
   // Rejection requires workflow.approve capability and enforces checker != maker.
   app.post(
     "/api/v1/onboarding/clients/:requestId/reject",
-    ...protect(verifier, "workflow.approve"),
+    ...protect(verifier, "workflow.approve", { onDenied: onAuthDenied }),
     reject
   );
 
@@ -633,7 +635,7 @@ export function mountOnboardingCommandRoutes(app: Express, options: OnboardingCo
   // the core-banking write has already succeeded.
   app.post(
     "/api/v1/onboarding/clients/:requestId/approve",
-    ...protect(verifier, "workflow.approve"),
+    ...protect(verifier, "workflow.approve", { onDenied: onAuthDenied }),
     approve
   );
 }

@@ -108,10 +108,12 @@ export interface DashboardRoutesOptions {
   verifier: TokenVerifier;
   caseService: CaseService;
   requestReadStore?: RequestReadStore;
+  /** Wired to the shared authorization-denial counter (B28). */
+  onAuthDenied?: (_reason: string) => void;
 }
 
 export function mountDashboardRoutes(app: Express, options: DashboardRoutesOptions): void {
-  const { verifier, caseService, requestReadStore } = options;
+  const { verifier, caseService, requestReadStore, onAuthDenied } = options;
 
   const readCounts: RequestHandler = (req, res, next) => {
     void (async () => {
@@ -211,7 +213,7 @@ export function mountDashboardRoutes(app: Express, options: DashboardRoutesOptio
 
   app.get(
     "/api/v1/tenants/:tenantId/dashboard/counts",
-    ...protect(verifier, "case.view", { tenantParam: "tenantId" }),
+    ...protect(verifier, "case.view", { tenantParam: "tenantId", onDenied: onAuthDenied }),
     readCounts
   );
 }

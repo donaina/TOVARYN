@@ -34,6 +34,8 @@ import {
 export interface CustomerRoutesOptions {
   verifier: TokenVerifier;
   cbaAdapter: CbaAdapter;
+  /** Wired to the shared authorization-denial counter (B28). */
+  onAuthDenied?: (_reason: string) => void;
 }
 
 const SEARCH_LIMIT_DEFAULT = 20;
@@ -131,7 +133,7 @@ function handleCbaError(error: unknown, next: (_err: unknown) => void): void {
 }
 
 export function mountCustomerRoutes(app: Express, options: CustomerRoutesOptions): void {
-  const { verifier, cbaAdapter } = options;
+  const { verifier, cbaAdapter, onAuthDenied } = options;
 
   const searchCustomers: RequestHandler = (req, res, next) => {
     void (async () => {
@@ -261,7 +263,7 @@ export function mountCustomerRoutes(app: Express, options: CustomerRoutesOptions
 
   app.get(
     "/api/v1/customers",
-    ...protect(verifier, "customer.read"),
+    ...protect(verifier, "customer.read", { onDenied: onAuthDenied }),
     searchCustomers
   );
   app.get(

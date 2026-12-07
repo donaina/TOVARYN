@@ -41,6 +41,8 @@ import { unknownKeys, validateObject } from "./validation.js";
 export interface OperationResolutionRoutesOptions {
   verifier: TokenVerifier;
   service: OperationResolutionService;
+  /** Wired to the shared authorization-denial counter (B28). */
+  onAuthDenied?: (_reason: string) => void;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -187,7 +189,7 @@ function toApiError(error: import("../persistence/operation-resolution-service.j
 }
 
 export function mountOperationResolutionRoutes(app: Express, options: OperationResolutionRoutesOptions): void {
-  const { verifier, service } = options;
+  const { verifier, service, onAuthDenied } = options;
 
   const enquire: RequestHandler = (req, res, next) => {
     void (async () => {
@@ -327,14 +329,14 @@ export function mountOperationResolutionRoutes(app: Express, options: OperationR
   // Enquiry records the operator's findings; the operation stays UNKNOWN.
   app.post(
     "/api/v1/operations/:operationId/enquire",
-    ...protect(verifier, "operation.enquire"),
+    ...protect(verifier, "operation.enquire", { onDenied: onAuthDenied }),
     enquire
   );
 
   // Resolution records SUCCEEDED or FAILED with evidence; dual control applies.
   app.post(
     "/api/v1/operations/:operationId/resolve",
-    ...protect(verifier, "operation.resolve"),
+    ...protect(verifier, "operation.resolve", { onDenied: onAuthDenied }),
     resolve
   );
 }

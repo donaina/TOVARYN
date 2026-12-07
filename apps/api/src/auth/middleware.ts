@@ -60,7 +60,7 @@ export function authenticate(verifier: TokenVerifier, options: AuthenticateOptio
   };
 }
 
-export function requirePermission(permission: Permission): RequestHandler {
+export function requirePermission(permission: Permission, options: { onDenied?: (_reason: string) => void } = {}): RequestHandler {
   return (_req, res, next) => {
     const principal = principalOf(res);
     if (principal === null) {
@@ -68,6 +68,7 @@ export function requirePermission(permission: Permission): RequestHandler {
       return;
     }
     if (!authorize(principal, { permission }).allowed) {
+      options.onDenied?.(`permission:${permission}`);
       next(permissionDeniedError(permission));
       return;
     }
@@ -94,7 +95,7 @@ export function requireIdentityKind(kind: IdentityKind): RequestHandler {
  * Tenant isolation (§22): the tenant is read from the request and must match the
  * authenticated principal, so a caller cannot switch tenant by editing the URL.
  */
-export function requireTenant(paramName = "tenantId"): RequestHandler {
+export function requireTenant(paramName = "tenantId", options: { onDenied?: (_reason: string) => void } = {}): RequestHandler {
   return (req, res, next) => {
     const principal = principalOf(res);
     if (principal === null) {
@@ -103,6 +104,7 @@ export function requireTenant(paramName = "tenantId"): RequestHandler {
     }
     const resourceTenantId = req.params[paramName];
     if (typeof resourceTenantId !== "string" || resourceTenantId === "" || !tenantAllowed(principal, resourceTenantId)) {
+      options.onDenied?.("tenant_mismatch");
       next(tenantMismatchError());
       return;
     }
@@ -114,6 +116,8 @@ export interface ProtectOptions {
   kind?: IdentityKind;
   tenantParam?: string;
   onRejected?: AuthenticateOptions["onRejected"];
+  /** Observes an authorization denial (403). Reason is never sent to the client. */
+  onDenied?: (_reason: string) => void;
 }
 
 /**
@@ -124,7 +128,7 @@ export interface ProtectOptions {
 export function protect(verifier: TokenVerifier, permission: Permission, options: ProtectOptions = {}): RequestHandler[] {
   const handlers: RequestHandler[] = [authenticate(verifier, { onRejected: options.onRejected })];
   if (options.kind !== undefined) handlers.push(requireIdentityKind(options.kind));
-  handlers.push(requirePermission(permission));
-  if (options.tenantParam !== undefined) handlers.push(requireTenant(options.tenantParam));
+  handlers.push(requirePermission(permission, { onDenied: options.onDenied }));
+  if (options.tenantParam !== undefined) handlers.push(requireTenant(options.tenantParam, { onDenied: options.onDenied }));
   return handlers;
 }
