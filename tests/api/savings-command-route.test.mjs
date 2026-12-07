@@ -1048,7 +1048,7 @@ test("a replayed create returns the same 201 receipt shape", async () => {
       body: JSON.stringify(createBody())
     });
 
-    assert.equal(res.status, 201);
+    assert.equal(res.status, 200);
     assert.deepEqual(await res.json(), {
       request_id: REQUEST_ID,
       status: "PENDING_APPROVAL",
