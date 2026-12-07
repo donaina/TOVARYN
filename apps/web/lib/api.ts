@@ -324,6 +324,167 @@ export async function getOperation(operationId: string): Promise<Operation> {
 }
 
 // ============================================================================
+// Savings application request client (ticket B23)
+// ============================================================================
+
+export interface SavingsApplicationCreate {
+  clientId: number;
+  productId: number;
+  dateFormat: string;
+  locale: string;
+  submittedOnDate: string;
+  evidence_reference: string;
+  reason_code: string;
+}
+
+export interface SavingsApplicationReceipt {
+  request_id: string;
+  status: "PENDING_APPROVAL";
+  created_at: string;
+  correlation_id?: string;
+}
+
+export interface SavingsApplicationApproval {
+  expected_version: number;
+  decision_note: string;
+}
+
+export interface SavingsApplicationApprovalReceipt {
+  request_id: string;
+  operation_id: string;
+  status: "PENDING";
+  request_version: number;
+  correlation_id?: string;
+}
+
+export interface SavingsApplicationRejection {
+  expected_version: number;
+  decision_note: string;
+}
+
+export interface SavingsApplicationRejectionReceipt {
+  request_id: string;
+  status: "REJECTED";
+  request_version: number;
+  correlation_id?: string;
+}
+
+export interface SavingsApplicationAssignment {
+  expected_version: number;
+  assignee_subject: string;
+}
+
+export interface SavingsApplicationAssignmentReceipt {
+  request_id: string;
+  status: "PENDING_APPROVAL";
+  request_version: number;
+  assignee_subject: string;
+  correlation_id?: string;
+}
+
+export interface SavingsApplicationWithdrawal {
+  expected_version: number;
+  reason?: string;
+}
+
+export interface SavingsApplicationWithdrawalReceipt {
+  request_id: string;
+  status: "CANCELLED";
+  request_version: number;
+  correlation_id?: string;
+}
+
+export async function createSavingsApplication(
+  customerId: string,
+  body: SavingsApplicationCreate,
+  idempotencyKey: string
+): Promise<SavingsApplicationReceipt> {
+  return request<SavingsApplicationReceipt>(
+    `/api/v1/customers/${encodeURIComponent(customerId)}/savings-applications`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey,
+      },
+      body: JSON.stringify(body),
+    }
+  );
+}
+
+export async function approveSavingsApplication(
+  requestId: string,
+  body: SavingsApplicationApproval,
+  idempotencyKey: string
+): Promise<SavingsApplicationApprovalReceipt> {
+  return request<SavingsApplicationApprovalReceipt>(
+    `/api/v1/savings-applications/${encodeURIComponent(requestId)}/approve`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey,
+      },
+      body: JSON.stringify(body),
+    }
+  );
+}
+
+export async function rejectSavingsApplication(
+  requestId: string,
+  body: SavingsApplicationRejection,
+  idempotencyKey: string
+): Promise<SavingsApplicationRejectionReceipt> {
+  return request<SavingsApplicationRejectionReceipt>(
+    `/api/v1/savings-applications/${encodeURIComponent(requestId)}/reject`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey,
+      },
+      body: JSON.stringify(body),
+    }
+  );
+}
+
+export async function assignSavingsApplication(
+  requestId: string,
+  body: SavingsApplicationAssignment,
+  idempotencyKey: string
+): Promise<SavingsApplicationAssignmentReceipt> {
+  return request<SavingsApplicationAssignmentReceipt>(
+    `/api/v1/savings-applications/${encodeURIComponent(requestId)}/assign`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey,
+      },
+      body: JSON.stringify(body),
+    }
+  );
+}
+
+export async function withdrawSavingsApplication(
+  requestId: string,
+  body: SavingsApplicationWithdrawal,
+  idempotencyKey: string
+): Promise<SavingsApplicationWithdrawalReceipt> {
+  return request<SavingsApplicationWithdrawalReceipt>(
+    `/api/v1/savings-applications/${encodeURIComponent(requestId)}/withdraw`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey,
+      },
+      body: JSON.stringify(body),
+    }
+  );
+}
+
+// ============================================================================
 // Onboarding client request client (ticket B20)
 // ============================================================================
 
