@@ -7,8 +7,15 @@
 # Docker secrets at container startup.
 #
 #   docker build --platform linux/arm64 -t tovaryn/api:0.14.0-draft apps/api
+#   docker build --platform linux/arm64 --build-arg TOVARYN_VERSION=<git-sha> \
+#     -t tovaryn/api:<git-sha> apps/api
 
 FROM node:22-alpine AS builder
+
+ARG TOVARYN_VERSION=0.14.0-draft
+ENV TOVARYN_VERSION=$TOVARYN_VERSION
+
+WORKDIR /app
 
 WORKDIR /app
 
@@ -32,6 +39,9 @@ COPY packages/adapter-fineract/tsconfig.json packages/adapter-fineract/tsconfig.
 RUN npx tsc -p apps/api/tsconfig.json
 
 FROM node:22-alpine AS runner
+
+ARG TOVARYN_VERSION=0.14.0-draft
+ENV TOVARYN_VERSION=$TOVARYN_VERSION
 
 WORKDIR /app
 

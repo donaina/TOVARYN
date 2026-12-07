@@ -7,8 +7,13 @@
 # Docker secrets at container startup.
 #
 #   docker build --platform linux/arm64 -t tovaryn/worker:0.14.0-draft apps/worker
+#   docker build --platform linux/arm64 --build-arg TOVARYN_VERSION=<git-sha> \
+#     -t tovaryn/worker:<git-sha> apps/worker
 
 FROM node:22-alpine AS builder
+
+ARG TOVARYN_VERSION=0.14.0-draft
+ENV TOVARYN_VERSION=$TOVARYN_VERSION
 
 WORKDIR /app
 
@@ -29,6 +34,9 @@ COPY packages/contracts/tsconfig.json packages/contracts/tsconfig.json
 RUN npx tsc -p apps/worker/tsconfig.json
 
 FROM node:22-alpine AS runner
+
+ARG TOVARYN_VERSION=0.14.0-draft
+ENV TOVARYN_VERSION=$TOVARYN_VERSION
 
 WORKDIR /app
 

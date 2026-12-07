@@ -3,10 +3,14 @@
 # Next.js staff frontend for ARM64. Builds a standalone Next.js output so
 # the container runs only the production server (no dev dependencies at
 # runtime). Reads TOVARYN APIs through Caddy; never calls Fineract directly.
-#
 #   docker build --platform linux/arm64 -t tovaryn/web:0.14.0-draft apps/web
+#   docker build --platform linux/arm64 --build-arg TOVARYN_VERSION=<git-sha> \
+#     -t tovaryn/web:<git-sha> apps/web
 
 FROM node:22-alpine AS builder
+
+ARG TOVARYN_VERSION=0.14.0-draft
+ENV TOVARYN_VERSION=$TOVARYN_VERSION
 
 WORKDIR /app
 
@@ -29,6 +33,9 @@ COPY apps/web/public apps/web/public
 RUN npx next build
 
 FROM node:22-alpine AS runner
+
+ARG TOVARYN_VERSION=0.14.0-draft
+ENV TOVARYN_VERSION=$TOVARYN_VERSION
 
 WORKDIR /app
 
