@@ -485,6 +485,111 @@ export async function withdrawSavingsApplication(
 }
 
 // ============================================================================
+// Case management client (ticket B26)
+// ============================================================================
+
+export interface CaseWire {
+  id: string;
+  tenant_id: string;
+  case_type: string;
+  status: string;
+  priority: string;
+  summary: string | null;
+  assignee_subject: string | null;
+  customer_reference: string | null;
+  resolution_note: string | null;
+  linked_request_ids: string[];
+  version: number;
+  opened_at: string;
+  updated_at: string;
+  sla_due_at: string | null;
+  sla_state: string | null;
+  age_ms: number;
+  resolved_at: string | null;
+  closed_at: string | null;
+}
+
+export interface CasePage {
+  items: CaseWire[];
+  next_cursor: string | null;
+  has_more: boolean;
+  filters: Record<string, string>;
+}
+
+export interface CaseCreateRequest {
+  case_type: string;
+  summary: string;
+  priority?: string;
+  customer_reference?: string | null;
+  sla_due_at?: string | null;
+  request_id?: string | null;
+}
+
+export interface DashboardCounts {
+  tenant_id: string;
+  computed_at: string;
+  cases: {
+    total: number;
+    by_status: Record<string, number>;
+    by_sla_state: Record<string, number>;
+    by_age_bucket: Record<string, number>;
+  };
+  operational_requests: {
+    total: number;
+    by_status: Record<string, number>;
+  };
+}
+
+export async function listCases(
+  tenantId: string,
+  query: { status?: string; case_type?: string; assignee_subject?: string; limit?: number; cursor?: string } = {}
+): Promise<CasePage> {
+  const params = new URLSearchParams();
+  if (query.status) params.set("status", query.status);
+  if (query.case_type) params.set("case_type", query.case_type);
+  if (query.assignee_subject) params.set("assignee_subject", query.assignee_subject);
+  if (query.limit !== undefined) params.set("limit", String(query.limit));
+  if (query.cursor) params.set("cursor", query.cursor);
+  return request<CasePage>(
+    `/api/v1/tenants/${encodeURIComponent(tenantId)}/cases?${params}`
+  );
+}
+
+export async function getCase(caseId: string, tenantId: string): Promise<CaseWire> {
+  return request<CaseWire>(`/api/v1/tenants/${encodeURIComponent(tenantId)}/cases/${encodeURIComponent(caseId)}`);
+}
+
+export async function createCase(
+  tenantId: string,
+  body: CaseCreateRequest,
+  idempotencyKey: string
+): Promise<CaseWire> {
+  return request<CaseWire>(
+    `/api/v1/tenants/${encodeURIComponent(tenantId)}/cases`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey
+      },
+      body: JSON.stringify(body)
+    }
+  );
+}
+
+export async function getDashboardCounts(
+  tenantId: string,
+  query: { limit?: number; cursor?: string } = {}
+): Promise<DashboardCounts> {
+  const params = new URLSearchParams();
+  if (query.limit !== undefined) params.set("limit", String(query.limit));
+  if (query.cursor) params.set("cursor", query.cursor);
+  return request<DashboardCounts>(
+    `/api/v1/tenants/${encodeURIComponent(tenantId)}/dashboard/counts?${params}`
+  );
+}
+
+// ============================================================================
 // Onboarding client request client (ticket B20)
 // ============================================================================
 

@@ -125,7 +125,7 @@
     },
     {
       "path": "apps/api/src/app.ts",
-      "sha256": "5d252d1f56bd6bfe056ebd1727ae7e844e46847d388967a9bfe15fa22e020ea7"
+      "sha256": "a822107986e20504c882d2bb495295ca8c5b117ccffaf95bac0eccdb214e59c2"
     },
     {
       "path": "apps/api/src/auth/authorize.ts",
@@ -445,11 +445,11 @@
     },
     {
       "path": "apps/web/components/nav.tsx",
-      "sha256": "e14bd7e212a2e2921d2e66fdfe5e33744ce83b0e5b2a78eac2f4f3147dfe61f2"
+      "sha256": "73d827ee011565314c7551adf6a2f88eed941215aa922f31007cd7c73e9d414e"
     },
     {
       "path": "apps/web/lib/api.ts",
-      "sha256": "f538266b6b94d68131e5ef8076614f82eaa6d6eba3495d48720054a2a93103d2"
+      "sha256": "62f3462dd35d1a0772ae6c3d7f43f355a2dfb677c628fe9225d273f36cf235d7"
     },
     {
       "path": "apps/web/lib/auth.ts",
@@ -1534,6 +1534,10 @@
     {
       "path": "tests/api/errors.test.mjs",
       "sha256": "874617c64d05e01973a45b9bae530d351a193f30ee6a0932ef5230f2c0f1919e"
+    },
+    {
+      "path": "tests/api/fault-and-concurrency.test.mjs",
+      "sha256": "e87600473a9776268d419e68cad545ff0adfd818eb791acc4a16510e82b79eb1"
     },
     {
       "path": "tests/api/idempotency.test.mjs",
