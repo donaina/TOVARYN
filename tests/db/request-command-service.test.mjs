@@ -141,6 +141,15 @@ function idemCreate(
   };
 }
 
+async function requestRow(pool, id) {
+  const { rows } = await pool.query(
+    `SELECT status, version, decided_by, decision_note, outcome_status, command_payload
+       FROM operational_request WHERE id = $1`,
+    [id]
+  );
+  return rows[0];
+}
+
 async function insertRequest(
   pool,
   {
@@ -727,14 +736,14 @@ describe("request command service (PostgreSQL)", { skip: !hasDatabase }, () => {
     const req = await requestRow(pool, REQ);
     assert.equal(req.status, "REJECTED");
     assert.equal(req.version, 1);
-    assert.equal(req.decided_by, CHECKER_SUBJECT);
+    assert.equal(req.decided_by, staff.checker);
     assert.equal(req.decision_note, "Policy violation");
 
     // Audit event is written
     const audits = await auditRows(pool);
     assert.equal(audits.length, 1);
-    assert.equal(audits[0].event_type, "request.rejected");
-    assert.equal(audits[0].actor_subject, CHECKER_SUBJECT);
+    assert.equal(audits[0].action, "request.rejected");
+    assert.equal(audits[0].actor_id, CHECKER_SUBJECT);
     assert.equal(audits[0].correlation_id, "corr_reject-1");
 
     // Outbox event is written
@@ -847,6 +856,7 @@ describe("request command service (PostgreSQL)", { skip: !hasDatabase }, () => {
       TENANT,
       {
         customerId: "cust-1",
+        requestType: "PHONE_CHANGE",
         newPhone: "+2348000000000",
         reasonCode: "LOST_PHONE",
         evidenceReference: "EVID-001",
@@ -908,6 +918,7 @@ describe("request command service (PostgreSQL)", { skip: !hasDatabase }, () => {
       TENANT,
       {
         customerId: "cust-1",
+        requestType: "PHONE_CHANGE",
         newPhone: "+2348000000000",
         reasonCode: "LOST_PHONE",
         evidenceReference: "EVID-001",
@@ -923,6 +934,7 @@ describe("request command service (PostgreSQL)", { skip: !hasDatabase }, () => {
       TENANT,
       {
         customerId: "cust-1",
+        requestType: "PHONE_CHANGE",
         newPhone: "+2348000000000",
         reasonCode: "LOST_PHONE",
         evidenceReference: "EVID-001",
@@ -948,6 +960,7 @@ describe("request command service (PostgreSQL)", { skip: !hasDatabase }, () => {
       TENANT,
       {
         customerId: "cust-1",
+        requestType: "PHONE_CHANGE",
         newPhone: "+2348000000000",
         reasonCode: "LOST_PHONE",
         evidenceReference: "EVID-001",
@@ -961,6 +974,7 @@ describe("request command service (PostgreSQL)", { skip: !hasDatabase }, () => {
       TENANT,
       {
         customerId: "cust-1",
+        requestType: "PHONE_CHANGE",
         newPhone: "+2348111111111",
         reasonCode: "LOST_PHONE",
         evidenceReference: "EVID-001",
@@ -982,6 +996,7 @@ describe("request command service (PostgreSQL)", { skip: !hasDatabase }, () => {
       TENANT,
       {
         customerId: "cust-1",
+        requestType: "PHONE_CHANGE",
         newPhone: "+2348000000000",
         reasonCode: "LOST_PHONE",
         evidenceReference: "EVID-001"

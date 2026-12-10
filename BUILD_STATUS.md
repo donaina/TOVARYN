@@ -220,16 +220,19 @@ Found by an independent check of `main` at bb75887 (issue #124):
    recorded clean restore with recovery time, and VPS headroom with the stack
    running.
 4. **No CI run.** GitHub Actions remains unavailable; every result here is local.
-5. **B17 operator resolution is broken against a real database** (found while
-   building #126). `resolve` passes its SQL parameters shifted by one (`$3` is
-   never referenced), and the `enquire`/`resolve` outbox event types
-   (`operation.enquired`, `operation.resolved`) fail the three-part §4 naming
-   rule, so both commands throw. Route tests use fakes and did not catch it.
-   Tracked separately.
-6. **`npm run test:db` was already failing on `main`**: the migration test's
-   expected list stopped at 0013, cancelling the whole upgrade suite, and the
-   request-command and resolution DB tests have their own failures. #126 fixes
-   the list; the rest is tracked with gap 5.
+5. **B17 operator resolution was broken against a real database** (found while
+   building #126). `resolve` passed its SQL parameters shifted by one, the
+   `enquire`/`resolve` outbox event types failed the three-part §4 naming rule,
+   and a replayed resolve reported the resolver's staff id instead of their
+   subject. **Fixed by issue #128**: outbox events are now
+   `operation.resolution.enquired` / `operation.resolution.resolved` (audit
+   actions unchanged), and a contract test scans the API source so an invalid
+   outbox name fails `npm test` without a database.
+6. **`npm run test:db` was already failing on `main`.** #126 fixed the
+   migration list; #128 fixes the remaining fixture bugs (missing
+   `requestType`, swapped helper arguments, Date-vs-string and index-list
+   assertions). With both, `test:db` passes 272/272 on a disposable
+   PostgreSQL 16.
 7. **No worker runs in the Compose stack.** `tovaryn-worker` runs the
    `apps/worker` placeholder, which exits immediately. The Compose file also
    passes `FINERACT_AUTH_HEADER_FILE`, which the adapter does not read.
