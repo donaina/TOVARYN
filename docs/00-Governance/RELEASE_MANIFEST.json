@@ -37,7 +37,7 @@
     },
     {
       "path": "BUILD_STATUS.md",
-      "sha256": "77d1d95b02644db7f43766cb7a6186706c515a4b9e058181e88c4dc7cc863ee0"
+      "sha256": "bda8c5a50e2df32550216444a3d21ad50587b2d9683edb1fa770e34d9c3e83b4"
     },
     {
       "path": "CHANGELOG.md",
@@ -341,7 +341,7 @@
     },
     {
       "path": "apps/api/src/persistence/operation-resolution-service.ts",
-      "sha256": "c56a2f1edd26a031733ddb36d313201a3e83c45e004bc33a5d510d1249b598c7"
+      "sha256": "3a8ab52dd8ef040ec5aa9853bfeca1035df3eb28b7ce1f73e21c3ab3de08b004"
     },
     {
       "path": "apps/api/src/persistence/outbox-publisher.ts",
@@ -1764,6 +1764,10 @@
       "sha256": "4147c9e55105508cefb4d412fbff8d0174e28d79ba07d70b9842d56a7af7cbc0"
     },
     {
+      "path": "tests/contract/outbox-event-names.test.mjs",
+      "sha256": "227185161797b84c1c6c0d2b868c0a18c8a74e73500e848c9c069d08d0c83b71"
+    },
+    {
       "path": "tests/contract/probe.test.mjs",
       "sha256": "5ddde22954e03225d56aa94b7f3b575f547b8dee6ae474654bd9d6d00460fb30"
     },
@@ -1797,7 +1801,7 @@
     },
     {
       "path": "tests/db/migrations.test.mjs",
-      "sha256": "9daf7b37a180c7b5f3f9cb2e6a9a1c65c68a04ce36de0c601a7ff882f2a9a6d6"
+      "sha256": "3a33d4c5e7f6a7515db6b613274083599e04ecd4062ba4d072fb24ba5fe2b865"
     },
     {
       "path": "tests/db/notification-store.test.mjs",
@@ -1821,7 +1825,7 @@
     },
     {
       "path": "tests/db/operation-resolution-service.test.mjs",
-      "sha256": "a8f99c4fff6fe4553d7381ee20fc99537eb2eee67cccfdfaf2335ce0a98c584a"
+      "sha256": "54a84c3bc154ba251d6e2f2a66804ec66f73123a7ccc460889be585bd808da09"
     },
     {
       "path": "tests/db/outbox-publisher.test.mjs",
@@ -1829,7 +1833,7 @@
     },
     {
       "path": "tests/db/request-command-service.test.mjs",
-      "sha256": "0810c3ec0193f16b4e93861ef01b95b40885082964e0ac4ea34ec8668da91e24"
+      "sha256": "d0e17cc54b8df201e693bd2c939a038f159682b475579c00dd4fc2b95cf50eec"
     },
     {
       "path": "tests/db/request-read-store.test.mjs",
