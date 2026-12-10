@@ -5,6 +5,8 @@
 // descriptor declaration, dependency health observation, and read-method
 // implementations (customer.search, customer.read, account.list).
 
+import { readFileSync } from "node:fs";
+
 import type {
   CbaAdapter,
   CbaAdapterDescriptor,
@@ -64,6 +66,23 @@ export interface FineractAdapterOptions extends FineractAdapterConfig {
   clock?: () => string;
 }
 
+/**
+ * Read a mounted secret (e.g. a Docker secret under /run/secrets). A trailing
+ * newline from the file is dropped. A configured file that cannot be read or is
+ * empty is a configuration error, reported by `health()`, rather than a silent
+ * request without credentials. The value and its path are never logged.
+ */
+function readSecretFile(path: string): string {
+  let value: string;
+  try {
+    value = readFileSync(path, "utf8").replace(/\r?\n$/, "");
+  } catch {
+    throw new Error("Fineract auth header file is unreadable");
+  }
+  if (value === "") throw new Error("Fineract auth header file is empty");
+  return value;
+}
+
 export function resolveFineractConfig(
   options: FineractAdapterOptions = {},
   env: NodeJS.ProcessEnv = process.env
@@ -75,7 +94,7 @@ export function resolveFineractConfig(
   const baseUrl = options.baseUrl ?? env.FINERACT_BASE_URL;
   const tenantId = options.tenantId ?? env.FINERACT_TENANT;
   const timeoutMsRaw = options.timeoutMs ?? (env.FINERACT_TIMEOUT_MS ? Number(env.FINERACT_TIMEOUT_MS) : 10000);
-  const authHeader = options.authHeader ?? env.FINERACT_AUTH_HEADER;
+  let authHeader = options.authHeader ?? env.FINERACT_AUTH_HEADER;
 
   if (!baseUrl && !tenantId) {
     return { configured: false };
@@ -90,6 +109,9 @@ export function resolveFineractConfig(
       timeoutMs: timeoutMsRaw
     };
     validateFineractConnection(connection);
+    if (authHeader === undefined && env.FINERACT_AUTH_HEADER_FILE) {
+      authHeader = readSecretFile(env.FINERACT_AUTH_HEADER_FILE);
+    }
     if (authHeader && /[\r\n]/.test(authHeader)) {
       throw new Error("Invalid Fineract auth header");
     }

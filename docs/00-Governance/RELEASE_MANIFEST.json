@@ -37,7 +37,7 @@
     },
     {
       "path": "BUILD_STATUS.md",
-      "sha256": "bda8c5a50e2df32550216444a3d21ad50587b2d9683edb1fa770e34d9c3e83b4"
+      "sha256": "df38364b43b347d1c888ea54c57e194c6619c22c4581081c320eee5fd2ad9d0d"
     },
     {
       "path": "CHANGELOG.md",
@@ -121,11 +121,11 @@
     },
     {
       "path": "apps/api/Dockerfile",
-      "sha256": "4ef2014d6db695f560a60ea474a310b773d95aaefe3e4f45ebd53d2df5478b94"
+      "sha256": "a61872408dd92ba499e8f43f3b48ee9f89b7703c811ef314db5b1d63d2c84166"
     },
     {
       "path": "apps/api/package.json",
-      "sha256": "6b32a5b06af163d7b53ff06d782f2a7a53061a43cccb9aaba0bea3c7920225ba"
+      "sha256": "828bac7e68cc9ccf5471dd0f626c409e5074ec1ade49d030c5c6685be2c306ab"
     },
     {
       "path": "apps/api/src/app.ts",
@@ -148,8 +148,16 @@
       "sha256": "065b0a3a64f1704dbaf7a50bac1df0e63262a8a18039c84976fd778680b150e7"
     },
     {
+      "path": "apps/api/src/auth/verifier-from-env.ts",
+      "sha256": "b202f065354fac975e667fa50d7d5e1cf6eb6060b280ceb9757ec67c4fe441cb"
+    },
+    {
       "path": "apps/api/src/auth/verify.ts",
       "sha256": "693cfdf6408c565dc687e9936138321fc1d50f220e019b2c820707177ac0b17a"
+    },
+    {
+      "path": "apps/api/src/bootstrap.ts",
+      "sha256": "4b57fe21dbabd5eb9a77978a07758cc068911611a6b82a521c63e95d2d050fda"
     },
     {
       "path": "apps/api/src/domain/audit.ts",
@@ -281,7 +289,7 @@
     },
     {
       "path": "apps/api/src/index.ts",
-      "sha256": "140dd0ef6c4f9d183cf44ae533f1152bfb8b1c375168560fbbb61794a4294a4b"
+      "sha256": "1ac846a847940f42f644c78e9b83573e2b369c92ace5028c4d0ac00e9ed82224"
     },
     {
       "path": "apps/api/src/notifications/provider.ts",
@@ -1441,7 +1449,7 @@
     },
     {
       "path": "infra/compose/.env.example",
-      "sha256": "e7162ee119b55719a955964b89d0f8f5992d016539b87f82c8015388278b81be"
+      "sha256": "434eba6ade9e092f2cc461556d1a6604574fcb200911f40e73eefb404cb2f430"
     },
     {
       "path": "infra/compose/Caddyfile",
@@ -1449,7 +1457,7 @@
     },
     {
       "path": "infra/compose/README.md",
-      "sha256": "7ea307b68e12efd2a138b434db79b39be561ff1c5f27b307c68d97622364f981"
+      "sha256": "2be0612cc383ea07f87a637326936ea48a43bc6d7b5a860d4f81aec3e61007af"
     },
     {
       "path": "infra/compose/docker-compose.test.yml",
@@ -1457,7 +1465,7 @@
     },
     {
       "path": "infra/compose/docker-compose.yml",
-      "sha256": "ffc5a23cbb95888a1a75b85a68ea2a51b2a5cb814d95321799216f6eb28fc10f"
+      "sha256": "b4a8e83b24cb10853adfe3eee0fc5720f752d5b65df9d98b69fd07eb7c54b1be"
     },
     {
       "path": "infra/keycloak/README.md",
@@ -1481,7 +1489,7 @@
     },
     {
       "path": "ops/runbooks/operation-execution-worker.md",
-      "sha256": "84b8873754055dd2fcb07335a7c59b85f85b3256bafc20459d602c43b79b0dbf"
+      "sha256": "1ae8a7ce2196caff3e89cded611f3996d13aa699b35bc679f96c495c0741f543"
     },
     {
       "path": "package-lock.json",
@@ -1497,7 +1505,7 @@
     },
     {
       "path": "packages/adapter-fineract/src/index.ts",
-      "sha256": "951ea132bda36347c2dc0cd79ace009fb64631d5e71b647924bcc0cdc45c0f73"
+      "sha256": "773623399abf3f0ffc13eeb04087ade8bf44a0dde942ed130bafa4e152c7f93a"
     },
     {
       "path": "packages/adapter-fineract/src/probe.ts",
@@ -1748,12 +1756,16 @@
       "sha256": "5546d9bacf7d29a973f48b5ea522eff5c52bb057277316255d523286ba469024"
     },
     {
+      "path": "tests/api/verifier-from-env.test.mjs",
+      "sha256": "ace0d62e6524ccb461fd7789590dd9aba14032af9ebcd63a78b5b3761a4f2b36"
+    },
+    {
       "path": "tests/ci/ci-scripts.test.mjs",
       "sha256": "4b98a1ffc0656cc7e16dd1653ebacfbfafcfe2b496395373c8b4b12f2860e0b8"
     },
     {
       "path": "tests/contract/cba-adapter.test.mjs",
-      "sha256": "202fd3bdd6b0dcc497abcd8f1413ef0e2cf5443e37162516c028995630039ef5"
+      "sha256": "21c649127b885edea1252fba2e3bd31ab9193eb5111f66efceb96ab8be3ef5f3"
     },
     {
       "path": "tests/contract/cba-boundary.test.mjs",
@@ -1893,7 +1905,7 @@
     },
     {
       "path": "tests/infra/compose.test.mjs",
-      "sha256": "cbfdd6a3acf42d66f097f6e7d63654249cc3ccefc6cfb379ffaf37dc84243352"
+      "sha256": "29a089fde7e6d09184862ac9efdfa7109da62181a39f6b805216e26d16fad937"
     },
     {
       "path": "tests/infra/restore.test.mjs",

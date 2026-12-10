@@ -17,8 +17,6 @@ ENV TOVARYN_VERSION=$TOVARYN_VERSION
 
 WORKDIR /app
 
-WORKDIR /app
-
 # Install workspace dependencies (hoisted at root).
 COPY package.json package-lock.json ./
 COPY tsconfig.base.json turbo.json ./
@@ -36,7 +34,10 @@ COPY packages/adapter-fineract/src packages/adapter-fineract/src
 COPY packages/contracts/tsconfig.json packages/contracts/tsconfig.json
 COPY packages/adapter-fineract/tsconfig.json packages/adapter-fineract/tsconfig.json
 
-RUN npx tsc -p apps/api/tsconfig.json
+# Workspace packages first: the API compiles against their emitted types.
+RUN npx tsc -p packages/contracts/tsconfig.json \
+ && npx tsc -p packages/adapter-fineract/tsconfig.json \
+ && npx tsc -p apps/api/tsconfig.json
 
 FROM node:22-alpine AS runner
 
@@ -56,6 +57,12 @@ COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/apps/api/dist ./apps/api/dist
 COPY --from=builder /app/packages/contracts/dist ./packages/contracts/dist
 COPY --from=builder /app/packages/adapter-fineract/dist ./packages/adapter-fineract/dist
+# node_modules/@tovaryn/* are workspace symlinks; their package.json files
+# carry the entry points Node resolves at runtime.
+COPY --from=builder /app/packages/contracts/package.json ./packages/contracts/package.json
+COPY --from=builder /app/packages/adapter-fineract/package.json ./packages/adapter-fineract/package.json
+COPY --from=builder /app/apps/api/package.json ./apps/api/package.json
+COPY --from=builder /app/package.json ./package.json
 
 USER tovaryn
 
