@@ -150,7 +150,7 @@ services:
     networks:
       - tovaryn_integration
       - tovaryn_data
-    ports:
+    ports: []
       # Keycloak HTTP port is NOT published to the host. Caddy proxies
       # /auth over the internal network. Admin console is not exposed.
     healthcheck:
@@ -189,7 +189,7 @@ services:
     networks:
       - tovaryn_integration
       - tovaryn_data
-    ports:
+    ports: []
       # Fineract ports are NOT published to the host. The adapter reaches
       # Fineract over the internal Docker network only.
     healthcheck:
@@ -204,10 +204,10 @@ services:
   # TypeScript Node.js API. Reads TOVARYN database and (when configured)
   # probes the Fineract adapter for core-banking health. No direct CBA writes.
   tovaryn-api:
+    platform: linux/arm64
     build:
       context: ..
       dockerfile: apps/api/Dockerfile
-      platform: linux/arm64
     container_name: tovaryn-api
     depends_on:
       db-tovaryn:
@@ -216,6 +216,17 @@ services:
         condition: service_healthy
     environment:
       PORT: 4311
+      # The image binds loopback by default; inside its container the API must
+      # listen on all interfaces so Caddy can reach it. No host port is mapped.
+      API_HOST: 0.0.0.0
+      # Signed tokens only. The dev stub is refused when NODE_ENV=production.
+      # OIDC_ISSUER is the issuer URL as Keycloak puts it in tokens (its public
+      # URL); keys are fetched over the private integration network.
+      TOVARYN_AUTH_MODE: oidc
+      OIDC_ISSUER: ${OIDC_ISSUER:?set OIDC_ISSUER in .env}
+      OIDC_AUDIENCE: ${OIDC_AUDIENCE:-tovaryn-api}
+      OIDC_JWKS_URL: http://keycloak:8080/realms/${KEYCLOAK_REALM:-tovaryn}/protocol/openid-connect/certs
+      OIDC_ALLOW_HTTP_JWKS: "true"
       DATABASE_URL: postgres://tovaryn:${DB_PASSWORD}@db-tovaryn:5432/tovaryn
       CBA_ADAPTER: fineract
       FINERACT_BASE_URL: https://fineract:8443/fineract-provider/api/v1/
@@ -230,27 +241,30 @@ services:
       - tovaryn_app
       - tovaryn_data
       - tovaryn_integration
-    ports:
+    ports: []
       # API port is NOT published to the host. Caddy proxies /api over the
       # internal app network only.
     healthcheck:
-      test: ["CMD-SHELL", "wget --quiet --tries=1 --spider http://localhost:4311/health/live || exit 1"]
+      test: ["CMD-SHELL", "wget --quiet --tries=1 --spider http://127.0.0.1:4311/health/live || exit 1"]
       interval: 5s
       timeout: 3s
       retries: 30
       start_period: 10s
     restart: unless-stopped
 
-  # ── TOVARYN worker ────────────────────────────────────────────────────
-  # Durable background worker (notification dispatcher, operation resolution
-  # alert loop, …). Shares TOVARYN data contracts with the API but runs as a
-  # distinct process with its own role.
+  # ── TOVARYN workers ───────────────────────────────────────────────────
+  # Each worker is a separate process from the API image (its runtime lives in
+  # apps/api/src/worker). None opens a port. apps/worker is still only a
+  # placeholder and is not deployed.
+  #
+  # tovaryn-worker: notification dispatcher (outbox → notifications).
   tovaryn-worker:
+    platform: linux/arm64
     build:
       context: ..
-      dockerfile: apps/worker/Dockerfile
-      platform: linux/arm64
+      dockerfile: apps/api/Dockerfile
     container_name: tovaryn-worker
+    command: ["node", "apps/api/dist/worker/notification-worker-main.js"]
     depends_on:
       tovaryn-api:
         condition: service_healthy
@@ -273,15 +287,91 @@ services:
     secrets:
       - DB_PASSWORD
     networks:
-      - tovaryn_app
       - tovaryn_data
-    ports:
+    ports: []
       # Worker opens no port.
     healthcheck:
-      test: ["CMD-SHELL", "test -f /app/apps/worker/dist/index.js || exit 1"]
-      interval: 10s
+      # The worker loop is PID 1; the container exits (and restarts) if it dies.
+      test: ["CMD-SHELL", "kill -0 1"]
+      interval: 30s
       timeout: 3s
-      retries: 5
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+
+  # tovaryn-operation-resolution-worker: raises alerts for UNKNOWN operations
+  # (B17). Reads and writes TOVARYN only; never calls the CBA.
+  tovaryn-operation-resolution-worker:
+    platform: linux/arm64
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    container_name: tovaryn-operation-resolution-worker
+    command: ["node", "apps/api/dist/worker/operation-resolution-worker-main.js"]
+    depends_on:
+      db-tovaryn:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://tovaryn:${DB_PASSWORD}@db-tovaryn:5432/tovaryn
+      OPERATION_RESOLUTION_TENANT_ID: ${TOVARYN_TENANT_ID:?set TOVARYN_TENANT_ID in .env}
+      OPERATION_RESOLUTION_WORKER_ID: tovaryn-operation-resolution-1
+      NODE_ENV: production
+    secrets:
+      - DB_PASSWORD
+    networks:
+      - tovaryn_data
+    ports: []
+      # Worker opens no port.
+    healthcheck:
+      test: ["CMD-SHELL", "kill -0 1"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+
+  # tovaryn-operation-execution-worker: executes APPROVED requests against the
+  # CBA (issue #126). It performs core-banking WRITES, so it is behind the
+  # `cba-writes` profile and does not start with a plain `docker compose up`.
+  # Enable it only after the deployed-version contract probes are recorded and
+  # the institution has approved writes:
+  #   docker compose --profile cba-writes up -d tovaryn-operation-execution-worker
+  # See ops/runbooks/operation-execution-worker.md.
+  tovaryn-operation-execution-worker:
+    profiles: ["cba-writes"]
+    platform: linux/arm64
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    container_name: tovaryn-operation-execution-worker
+    command: ["node", "apps/api/dist/worker/operation-execution-worker-main.js"]
+    depends_on:
+      db-tovaryn:
+        condition: service_healthy
+      fineract:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://tovaryn:${DB_PASSWORD}@db-tovaryn:5432/tovaryn
+      OPERATION_EXECUTION_TENANT_ID: ${TOVARYN_TENANT_ID:?set TOVARYN_TENANT_ID in .env}
+      OPERATION_EXECUTION_WORKER_ID: tovaryn-operation-execution-1
+      CBA_ADAPTER: fineract
+      FINERACT_BASE_URL: https://fineract:8443/fineract-provider/api/v1/
+      FINERACT_TENANT: default
+      FINERACT_AUTH_HEADER_FILE: /run/secrets/FINERACT_AUTH_HEADER
+      NODE_ENV: production
+    secrets:
+      - DB_PASSWORD
+      - FINERACT_AUTH_HEADER
+    networks:
+      - tovaryn_data
+      - tovaryn_integration
+    ports: []
+      # Worker opens no port.
+    healthcheck:
+      test: ["CMD-SHELL", "kill -0 1"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
       start_period: 10s
     restart: unless-stopped
 
@@ -289,10 +379,10 @@ services:
   # Staff web frontend. Reads TOVARYN APIs only through Caddy; never calls
   # Fineract directly. Included for completeness of the reference stack.
   tovaryn-web:
+    platform: linux/arm64
     build:
       context: ..
       dockerfile: apps/web/Dockerfile
-      platform: linux/arm64
     container_name: tovaryn-web
     depends_on:
       tovaryn-api:
@@ -303,7 +393,7 @@ services:
     networks:
       - tovaryn_app
       - tovaryn_public
-    ports:
+    ports: []
       # Web port is NOT published to the host. Caddy proxies /web over the
       # internal app network only.
     healthcheck:

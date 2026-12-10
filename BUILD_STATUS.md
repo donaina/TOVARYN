@@ -213,9 +213,12 @@ Found by an independent check of `main` at bb75887 (issue #124):
    or `external_link` rows, so the B17 UNKNOWN-resolution path has no source of
    UNKNOWN operations outside tests. **Addressed by issue #126** (see below);
    still unverified against a live Fineract and not deployed.
-2. **Dev token verifier in the API entry point.** `apps/api/src/index.ts` uses
-   `createDevVerifier()` for every mounted route and does not refuse it in
-   production. Blocks any non-local deployment until B08b or a startup guard.
+2. **Dev token verifier in the API entry point.** The API used
+   `createDevVerifier()` for every route, in any environment. **Fixed by issue
+   #130**: the API refuses to start without
+   `TOVARYN_AUTH_MODE`, refuses `dev` when `NODE_ENV=production`, and in `oidc`
+   mode verifies signed JWTs. The Keycloak realm, clients and claim mapping
+   (B08b) still do not exist, so no real token verifies yet.
 3. **Gate G4 evidence missing:** J1–J6 against the deployed VPS stack, a
    recorded clean restore with recovery time, and VPS headroom with the stack
    running.
@@ -233,9 +236,17 @@ Found by an independent check of `main` at bb75887 (issue #124):
    `requestType`, swapped helper arguments, Date-vs-string and index-list
    assertions). With both, `test:db` passes 272/272 on a disposable
    PostgreSQL 16.
-7. **No worker runs in the Compose stack.** `tovaryn-worker` runs the
-   `apps/worker` placeholder, which exits immediately. The Compose file also
-   passes `FINERACT_AUTH_HEADER_FILE`, which the adapter does not read.
+7. **No worker ran in the Compose stack, and the stack could not start.**
+   Found while fixing auth: `docker compose config` rejected the file
+   (`platform` inside `build:`, `ports:` set to null), the API image failed to
+   compile (packages were not built first), the API listened on loopback only
+   so Caddy could not reach it, and its healthcheck probed `localhost`, which
+   resolves to IPv6 in Alpine. **Fixed by issue #130**: all of the
+   above, real notification and resolution workers, the execution worker behind
+   the `cba-writes` profile, and `FINERACT_AUTH_HEADER_FILE` support in the
+   adapter. Verified by `docker compose config` and by building and starting
+   the API image locally (emulated arm64); the full stack has not run on the
+   VPS.
 
 ## Approval→execution worker (issue #126)
 

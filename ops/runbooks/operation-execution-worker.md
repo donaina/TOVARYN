@@ -95,10 +95,12 @@ stored command, customer data or CBA responses.
 
 ## Known limits
 
-- Not wired into `infra/compose/docker-compose.yml`. The existing
-  `tovaryn-worker` container runs the `apps/worker` placeholder, which exits
-  immediately; deploying any worker needs its own change and a VPS run.
+- In Compose it is `tovaryn-operation-execution-worker`, behind the
+  `cba-writes` profile: a plain `docker compose up` does not start it. Start it
+  only after the deployed-version contract probes are recorded and writes are
+  approved: `docker compose --profile cba-writes up -d tovaryn-operation-execution-worker`.
 - An operator resolving an onboarding or savings UNKNOWN as SUCCEEDED (B17) does
   not create the external link or set the customer reference.
-- `FINERACT_AUTH_HEADER_FILE` (used in Compose) is not read by the adapter, which
-  reads `FINERACT_AUTH_HEADER`.
+- The adapter reads its auth header from `FINERACT_AUTH_HEADER`, or from the
+  file named by `FINERACT_AUTH_HEADER_FILE` (the Compose secret). A configured
+  file that is missing or empty makes `health()` report a configuration error.

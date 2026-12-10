@@ -558,3 +558,28 @@ test("changePhone transport error is classified as transport_error", async () =>
     (err) => err.type === "transport_error"
   );
 });
+
+test("resolveFineractConfig reads the auth header from a mounted secret file", async () => {
+  const { mkdtempSync, writeFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const dir = mkdtempSync(join(tmpdir(), "tovaryn-secret-"));
+  const file = join(dir, "FINERACT_AUTH_HEADER");
+  writeFileSync(file, "Basic c3ludGhldGljOnN5bnRoZXRpYw==\n");
+  const base = { FINERACT_BASE_URL: "https://cba.example.test/api/v1/", FINERACT_TENANT: "default" };
+
+  const fromFile = resolveFineractConfig({}, { ...base, FINERACT_AUTH_HEADER_FILE: file });
+  assert.equal(fromFile.error, undefined);
+  assert.equal(fromFile.connection.authHeader, "Basic c3ludGhldGljOnN5bnRoZXRpYw==");
+
+  // An explicit header wins over the file.
+  const explicit = resolveFineractConfig({}, { ...base, FINERACT_AUTH_HEADER: "Basic eA==", FINERACT_AUTH_HEADER_FILE: file });
+  assert.equal(explicit.connection.authHeader, "Basic eA==");
+
+  // A configured but missing or empty file is an error, never a silent no-auth call.
+  const missing = resolveFineractConfig({}, { ...base, FINERACT_AUTH_HEADER_FILE: join(dir, "absent") });
+  assert.match(missing.error, /unreadable/);
+  assert.ok(!missing.error.includes(dir), "error must not leak the secret path");
+  writeFileSync(file, "\n");
+  assert.match(resolveFineractConfig({}, { ...base, FINERACT_AUTH_HEADER_FILE: file }).error, /empty/);
+});
