@@ -37,7 +37,7 @@
     },
     {
       "path": "BUILD_STATUS.md",
-      "sha256": "27d3192f2b41a76393627a157151587f264960337eba475dd3d6fcaf43fb0c7c"
+      "sha256": "ecb16ca62dfc151064dcb7c854ef2a9251a869c86531f4f08cb09d65ce2a3946"
     },
     {
       "path": "CHANGELOG.md",
@@ -1346,6 +1346,10 @@
     {
       "path": "docs/10-Operations/14-Operational_Readiness_Review.md",
       "sha256": "dc32147be91173db3e10123baa85b57bf755a4c5cf323be9a68b854bd0dbe692"
+    },
+    {
+      "path": "docs/10-Operations/15-Release_Review.md",
+      "sha256": "03210f35a1cfaeb528fde4fcdf0661f7080385932dde0f72a31af2c7dd14374a"
     },
     {
       "path": "docs/10-Operations/CHANGELOG.md",
