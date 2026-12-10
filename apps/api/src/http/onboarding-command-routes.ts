@@ -39,6 +39,7 @@ import type { TokenVerifier } from "../auth/verify.js";
 import { validateIdempotencyKey, requestFingerprint } from "../domain/idempotency.js";
 import type { RequestCommandIdempotency } from "../domain/request-workflow.js";
 import type { RequestCommandError, RequestCommandService } from "../persistence/request-command-service.js";
+import { onboardingClientPayload } from "../domain/operation-execution.js";
 import { correlationIdOf } from "./correlation.js";
 import { workflowErrorToApiError, idempotencyKeyErrorToApiError } from "./domain-error-mapping.js";
 import {
@@ -538,9 +539,16 @@ export function mountOnboardingCommandRoutes(app: Express, options: OnboardingCo
         return;
       }
 
+      if (result.operationId === undefined) {
+        // Unreachable through this route: it only creates executable request
+        // types. Never report a request id as an operation id (issue #126).
+        next(new Error("approved request has no operation"));
+        return;
+      }
+
       res.status(202).json({
         request_id: result.state.requestId,
-        operation_id: result.state.requestId,
+        operation_id: result.operationId,
         status: "PENDING",
         request_version: result.state.version,
         ...(correlationId === null ? {} : { correlation_id: correlationId })
@@ -567,7 +575,12 @@ export function mountOnboardingCommandRoutes(app: Express, options: OnboardingCo
         tenant_id: principal.tenantId,
         firstname: parsed.firstname,
         lastname: parsed.lastname,
+        active: parsed.active,
         office_id: parsed.officeId,
+        legal_form_id: parsed.legalFormId,
+        date_format: parsed.dateFormat,
+        activation_date: parsed.activationDate,
+        locale: parsed.locale,
         evidence_reference: parsed.evidenceReference,
         reason_code: parsed.reasonCode
       });
@@ -581,8 +594,19 @@ export function mountOnboardingCommandRoutes(app: Express, options: OnboardingCo
         principal,
         principal.tenantId,
         {
-          customerId: parsed.firstname,
+          // No CBA client exists yet; the execution worker links it on success.
+          customerId: null,
           newPhone: null,
+          commandPayload: onboardingClientPayload({
+            firstname: parsed.firstname,
+            lastname: parsed.lastname,
+            active: parsed.active,
+            officeId: parsed.officeId,
+            legalFormId: parsed.legalFormId,
+            dateFormat: parsed.dateFormat,
+            activationDate: parsed.activationDate,
+            locale: parsed.locale
+          }),
           reasonCode: parsed.reasonCode,
           evidenceReference: parsed.evidenceReference,
           requestType: "ONBOARDING_CLIENT",

@@ -21,6 +21,8 @@
     "dev:web": "npm run dev --workspace @tovaryn/web",
     "dev:notification-worker": "npm run dev:notification-worker --workspace @tovaryn/api",
     "start:notification-worker": "npm run start:notification-worker --workspace @tovaryn/api",
+    "dev:operation-execution-worker": "npm run dev:operation-execution-worker --workspace @tovaryn/api",
+    "start:operation-execution-worker": "npm run start:operation-execution-worker --workspace @tovaryn/api",
     "notification-worker:status": "node apps/api/dist/worker/notification-worker-status-cli.js",
     "retention:audit:status": "node apps/api/dist/worker/retention-status-cli.js",
     "manifest:release": "node scripts/generate-release-manifest.mjs",
