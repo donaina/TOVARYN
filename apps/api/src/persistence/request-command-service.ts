@@ -16,7 +16,7 @@
 // replay of an effect that never happened (§15).
 
 import { randomUUID } from "node:crypto";
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 
 import type { Principal } from "../auth/model.js";
 import type {
@@ -24,6 +24,11 @@ import type {
   RequestWorkflowState,
   WorkflowServiceError
 } from "../domain/request-workflow.js";
+import {
+  isExecutableRequestType,
+  OPERATION_TYPE,
+  phoneChangePayload
+} from "../domain/operation-execution.js";
 import { appendAuditEvent } from "./audit-store.js";
 import { withIdempotency, type IdempotencyClaim } from "./idempotency-store.js";
 import { enqueueEvent } from "./outbox-store.js";
@@ -35,8 +40,16 @@ import {
 } from "./request-workflow-store.js";
 
 export interface CreateRequestInput {
-  customerId: string;
+  /** CBA client reference. Null when the request creates the client (onboarding). */
+  customerId: string | null;
+  /** Phone-change shorthand; ignored when `commandPayload` is given. */
   newPhone: string | null;
+  /**
+   * Validated CBA-bound command parameters (issue #126). Stored in
+   * `operational_request.command_payload` and executed after approval. May hold
+   * personal data, so it is never copied into audit, outbox or logs.
+   */
+  commandPayload?: Record<string, unknown> | null;
   reasonCode: string;
   evidenceReference: string;
   requestType: string;
@@ -91,7 +104,13 @@ export type RequestCommandError =
     };
 
 export type RequestCommandResult =
-  | { ok: true; state: RequestWorkflowState; replayed: boolean }
+  | {
+      ok: true;
+      state: RequestWorkflowState;
+      replayed: boolean;
+      /** Set by approve: the operation created to execute the approved request. */
+      operationId?: string;
+    }
   | { ok: false; error: RequestCommandError };
 
 export interface RequestCommandService {
@@ -153,6 +172,87 @@ function claimFor(
   };
 }
 
+/**
+ * Create the operation that will execute an approved request (issue #126).
+ *
+ * Runs inside the approval transaction. A request type with no CBA execution
+ * (none today, but the vocabulary is open) creates nothing. The partial
+ * unique index on live (PENDING/RUNNING) operations turns a racing second
+ * insert into a rollback rather than a second write. The audit and outbox evidence carry identifiers only,
+ * never the stored command payload.
+ */
+async function createOperationForApproval(
+  client: PoolClient,
+  actorSubject: string,
+  tenantId: string,
+  requestId: string,
+  occurredAt: string,
+  correlationId: string | null
+): Promise<string | undefined> {
+  const { rows } = await client.query<{ request_type: string }>(
+    `SELECT request_type FROM operational_request WHERE id = $1 AND tenant_id = $2`,
+    [requestId, tenantId]
+  );
+  const requestType = rows[0]?.request_type;
+  if (requestType === undefined || !isExecutableRequestType(requestType)) return undefined;
+
+  const operationId = randomUUID();
+  const operationType = OPERATION_TYPE[requestType];
+
+  await client.query(
+    `INSERT INTO operation (id, tenant_id, request_id, operation_type, status, attempt_count,
+                            created_at, updated_at)
+     VALUES ($1, $2, $3, $4, 'PENDING', 0, $5, $5)`,
+    [operationId, tenantId, requestId, operationType, occurredAt]
+  );
+  await client.query(
+    `UPDATE operational_request SET outcome_status = 'PENDING'
+      WHERE id = $1 AND tenant_id = $2 AND outcome_status = 'NOT_ATTEMPTED'`,
+    [requestId, tenantId]
+  );
+
+  const correlation = correlationId !== null && correlationId.trim() !== "" ? correlationId : requestId;
+
+  await appendAuditEvent(client, {
+    scope: "TENANT",
+    tenantId,
+    eventType: "BUSINESS_CONTROL",
+    action: "operation.execution.created",
+    outcome: "SUCCEEDED",
+    actor: { type: "USER", id: actorSubject },
+    resourceType: "OPERATION",
+    resourceId: operationId,
+    sourceModule: "tovaryn-api",
+    occurredAt,
+    correlationId: correlation,
+    requestId,
+    reason: null,
+    beforeState: null,
+    afterState: { status: "PENDING", operation_type: operationType, attempt_count: 0 },
+    metadata: { request_id: requestId, request_type: requestType }
+  });
+
+  await enqueueEvent(client, {
+    tenantId,
+    aggregateType: "OPERATION",
+    aggregateId: operationId,
+    eventType: "operation.execution.created",
+    eventVersion: "1.0",
+    producer: "tovaryn-api",
+    occurredAt,
+    correlationId: correlation,
+    causationId: null,
+    payload: {
+      operation_id: operationId,
+      request_id: requestId,
+      operation_type: operationType,
+      status: "PENDING"
+    }
+  });
+
+  return operationId;
+}
+
 export function createRequestCommandService(pool: Pool): RequestCommandService {
   const repository = createRequestWorkflowRepository(pool);
 
@@ -176,15 +276,20 @@ export function createRequestCommandService(pool: Pool): RequestCommandService {
             const requestId = randomUUID();
             const branchReference = principal.branchIds?.[0] ?? null;
             const occurredAt = new Date(idempotency.at).toISOString();
+            const commandPayload =
+              input.commandPayload ??
+              (input.requestType === "PHONE_CHANGE" && input.newPhone !== null
+                ? phoneChangePayload(input.newPhone)
+                : null);
 
             await client.query(
               `INSERT INTO operational_request (
                  id, tenant_id, request_type, customer_reference, status, outcome_status,
                  priority, created_by, created_at, updated_at, evidence_reference, version,
-                 branch_reference
+                 branch_reference, command_payload
                ) VALUES (
                  $1, $2, $3, $4, 'PENDING_APPROVAL', 'NOT_ATTEMPTED',
-                 'NORMAL', $5, $6, $6, $7, 0, $8
+                 'NORMAL', $5, $6, $6, $7, 0, $8, $9
                )`,
               [
                 requestId,
@@ -194,7 +299,8 @@ export function createRequestCommandService(pool: Pool): RequestCommandService {
                 staffId,
                 occurredAt,
                 input.evidenceReference,
-                branchReference
+                branchReference,
+                commandPayload === null ? null : JSON.stringify(commandPayload)
               ]
             );
 
@@ -224,7 +330,7 @@ export function createRequestCommandService(pool: Pool): RequestCommandService {
                 status: "PENDING_APPROVAL",
                 version: 0,
                 customer_reference: input.customerId,
-                request_type: "PHONE_CHANGE"
+                request_type: input.requestType
               },
               metadata: {
                 action: "create",
@@ -440,6 +546,7 @@ export function createRequestCommandService(pool: Pool): RequestCommandService {
     async approve(principal, tenantId, requestId, input, idempotency) {
       try {
         let applied: RequestWorkflowState | undefined;
+        let operationId: string | undefined;
 
         const outcome = await withIdempotency(
           pool,
@@ -463,6 +570,16 @@ export function createRequestCommandService(pool: Pool): RequestCommandService {
             if (!result.ok) throw new RequestWorkflowRuleError(result.error);
 
             applied = result.state;
+            // Same transaction as the approval: an approved executable request
+            // always has exactly one PENDING operation, or neither exists.
+            operationId = await createOperationForApproval(
+              client,
+              principal.subject,
+              tenantId,
+              requestId,
+              new Date(idempotency.at).toISOString(),
+              input.correlationId ?? null
+            );
             return { requestId, responseReference: requestId };
           }
         );
@@ -471,7 +588,12 @@ export function createRequestCommandService(pool: Pool): RequestCommandService {
           if (applied === undefined) {
             return { ok: false, error: { kind: "idempotency", outcome: "unknown_outcome" } };
           }
-          return { ok: true, state: applied, replayed: false };
+          return {
+            ok: true,
+            state: applied,
+            replayed: false,
+            ...(operationId === undefined ? {} : { operationId })
+          };
         }
 
         if (outcome.outcome === "replayed") {
@@ -486,7 +608,17 @@ export function createRequestCommandService(pool: Pool): RequestCommandService {
               }
             };
           }
-          return { ok: true, state, replayed: true };
+          const existing = await pool.query<{ id: string }>(
+            `SELECT id FROM operation WHERE tenant_id = $1 AND request_id = $2`,
+            [tenantId, reference]
+          );
+          const replayedOperationId = existing.rows[0]?.id;
+          return {
+            ok: true,
+            state,
+            replayed: true,
+            ...(replayedOperationId === undefined ? {} : { operationId: replayedOperationId })
+          };
         }
 
         return { ok: false, error: { kind: "idempotency", outcome: outcome.outcome } };

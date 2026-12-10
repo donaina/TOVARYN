@@ -615,9 +615,16 @@ export function mountRequestCommandRoutes(app: Express, options: RequestCommandR
         return;
       }
 
+      if (result.operationId === undefined) {
+        // Unreachable through this route: it only creates executable request
+        // types. Never report a request id as an operation id (issue #126).
+        next(new Error("approved request has no operation"));
+        return;
+      }
+
       res.status(202).json({
         request_id: result.state.requestId,
-        operation_id: result.state.requestId,
+        operation_id: result.operationId,
         status: "PENDING",
         request_version: result.state.version,
         ...(correlationId === null ? {} : { correlation_id: correlationId })

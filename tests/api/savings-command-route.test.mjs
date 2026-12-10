@@ -14,6 +14,7 @@ import { requestFingerprint } from "../../apps/api/src/domain/idempotency.ts";
 
 const TENANT = "11111111-1111-1111-1111-111111111111";
 const REQUEST_ID = "22222222-0000-0000-0000-000000000002";
+const OPERATION_ID = "33333333-0000-0000-0000-000000000003";
 const AT = "2026-12-06T10:00:00.000Z";
 const KEY = "savings-key-0001";
 
@@ -110,7 +111,8 @@ function fakeService(overrides = {}) {
             decisionNote: "Verified against ID document",
             version: 2
           }),
-          replayed: false
+          replayed: false,
+          operationId: OPERATION_ID
         }
       );
     }
@@ -815,7 +817,7 @@ test("approval normalizes the body, fingerprints it and returns 202 receipt", as
     assert.equal(res.headers.get("x-correlation-id"), "corr_approve-1");
     assert.deepEqual(await res.json(), {
       request_id: REQUEST_ID,
-      operation_id: REQUEST_ID,
+      operation_id: OPERATION_ID,
       status: "PENDING",
       request_version: 2,
       correlation_id: "corr_approve-1"
@@ -851,7 +853,8 @@ test("a replayed approval returns the same 202 receipt shape", async () => {
     approve: {
       ok: true,
       state: state({ status: "APPROVED", decidedBy: "staff-checker-1", decisionNote: "Docs OK", version: 3 }),
-      replayed: true
+      replayed: true,
+      operationId: OPERATION_ID
     }
   });
   const verifier = { verify: async () => principal({ permissions: ["workflow.approve"] }) };
@@ -866,7 +869,7 @@ test("a replayed approval returns the same 202 receipt shape", async () => {
     assert.equal(res.status, 202);
     assert.deepEqual(await res.json(), {
       request_id: REQUEST_ID,
-      operation_id: REQUEST_ID,
+      operation_id: OPERATION_ID,
       status: "PENDING",
       request_version: 3,
       correlation_id: "corr_approve-2"
@@ -1007,6 +1010,13 @@ test("creation normalizes the body, fingerprints it and returns 201 receipt", as
   assert.deepEqual(input, {
     customerId: "1001",
     newPhone: null,
+    commandPayload: {
+      client_id: 1001,
+      product_id: 201,
+      date_format: "dd MM yyyy",
+      locale: "en",
+      submitted_on_date: "2026-12-06"
+    },
     reasonCode: "NEW_ACCOUNT",
     evidenceReference: "EVID-DOC-001",
     requestType: "SAVINGS_APPLICATION",
@@ -1021,6 +1031,9 @@ test("creation normalizes the body, fingerprints it and returns 201 receipt", as
       tenant_id: TENANT,
       client_id: 1001,
       product_id: 201,
+      date_format: "dd MM yyyy",
+      locale: "en",
+      submitted_on_date: "2026-12-06",
       evidence_reference: "EVID-DOC-001",
       reason_code: "NEW_ACCOUNT"
     })
@@ -1108,4 +1121,27 @@ test("create idempotency failures map to conflict codes, never a fresh effect", 
       assert.equal((await res.json()).error.code, code, outcome);
     });
   }
+});
+
+test("approval never reports the request id as an operation id when no operation exists", async () => {
+  const { service } = fakeService({
+    approve: {
+      ok: true,
+      state: state({ status: "APPROVED", decidedBy: "staff-checker-1", decisionNote: "Docs OK", version: 2 }),
+      replayed: false
+    }
+  });
+  const verifier = { verify: async () => principal({ permissions: ["workflow.approve"] }) };
+
+  await withServer(service, verifier, async (base) => {
+    const res = await fetch(approveUrl(base), {
+      method: "POST",
+      headers: { ...auth(KEY, "corr_approve-noop"), "content-type": "application/json" },
+      body: JSON.stringify(approveBody())
+    });
+    assert.equal(res.status, 500);
+    const body = await res.json();
+    assert.equal(body.error.code, "BANKOS_INTERNAL_ERROR");
+    assert.ok(!JSON.stringify(body).includes(REQUEST_ID));
+  });
 });

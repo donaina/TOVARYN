@@ -101,7 +101,9 @@ describe("migrations applied to a database that already has data", { skip: !hasD
       "0010_notification_core.sql",
       "0011_retention_policy_and_hold.sql",
       "0012_audit_recorded_time_index.sql",
-      "0013_external_links.sql"
+      "0013_external_links.sql",
+      "0014_operation_resolution.sql",
+      "0015_operation_execution.sql"
     ]);
   });
 

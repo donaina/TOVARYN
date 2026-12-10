@@ -37,7 +37,7 @@
     },
     {
       "path": "BUILD_STATUS.md",
-      "sha256": "ecb16ca62dfc151064dcb7c854ef2a9251a869c86531f4f08cb09d65ce2a3946"
+      "sha256": "77d1d95b02644db7f43766cb7a6186706c515a4b9e058181e88c4dc7cc863ee0"
     },
     {
       "path": "CHANGELOG.md",
@@ -125,7 +125,7 @@
     },
     {
       "path": "apps/api/package.json",
-      "sha256": "b5688252243e8599123c6605e7b8d3120f8c79dfac417adbea21efe494bf8619"
+      "sha256": "6b32a5b06af163d7b53ff06d782f2a7a53061a43cccb9aaba0bea3c7920225ba"
     },
     {
       "path": "apps/api/src/app.ts",
@@ -182,6 +182,10 @@
     {
       "path": "apps/api/src/domain/onboarding-policy.ts",
       "sha256": "a802df95923667ddfaf61c664b480b8c76132adf21e40e80bde1341453bdb3ee"
+    },
+    {
+      "path": "apps/api/src/domain/operation-execution.ts",
+      "sha256": "fe1e11d0ad8ede5c40a4fc3570077edc225bc96244eff635f72b462c0a59474a"
     },
     {
       "path": "apps/api/src/domain/operation-read.ts",
@@ -249,7 +253,7 @@
     },
     {
       "path": "apps/api/src/http/onboarding-command-routes.ts",
-      "sha256": "8c04b07aabd5e88377b928621c8c228828b3faaa7567965bab04c2fe4130ed79"
+      "sha256": "ba2a9077a0f79436a70d81f185384b4e8130826fed70f3c55643ca664a32ef36"
     },
     {
       "path": "apps/api/src/http/operation-resolution-routes.ts",
@@ -261,7 +265,7 @@
     },
     {
       "path": "apps/api/src/http/request-command-routes.ts",
-      "sha256": "f5987a08ad39a736a88cc5a6226fcbfb03ab2788c91dc89c76c3adb464d753ac"
+      "sha256": "87af84c53f40119fb9c36bd171357f4758024539cbd44519659225b4d27cfb47"
     },
     {
       "path": "apps/api/src/http/request-routes.ts",
@@ -269,7 +273,7 @@
     },
     {
       "path": "apps/api/src/http/savings-command-routes.ts",
-      "sha256": "4f3872ab8164df92f146e8e955b34ff74514eb7b7bc4ee52922d55b346c03244"
+      "sha256": "894d2244d688ce3bb58bf03fdae28e299c9bd46c48568432ea1f3f62d5ab7625"
     },
     {
       "path": "apps/api/src/http/validation.ts",
@@ -324,6 +328,10 @@
       "sha256": "68496f01c2ab2ba0738c6ac8018b01ab86eaf12ed5196d9f22e950951a7317b9"
     },
     {
+      "path": "apps/api/src/persistence/operation-executor.ts",
+      "sha256": "327d9e79854d7e807e2f97dabd8aa8a3433fc36015588e8ab0f340617efc255c"
+    },
+    {
       "path": "apps/api/src/persistence/operation-read-store.ts",
       "sha256": "361b82ab895e4d201a9374cd257cdb615bce873b440afd07dc5cb057b33c408f"
     },
@@ -345,7 +353,7 @@
     },
     {
       "path": "apps/api/src/persistence/request-command-service.ts",
-      "sha256": "afa29659de015dcf9e03137d692fd4543b4756583c0a1a8543e9d6798a51d408"
+      "sha256": "2c2a9e60f7343c518ade52093a740348140d90aeee886e6246edc1ddd490cc09"
     },
     {
       "path": "apps/api/src/persistence/request-read-store.ts",
@@ -378,6 +386,14 @@
     {
       "path": "apps/api/src/worker/notification-worker-status.ts",
       "sha256": "5d7d5031ca7a8ddc74582fdef7f1bc41327e18931f638ee4bd61dedf8f06bc5e"
+    },
+    {
+      "path": "apps/api/src/worker/operation-execution-worker-config.ts",
+      "sha256": "4eb12452a8a3c1c97b3727b333ae0c422b92b5afd0769d98856e7342685ee63f"
+    },
+    {
+      "path": "apps/api/src/worker/operation-execution-worker-main.ts",
+      "sha256": "64187c6dfe101b6709891e9e89956588f3812a6b1dde7a3b3b2fc71d3e45a5e5"
     },
     {
       "path": "apps/api/src/worker/operation-resolution-worker-config.ts",
@@ -590,6 +606,10 @@
     {
       "path": "db/migrations/0014_operation_resolution.sql",
       "sha256": "8aad2aa1b5feada852afba9b87a0017d2f6f7b498478bca495f25bc0b4f42c60"
+    },
+    {
+      "path": "db/migrations/0015_operation_execution.sql",
+      "sha256": "7e8051a8a9ccc4dfaf909ea6c5c9d42358de2ab355984cd4f470c42564de2ac2"
     },
     {
       "path": "db/migrations/README.md",
@@ -1445,7 +1465,7 @@
     },
     {
       "path": "ops/runbooks/README.md",
-      "sha256": "edd8c455d6d0c551458a97a189665a7ec49189eefa3e2626a91c1d47e0faefcc"
+      "sha256": "6bd5fb0970ec57165e376acba72e55bae6936461775886fedd69e4187deb818a"
     },
     {
       "path": "ops/runbooks/audit-retention.md",
@@ -1460,12 +1480,16 @@
       "sha256": "3b0da3e368eb5eba462bb2021ebe56384ddc6b9aa98a76cb062afbf5f7a8e959"
     },
     {
+      "path": "ops/runbooks/operation-execution-worker.md",
+      "sha256": "84b8873754055dd2fcb07335a7c59b85f85b3256bafc20459d602c43b79b0dbf"
+    },
+    {
       "path": "package-lock.json",
       "sha256": "9b022f263e6c3eeda4ca5a7f87c9be539fd561c7f3e6074ae58c32ffb558341a"
     },
     {
       "path": "package.json",
-      "sha256": "64ac786e0aa4c9cc20ced5b3a2252def943af243de8a09277b949540818d29cb"
+      "sha256": "408d15323537ef03de588708803abad8143817be9e1d9ee0607c16881deeb28d"
     },
     {
       "path": "packages/adapter-fineract/package.json",
@@ -1668,6 +1692,10 @@
       "sha256": "ad0df4f4338cc847d28fa7ef90a5ef15a9a9603f2f55feb5197368fe298e5205"
     },
     {
+      "path": "tests/api/operation-execution.test.mjs",
+      "sha256": "44390f4a7cda154412502644c45b42d702ef24857321ad564e317c35baff5586"
+    },
+    {
       "path": "tests/api/operation-resolution-alert.test.mjs",
       "sha256": "dadd8cabe01e28798a1ea5c24842cbc3618bc6514f11bf73f59515433063532e"
     },
@@ -1689,7 +1717,7 @@
     },
     {
       "path": "tests/api/request-command-route.test.mjs",
-      "sha256": "2d695f26cd7ad9008f9119fe3366e07a380c1808cd0486615555b7b98e6b8743"
+      "sha256": "080dda4351a0497e864093cb5896310adc34698a89c3524e07cf7c635041c600"
     },
     {
       "path": "tests/api/request-read-route.test.mjs",
@@ -1705,7 +1733,7 @@
     },
     {
       "path": "tests/api/savings-command-route.test.mjs",
-      "sha256": "960b5672ac715394d99c3d0db9fd05a0f3f2a36dbb41b0c5852d3061685b119f"
+      "sha256": "8c2e53954b94c00213d052e47aed3dd8f2d6d88cd215020577b03d7ce771828f"
     },
     {
       "path": "tests/api/token-fixture.mjs",
@@ -1769,7 +1797,7 @@
     },
     {
       "path": "tests/db/migrations.test.mjs",
-      "sha256": "270deabf129f46fed96d9a37bfda46b0a468378d0e78d9e8820b7cd317afdc93"
+      "sha256": "9daf7b37a180c7b5f3f9cb2e6a9a1c65c68a04ce36de0c601a7ff882f2a9a6d6"
     },
     {
       "path": "tests/db/notification-store.test.mjs",
@@ -1782,6 +1810,10 @@
     {
       "path": "tests/db/notification-worker.test.mjs",
       "sha256": "e2635f629575cee52335f5fb65ca9a0b28b51149781143267afab46d0dc52f4a"
+    },
+    {
+      "path": "tests/db/operation-executor.test.mjs",
+      "sha256": "52c0f52bbd5c719922335499be377afbbd6928eff9d1378bfff3056c11ecfa49"
     },
     {
       "path": "tests/db/operation-read-store.test.mjs",
@@ -1829,11 +1861,11 @@
     },
     {
       "path": "tests/e2e/j2-onboarding.test.mjs",
-      "sha256": "44062ac9b8201d397801dde3c835ec14f0bda658b236f1c1cb2af709fec22619"
+      "sha256": "8542ce1214963ec3decc3a3eb6d6846e72d1289bf261f556f9adf88bab14e9b3"
     },
     {
       "path": "tests/e2e/j3-savings-application.test.mjs",
-      "sha256": "ed885004c4444f64d06588fadfc2c262ea9f7297f95260d422fa265592938440"
+      "sha256": "d7ba78bcf5727a46665ec6f3b50cb4f4618b0a935b0539484eb8f06efe1ba9e7"
     },
     {
       "path": "tests/e2e/j4-phone-change-adapter.test.mjs",
