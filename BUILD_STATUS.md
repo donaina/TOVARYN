@@ -1,9 +1,13 @@
-# Build status — 2026-12-04
+# Build status — 2026-12-10
 
 Local verification only. GitHub Actions cannot start for this repository (account
 minutes/billing), so **no run below is a CI pass and no release gate has been
 passed**. All data is synthetic; no institution data, core-banking connection or
 production banking operation is enabled.
+
+> **Read [Known gaps](#known-gaps-2026-12-10) first.** Tickets B15, B19 and B22
+> added CBA adapter write methods, but no API route or worker calls them:
+> approving a request does not execute anything against the CBA.
 
 ## Implemented and locally verified
 
@@ -106,7 +110,7 @@ production banking operation is enabled.
 - **B14b/B14b.1** transactional outbox, publisher lease/claim, consumer inbox,
   and the reviewed envelope extension.
 - **B11** customer 360 web frontend (issue #87, branch `feature/B11-customer-360-web`, PR #88 merged): Next.js staff frontend for customer discovery (J1 journey) — dev login, nav shell, customer search, customer 360 detail, linked accounts. Dev/mock bearer-token verifier used since B08b Keycloak OIDC is not provisioned. Reads only through the CBA adapter seam; masked identifiers and source attribution displayed.
-- **B15** phone-change adapter write + approve endpoint (issue #89, branch `feature/B15-phone-change-adapter-write`): Added `changePhone` to the Fineract CBA adapter (`PUT /api/v1/clients/{clientId}` with `mobileNo` only), following verified B03 probe semantics — expected-state check (read before write), no-op when value already current, approved-field update, read-back verification, UNKNOWN outcome on read-back failure or unconfirmed value (never blindly retry). Wired into `createAdapter()` return object. Added `approve` command method to `RequestCommandService` (operation `request.approve`, maker-checker separation via `handleWorkflowCommand`, idempotency, one-transaction state+audit+outbox+key). Mounted `POST /api/v1/phone-change-requests/{requestId}/approve` guarded by `protect(verifier, "workflow.approve")`, returning 202 `PhoneChangeApprovalReceipt` (`status: "PENDING"`, `operation_id`, `request_version`). Approval authorizes downstream CBA execution; does not assert the write succeeded.
+- **B15** phone-change adapter write + approve endpoint (issue #89, branch `feature/B15-phone-change-adapter-write`): Added `changePhone` to the Fineract CBA adapter (`PUT /api/v1/clients/{clientId}` with `mobileNo` only), following verified B03 probe semantics — expected-state check (read before write), no-op when value already current, approved-field update, read-back verification, UNKNOWN outcome on read-back failure or unconfirmed value (never blindly retry). Wired into `createAdapter()` return object. Added `approve` command method to `RequestCommandService` (operation `request.approve`, maker-checker separation via `handleWorkflowCommand`, idempotency, one-transaction state+audit+outbox+key). Mounted `POST /api/v1/phone-change-requests/{requestId}/approve` guarded by `protect(verifier, "workflow.approve")`, returning 202 `PhoneChangeApprovalReceipt` (`status: "PENDING"`, `operation_id`, `request_version`). Approval authorizes downstream CBA execution; does not assert the write succeeded. **Correction (2026-12-10):** no downstream executor exists — nothing calls `changePhone`, no `operation` row is created, and the receipt's `operation_id` is the request id. See Known gaps.
   - `npm run typecheck`: pass (6/6 workspaces)
   - `npm run lint`: pass (5/5 workspaces)
   - `npm test`: pass (416 tests)
@@ -160,8 +164,68 @@ production banking operation is enabled.
   failures; optional thresholds exit `1`. It opens no port and selects no address,
   variables, template body or error message. Full B28 remains blocked.
 
-Current local evidence: `npm run verify` passes lint, typecheck, 477/477 pure
-tests and the build. B00 inventory is complete and recorded above (nothing
+## Reference release B19–B33 (merged 2026-12-07/08)
+
+Recorded from the merged commits; local verification only.
+
+- **B19** (PR #97) `createClient` adapter write: validation, read-before-write
+  duplicate check, `POST` client, read-back, SUCCEEDED/UNKNOWN classification;
+  onboarding command routes (`POST /api/v1/onboarding/clients` + approve/reject/
+  assign/withdraw). Adapter method is **not invoked** by the approve route.
+- **B20** (PRs #99, #100) onboarding maker/checker web screens.
+- **B21** (PR #102) savings product catalogue contract; `createSavingsApplication`
+  adapter write with read-back and injection tests.
+- **B22** (PR #104) savings application command routes with idempotency,
+  `expected_version` and maker-checker. Adapter method is **not invoked**.
+- **B23** (PR #106) savings application screens and status history.
+- **B24** (PR #108) route-level fault and concurrency tests for the onboarding
+  and savings command routes (service faults, unknown idempotency outcome,
+  self-approval, stale version, non-maker withdrawal). These test the routes,
+  not a CBA write.
+- **B26** (PR #110) case screens, operations queues and dashboard counts.
+- **B28** (PR #113) tenant-scoped metrics view (outbox backlog, unknown
+  operations, notification failures, CBA health, in-memory auth-denial counter).
+- **B29** (PR #115) ARM64 Dockerfiles and Compose stack: Caddy TLS ingress,
+  Keycloak, three PostgreSQL databases, Fineract, API, worker and web on four
+  networks; only Caddy publishes ports. No deployment of this stack to the VPS
+  is recorded.
+- **B30** (PR #117) `scripts/backup.sh` / `scripts/restore.sh`. Tests cover the
+  restore-manifest helpers; no restore into a clean stack is recorded.
+- **B31** (PR #119) `scripts/ci/` pipeline mirror, migration dry run, deploy,
+  rollback and smoke scripts. Not run in CI (Actions unavailable).
+- **B32** (PR #121) E2E J1–J6, permission matrix, failure injection and
+  concurrent load — all **in-process** against `createApp` with faked services
+  and a fake `fetch`, not the deployed stack.
+- **B33** (PR #123) Stage 4 release review
+  (`docs/10-Operations/15-Release_Review.md`). It recorded GO with 640/640, but
+  the merged tree failed the manifest test and several evidence items were
+  overstated; corrected under issue #124. Gate G4 is **not met**.
+
+## Known gaps (2026-12-10)
+
+Found by an independent check of `main` at bb75887 (issue #124):
+
+1. **No CBA execution path.** `changePhone`, `createClient` and
+   `createSavingsApplication` (`packages/adapter-fineract/src/write.ts`) are
+   called only by tests. Approval transitions `operational_request` and
+   returns `operation_id` = request id. No production code inserts `operation`
+   or `external_link` rows, so the B17 UNKNOWN-resolution path has no source of
+   UNKNOWN operations outside tests. Next ticket: approval→execution worker.
+2. **Dev token verifier in the API entry point.** `apps/api/src/index.ts` uses
+   `createDevVerifier()` for every mounted route and does not refuse it in
+   production. Blocks any non-local deployment until B08b or a startup guard.
+3. **Gate G4 evidence missing:** J1–J6 against the deployed VPS stack, a
+   recorded clean restore with recovery time, and VPS headroom with the stack
+   running.
+4. **No CI run.** GitHub Actions remains unavailable; every result here is local.
+
+Current local evidence (2026-12-10, issue #124 branch): `npm run verify`
+passes — lint 5/5, typecheck 6/6, test 640/640, build 5/5. Before the manifest
+fix, `main` gave test 639/640 (stale release manifest). Local run only; not a
+CI pass and not Gate G4 evidence.
+
+Earlier local evidence (2026-12-04): `npm run verify` passed lint, typecheck,
+477/477 pure tests and the build. B00 inventory is complete and recorded above (nothing
 modified on the VPS; read-only run). B02 Fineract test core is running and
 healthy on the VPS; B03 deployed-version contract probes are complete with
 sanitized fixtures at `b02/fixtures/probe-results.md`. The B12.2a.1 gate passed
@@ -183,9 +247,9 @@ because the Docker daemon is unavailable (`postgres:16-alpine` cannot be started
   proposed/draft, not accepted. The B12.2a.1 eligibility clock correction is
   implemented; deletion must use the same `recorded_at` clock.
 - **B27b.2** business-event triggers and known-vs-provisional timing: the
-  request workflow emits audit/outbox events (B13c) and withdrawal has an HTTP
-  command path, but there is still no approval/execution command path, no
-  operation lifecycle (B15), and recipient/consent policy is **D16**.
+  request workflow emits audit/outbox events (B13c) and approve has an HTTP
+  route, but nothing executes an approved request or creates an operation
+  lifecycle (Known gap 1), and recipient/consent policy is **D16**.
 - **B28b / full B28** metrics, dashboards, alert routing, unknown-outcome and
   auth-denial signals and core-banking adapter health: B17/B26 are not built and
   there is no CBA health source. B28a only provides a one-shot
@@ -196,7 +260,7 @@ because the Docker daemon is unavailable (`postgres:16-alpine` cannot be started
 - The CBA remains authoritative for client, account, product and financial
   records. TOVARYN owns workflow, approval, request, case, audit and integration
   metadata only.
-- No CBA write path is implemented. No funds movement, ledger posting, automatic
+- Adapter write methods exist but no CBA write path is wired end to end. No funds movement, ledger posting, automatic
   activation, KYC approval or compliance conclusion exists.
 - See `docs/09-Implementation/22-CBA_Independent_Build_Sequence.md` for the order
   and `docs/09-Implementation/16-IDE_Build_Handoff.md` for the stage gate.
