@@ -243,18 +243,21 @@ test("loadCbaAdapter dynamically loads the built Fineract adapter", async () => 
 	});
 
 	test("searchCustomers maps Fineract client search to neutral page shape", async () => {
+	  const seenSearch = [];
 	  const adapter = createAdapter(
 	    {
 	      baseUrl: "http://127.0.0.1:8080/fineract-provider/api/v1/",
 	      tenantId: "default",
-	      fetchImpl: async () =>
-	        okJson({
+	      fetchImpl: async (url) => {
+	        seenSearch.push(new URL(url));
+	        return okJson({
 	          pageItems: [
 	            { id: 1, accountNo: "000000001", firstname: "A", lastname: "B" }
 	          ],
 	          totalFilteredRecords: 1,
 	          next_cursor: null
-	        })
+	        });
+	      }
 	    },
 	    {}
 	  );
@@ -270,6 +273,12 @@ test("loadCbaAdapter dynamically loads the built Fineract adapter", async () => 
 	  assert.equal(page.items[0].id, "1");
 	  assert.equal(page.items[0].display_name, "A B");
 	  assert.equal(page.next_cursor, null);
+	  // The deployed build ignores `query` (returns every client); the name
+	  // filter it honours is `displayName` (issue #140 probe).
+	  const params = seenSearch[0].searchParams;
+	  assert.equal(params.get("displayName"), "synthetic");
+	  assert.equal(params.get("query"), null);
+	  assert.equal(params.get("offset"), "0");
 	});
 
 	test("listAccounts maps Fineract client accounts to neutral AccountSummary list", async () => {

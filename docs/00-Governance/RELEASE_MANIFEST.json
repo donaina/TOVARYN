@@ -37,7 +37,7 @@
     },
     {
       "path": "BUILD_STATUS.md",
-      "sha256": "3838772f3785460ea097394896063dc541093abd1f6da60eae4f181bd78425fb"
+      "sha256": "11d862094c688402867c32d88b4dc667f1994e92a908f65ea1dd4afe3d890843"
     },
     {
       "path": "CHANGELOG.md",
@@ -537,7 +537,7 @@
     },
     {
       "path": "apps/web/lib/api.ts",
-      "sha256": "a1214585fa7b1236b565f0a3d5084a06b685956a01a805e5ee0cebb7957192c9"
+      "sha256": "895e741f9ccf142c42b439d978a81e973c7524e98ff04d90177a62ba57bfa96c"
     },
     {
       "path": "apps/web/lib/auth.ts",
@@ -1433,7 +1433,7 @@
     },
     {
       "path": "docs/11-Build-Packs/onboarding/r1/integrations.md",
-      "sha256": "73ba40d3d7af69b3b0ad6206fa185cba143ea923a8e2af1fe31e03a86d3e7556"
+      "sha256": "b6bcf06531942d21fe60026461dce47f8b951bb863e49ee285e08ee9134e8faa"
     },
     {
       "path": "docs/11-Build-Packs/onboarding/r1/permissions.md",
@@ -1529,11 +1529,11 @@
     },
     {
       "path": "ops/runbooks/operation-execution-worker.md",
-      "sha256": "1ae8a7ce2196caff3e89cded611f3996d13aa699b35bc679f96c495c0741f543"
+      "sha256": "7ad8581e0cd936a530600dc502503cbf981ae998f5e9e123c53cb34b171cc228"
     },
     {
       "path": "ops/runbooks/vps-deploy.md",
-      "sha256": "937386dfc0c161f4d6658496cb136c95defc5f7872c5d0b2283204cb2136dac7"
+      "sha256": "1ac7c9b93f121b807e1d054b0165ebb213f7e8055bd76c77b85892165a4ba52d"
     },
     {
       "path": "package-lock.json",
@@ -1557,15 +1557,15 @@
     },
     {
       "path": "packages/adapter-fineract/src/read.ts",
-      "sha256": "5fedaa87cdbc098cc0826100b12df18de25ff9ce247a3454b1f474c340933f3a"
+      "sha256": "477afceca3bb848bb1581dab4d8f7aaefd4333b6d4e8c9c7c55f0a209d0e0ddc"
     },
     {
       "path": "packages/adapter-fineract/src/write.ts",
-      "sha256": "ee68306fb249dc8ee81e8c5377d5eced1bd1fcf9e9fadd5c9cd8143f42496482"
+      "sha256": "ebb7bfd9f8435c593ca527ed1c6e4c55c1c30e28b647e760f188a23a55b271c8"
     },
     {
       "path": "packages/adapter-fineract/tests/write-injection.test.mjs",
-      "sha256": "e51ddd37bb49b1ee996f0fef2de9632b8064dbe7c4846cddf39b019a0c8beae2"
+      "sha256": "6e0aec8e99148d452016f688995a2f7cf0108f87e413e9c45315dca189c4e8bc"
     },
     {
       "path": "packages/adapter-fineract/tsconfig.json",
@@ -1609,7 +1609,7 @@
     },
     {
       "path": "scripts/ci/auth-smoke.sh",
-      "sha256": "6df63c2ae85d03ecc5ae1c7c75b1c2535fc19adb21944c21e8353954852a857a"
+      "sha256": "7640706b183f399faa9d1b2ade46001feda140a4aa24b907779ced0bc7bb11ce"
     },
     {
       "path": "scripts/ci/deploy.sh",
@@ -1617,7 +1617,7 @@
     },
     {
       "path": "scripts/ci/journeys-smoke.mjs",
-      "sha256": "a1ed40e09bbac7f04295cab8aa00b928a574ccc9b3ea86987b57b9887dfa7067"
+      "sha256": "88a6caecdde25de02b3a48ffe1c95d59afb7e2d4d0804e3bfd8196f636f4d836"
     },
     {
       "path": "scripts/ci/migration-dry-run.sh",
@@ -1837,7 +1837,7 @@
     },
     {
       "path": "tests/contract/cba-adapter.test.mjs",
-      "sha256": "8cf58da399a4b641340e7aa4f17fa82cf721ae54be3185037bc01f3f8a5ccaa8"
+      "sha256": "20f135b9452eb0bf6cc804c9c17cebd9cb8a5773e32c765fde2bbbd9d4319317"
     },
     {
       "path": "tests/contract/cba-boundary.test.mjs",
@@ -1986,6 +1986,10 @@
     {
       "path": "tests/infra/restore.test.mjs",
       "sha256": "e2ef7d07c4e2248f41357be0d365b2350e4ef1b380059080870b7dd689b1252b"
+    },
+    {
+      "path": "tests/web/api-client.test.mjs",
+      "sha256": "4cda4e0edbb413e17aff05aa967e78baadffc137fbcab61fd85970216184225d"
     },
     {
       "path": "tests/web/session.test.mjs",

@@ -15,7 +15,7 @@ unrelated workloads: touch nothing outside `~/tovaryn/stack` and the
 | Keycloak public URL | `https://localhost:18443/auth` (through an SSH tunnel) |
 | TLS | Caddy: self-signed `localhost` pair in volume `tovaryn_caddy-certs`. Fineract: certificate from the private internal CA (`scripts/gen-internal-tls.sh`). |
 | Staff web | `https://localhost:18443/web/` through the SSH tunnel; sign in as a synthetic user (password in `.env`) |
-| Not running | `tovaryn-operation-execution-worker` (profile `cba-writes`; CBA writes not approved) |
+| CBA writes | `tovaryn-operation-execution-worker` (profile `cba-writes`): running since 2026-12-11 for the **synthetic** Fineract only. Stop: `docker compose --profile cba-writes stop tovaryn-operation-execution-worker` |
 
 The earlier B02 Fineract stack (`~/.tovaryn/b02`, project `b02`) was stopped
 with `docker compose -p b02 down`; its volumes `b02_*` are kept. Its compose
@@ -104,6 +104,15 @@ enforced and rejected requests queue no operation; J5 case lifecycle; J6
 counts, metrics, queue and audit with denials. The first run found the
 dashboard-counts 500 (fixed in #140).
 
-Not yet evidence for Gate G4: the `--writes` run (J2 client, J3 application,
-J4 phone change executed in the CBA) needs the `cba-writes` worker, which is
-not running. No restore has been run on this host.
+CBA writes, 2026-12-11 (#140): with the owner's go-ahead, the
+`cba-writes` worker was started on the synthetic VPS. `journeys-smoke.mjs
+--writes` passes 53/53 and the no-writes run 43/43. J2/J3/J4 approvals are
+accepted (202) and executed by the worker; the CBA holds exactly one client per
+J2 run, one more pending application per J3 run, and client 3's new phone.
+Across the runs, 12 operations are SUCCEEDED; none FAILED or UNKNOWN. The
+first writes run found the ignored `query` search parameter (customer search
+returned every client); a read-only probe and the fix are recorded in
+`docs/11-Build-Packs/onboarding/r1/integrations.md`.
+
+Not yet evidence for Gate G4: no restore has been run on this host, and
+capacity has not been measured.
