@@ -153,8 +153,18 @@ services:
       KC_HOSTNAME: ${KEYCLOAK_PUBLIC_URL:?set KEYCLOAK_PUBLIC_URL in .env}
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
       KC_HEALTH_ENABLED: "true"
+      # B08b realm import placeholders (infra/keycloak/import). Synthetic only.
+      TOVARYN_PUBLIC_ORIGIN: ${TOVARYN_PUBLIC_ORIGIN:?set TOVARYN_PUBLIC_ORIGIN in .env}
+      TOVARYN_API_CLIENT_SECRET: ${TOVARYN_API_CLIENT_SECRET:?set TOVARYN_API_CLIENT_SECRET in .env}
+      TOVARYN_E2E_CLIENT_SECRET: ${TOVARYN_E2E_CLIENT_SECRET:?set TOVARYN_E2E_CLIENT_SECRET in .env}
+      TOVARYN_SYNTHETIC_USER_PASSWORD: ${TOVARYN_SYNTHETIC_USER_PASSWORD:?set TOVARYN_SYNTHETIC_USER_PASSWORD in .env}
+    # --import-realm creates the tovaryn realm on first start and leaves an
+    # existing realm untouched afterwards.
     command:
       - start
+      - --import-realm
+    volumes:
+      - ../keycloak/import:/opt/keycloak/data/import:ro
     networks:
       # tovaryn_app: Caddy proxies the realm endpoints from there.
       - tovaryn_app
