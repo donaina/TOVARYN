@@ -37,7 +37,7 @@
     },
     {
       "path": "BUILD_STATUS.md",
-      "sha256": "6ca3dea7745ee0f647f5489f41997e17ae5a5dda95b40de03d0f3734c7fd2b48"
+      "sha256": "20cb8559047baaa8b9d7305cbbf15781eec6aae729b94b9b9507e5dec358ccbe"
     },
     {
       "path": "CHANGELOG.md",
@@ -1449,7 +1449,7 @@
     },
     {
       "path": "infra/compose/.env.example",
-      "sha256": "ca205676d32b28cc691d4fb1841cbd9b18f6fd7a8212ecb6ba810d5d3110fbe3"
+      "sha256": "dfe8317ec8665f7885105910d463e98e741947c5112ec8a24b58d16b5e3b7205"
     },
     {
       "path": "infra/compose/Caddyfile",
@@ -1465,7 +1465,7 @@
     },
     {
       "path": "infra/compose/docker-compose.yml",
-      "sha256": "61e459fb36640fd5d65c31f31b2c42389bb49a4b4743d90823cf13d32f226e94"
+      "sha256": "50a707b41331aef0e1042ef72b11863da7fe1a4446e578dfe6a2c78bd8f4e4b6"
     },
     {
       "path": "infra/compose/fineract-init/01-default-tenant.sql",
@@ -1473,7 +1473,11 @@
     },
     {
       "path": "infra/keycloak/README.md",
-      "sha256": "825b9fe395ce4b66afce026a30851f6619345a78d38498fc40067aee80ea0c08"
+      "sha256": "27d85f8ae2341090b6a5080ca1c3709cd13f2e895d281db3da87ddafb6cc8755"
+    },
+    {
+      "path": "infra/keycloak/import/tovaryn-realm.json",
+      "sha256": "6ad25b0fd2a2a93c2df3fe9eea6f57b331eebf333e3087d23d744cccd08e9745"
     },
     {
       "path": "ops/runbooks/README.md",
@@ -1497,7 +1501,7 @@
     },
     {
       "path": "ops/runbooks/vps-deploy.md",
-      "sha256": "ff503bc5d92e61ac898069c10707633bfb4f103cf16c0acd84fb571271d92408"
+      "sha256": "aa9915f8e3ca42ce125bcd5cadfd57a12a7f06a659a8324cb0d1f8f336c09c57"
     },
     {
       "path": "package-lock.json",
@@ -1572,6 +1576,10 @@
       "sha256": "03989c2cb3276055d94b5a0fa8e3ef8617e674839e407937c2fa455c3330b446"
     },
     {
+      "path": "scripts/ci/auth-smoke.sh",
+      "sha256": "6df63c2ae85d03ecc5ae1c7c75b1c2535fc19adb21944c21e8353954852a857a"
+    },
+    {
       "path": "scripts/ci/deploy.sh",
       "sha256": "455a6e3d552edea12f4b6dd2201e58f1b7c4030d168d599e532817df7bd36999"
     },
@@ -1614,6 +1622,10 @@
     {
       "path": "scripts/restore.sh",
       "sha256": "219eb343e0604c2fd298a4078685782e16f63b134013d966943801417bc41351"
+    },
+    {
+      "path": "scripts/seed-synthetic-identities.sh",
+      "sha256": "c3f1d2882d45e3da06d5a2969790de595b19c619d55adc6111593ce6d494027c"
     },
     {
       "path": "scripts/verify.sh",
@@ -1782,6 +1794,10 @@
     {
       "path": "tests/contract/cba-boundary.test.mjs",
       "sha256": "cd7f26107b3bf419e013b8756a2f84bdfbf0106b34b2be379183b4bb7012d39b"
+    },
+    {
+      "path": "tests/contract/keycloak-realm.test.mjs",
+      "sha256": "be68e5233a474b10aab3583ffc966d474a10d3c905d3650c4a40fae88d4bd68b"
     },
     {
       "path": "tests/contract/openapi.test.mjs",

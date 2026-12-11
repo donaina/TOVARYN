@@ -35,6 +35,7 @@ On the VPS:
 cd ~/tovaryn/stack && tar xzf /tmp/tovaryn-stack.tgz && rm /tmp/tovaryn-stack.tgz
 cd infra/compose && docker compose build tovaryn-api tovaryn-worker tovaryn-operation-resolution-worker
 cd ~/tovaryn/stack && scripts/ci/deploy.sh && scripts/ci/smoke.sh
+scripts/seed-synthetic-identities.sh && scripts/ci/auth-smoke.sh
 ```
 
 `tar` overwrites tracked files only; `infra/compose/.env` and
@@ -48,7 +49,10 @@ cd ~/tovaryn/stack && scripts/ci/deploy.sh && scripts/ci/smoke.sh
 2. `scripts/gen-internal-tls.sh` (needs `FINERACT_TLS_KEYSTORE_PASSWORD` in `.env`).
 3. `sudo chown 10001:10001 infra/compose/secrets/FINERACT_AUTH_HEADER && sudo chmod 0400 …`
 4. Self-signed Caddy pair into the `tovaryn_caddy-certs` volume (`tls.crt`, `tls.key`).
-5. A db-fineract volume created before `fineract-init/` existed needs
+5. B08b realm values in `.env`: `TOVARYN_PUBLIC_ORIGIN`,
+   `TOVARYN_API_CLIENT_SECRET`, `TOVARYN_E2E_CLIENT_SECRET`,
+   `TOVARYN_SYNTHETIC_USER_PASSWORD` (generated with `openssl rand`).
+6. A db-fineract volume created before `fineract-init/` existed needs
    `CREATE DATABASE fineract_default OWNER fineract;` once.
 
 ## Reaching it
@@ -72,5 +76,10 @@ curl -k https://127.0.0.1:18443/health/ready
   ≈5.0 GiB; load average ≈5 on 2 cores (other workloads); disk 55% used,
   69 GiB free.
 
-Not yet evidence for Gate G4: J1–J6 need a Keycloak realm with users (B08b),
-and no restore has been run on this host.
+B08b, 2026-12-11: realm `tovaryn` imported, identities seeded,
+`scripts/ci/auth-smoke.sh` 14/14. It covers token issue, a wrong password,
+anonymous and tampered tokens, role-based denials, cross-tenant denial and a
+case created by the maker.
+
+Not yet evidence for Gate G4: J1–J6 also need synthetic Fineract clients and
+products, and the web login. No restore has been run on this host.
