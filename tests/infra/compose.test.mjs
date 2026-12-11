@@ -243,3 +243,25 @@ test("internal TLS: Fineract serves a CA-signed certificate the API trusts", () 
 test("the API image runs as a fixed uid so host secrets can be owned by it", () => {
   assert.ok(API_DOCKERFILE.includes("adduser -S tovaryn -G tovaryn -u 10001"));
 });
+
+test("every service is CPU-capped with a low scheduling weight (#148)", () => {
+  const services = [
+    "caddy", "db-tovaryn", "db-keycloak", "db-fineract", "keycloak", "fineract",
+    "tovaryn-api", "tovaryn-worker", "tovaryn-operation-resolution-worker",
+    "tovaryn-operation-execution-worker", "tovaryn-web"
+  ];
+  let total = 0;
+  for (const svc of services) {
+    const block = serviceBlock(COMPOSE, svc);
+    const cpus = block.match(/^ {4}cpus: \$\{TOVARYN_CPUS_[A-Z_]+:-([0-9.]+)\}$/m);
+    assert.ok(cpus, `${svc} has an overridable cpus cap`);
+    const cap = Number(cpus[1]);
+    assert.ok(cap > 0 && cap <= 0.6, `${svc} default cap ${cap} stays at or below 0.6 CPU`);
+    total += cap;
+    assert.match(block, /^ {4}cpu_shares: \$\{TOVARYN_CPU_SHARES:-256\}$/m, `${svc} has a low CPU weight`);
+  }
+  // Fineract's capped startup must not be marked unhealthy before it can finish.
+  assert.match(serviceBlock(COMPOSE, "fineract"), /start_period: 600s/);
+  assert.match(serviceBlock(COMPOSE, "keycloak"), /start_period: 180s/);
+  assert.ok(total <= 3, `sum of default caps ${total} is bounded`);
+});

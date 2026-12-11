@@ -37,7 +37,7 @@
     },
     {
       "path": "BUILD_STATUS.md",
-      "sha256": "3a30df43b40001de9b79377a7204fd9e52c13567bc58c647d42a254b3e8e2031"
+      "sha256": "87d2cddb82eb9523fa6311a78e0d5bdf3767e66d9580025cd02ccb2791bbae1d"
     },
     {
       "path": "CHANGELOG.md",
@@ -1481,7 +1481,7 @@
     },
     {
       "path": "infra/compose/.env.example",
-      "sha256": "6607ad9e86c31605f9280a46b6bd2b6aa99ad0c92de2908a7ac5f079f565817c"
+      "sha256": "0713d5312fca56cf304257d73194e48e57750ae6424c720b4ab36caea027314c"
     },
     {
       "path": "infra/compose/Caddyfile",
@@ -1497,7 +1497,7 @@
     },
     {
       "path": "infra/compose/docker-compose.yml",
-      "sha256": "188ef11a91a235050f0f3a8b0105fc496ab88a07e91e85fc5333905b8168793a"
+      "sha256": "a1a638d1ad550d563bee71d2dc66e3139880a2d9998280baec2bbc9fb93dbccb"
     },
     {
       "path": "infra/compose/fineract-init/01-default-tenant.sql",
@@ -1533,7 +1533,7 @@
     },
     {
       "path": "ops/runbooks/vps-deploy.md",
-      "sha256": "190080bd511cdf9b8ac8b51449b7665afc5271a82d6c882ee6eec703fec5a407"
+      "sha256": "6fd5b33d697e950b2ca67d166b79e8d33d3ad54082ce318d2e33102c422c8422"
     },
     {
       "path": "package-lock.json",
@@ -1613,7 +1613,7 @@
     },
     {
       "path": "scripts/ci/capacity-run.sh",
-      "sha256": "8bc5694b25f255cdb75120524f6cd179f450da4c796ba819b7b61b2fb8af1729"
+      "sha256": "6a3f0cedf9e973866cc95d22d31e9e78483512e836b6aa8fa7c84b83c62080f0"
     },
     {
       "path": "scripts/ci/capacity-sample.sh",
@@ -2001,7 +2001,7 @@
     },
     {
       "path": "tests/infra/compose.test.mjs",
-      "sha256": "f61e51ef86cb224c4aff435780faa7dec5b86fd6321b1e29b22a821fd50054ef"
+      "sha256": "fc0847c0a4cec1e9e399975d2eb9bed459c11f041d18915773718018f163e70d"
     },
     {
       "path": "tests/infra/restore.test.mjs",

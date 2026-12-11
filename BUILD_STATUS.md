@@ -302,9 +302,16 @@ Still open:
   - **CPU headroom is none**: other workloads keep the 2 vCPUs about 93% busy,
     and ~40 req/s pushes load1 to about 9 and takes CPU from co-tenants;
   - startup: Keycloak 59 s, Fineract 276 s.
-  The gate's "safe headroom" is not met for sustained load. A host decision is
-  needed: move Fineract, or use a larger shape.
-- Still open for G4: the host decision above and a reviewed release record.
+  The gate's "safe headroom" is not met for sustained load. Resizing is
+  blocked while the account is on the free tier.
+- TOVARYN CPU capped (#148, `ops/runbooks/vps-deploy.md` §CPU caps): each
+  service has a `cpus` cap (Fineract 0.6, Keycloak 0.5, API 0.4, others ≤ 0.25)
+  and `cpu_shares` 256. In the capped run TOVARYN peaked at 84% of one core,
+  and co-tenants kept their CPU under load (106% against 94% at idle; it fell
+  to 78% uncapped). TOVARYN is slower: p95 770 ms at concurrency 4, and
+  Fineract starts in 339 s. Gate met for synthetic use only, not for a pilot.
+- Still open for G4: a reviewed release record; a larger or dedicated host
+  before any pilot.
 - A restore drill has run on the host and off-host (#144).
 - The host has 2 vCPUs, already at load ≈5 from other workloads.
 

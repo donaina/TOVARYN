@@ -21,10 +21,10 @@ SAMPLER=$!
 trap 'kill $SAMPLER 2>/dev/null || true' EXIT
 sleep 120
 
-wait_healthy() { # container -> seconds until healthy (max 600)
+wait_healthy() { # container -> seconds until healthy (max 900; capped CPU, #148)
   local start=$SECONDS
   sleep 2
-  for _ in $(seq 1 300); do
+  for _ in $(seq 1 450); do
     [ "$(docker inspect -f '{{.State.Health.Status}}' "$1")" = healthy ] && { echo $((SECONDS - start)); return; }
     sleep 2
   done

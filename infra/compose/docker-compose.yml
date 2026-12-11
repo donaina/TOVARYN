@@ -10,6 +10,12 @@
 #
 #   docker compose -f infra/compose/docker-compose.yml up -d
 #
+# CPU (issue #148): the reference VPS is shared and has no spare CPU. Every
+# service has a hard `cpus` cap and a low `cpu_shares` weight (default 1024
+# elsewhere), so TOVARYN cannot starve the host's other workloads. Startup and
+# load are slower as a result. Raise the TOVARYN_CPUS_* values in .env on a
+# dedicated or larger host.
+#
 # Startup order (enforced by depends_on + healthchecks):
 #   db-tovaryn -> db-keycloak -> db-fineract -> keycloak -> fineract -> tovaryn-api -> tovaryn-worker
 
@@ -45,6 +51,8 @@ services:
       timeout: 3s
       retries: 10
       start_period: 5s
+    cpus: ${TOVARYN_CPUS_CADDY:-0.25}
+    cpu_shares: ${TOVARYN_CPU_SHARES:-256}
     restart: unless-stopped
 
   # ── TOVARYN database ──────────────────────────────────────────────────
@@ -71,6 +79,8 @@ services:
       timeout: 3s
       retries: 30
       start_period: 10s
+    cpus: ${TOVARYN_CPUS_DB_TOVARYN:-0.25}
+    cpu_shares: ${TOVARYN_CPU_SHARES:-256}
     restart: unless-stopped
 
   # ── Keycloak database ─────────────────────────────────────────────────
@@ -96,6 +106,8 @@ services:
       timeout: 3s
       retries: 30
       start_period: 10s
+    cpus: ${TOVARYN_CPUS_DB_KEYCLOAK:-0.1}
+    cpu_shares: ${TOVARYN_CPU_SHARES:-256}
     restart: unless-stopped
 
   # ── Fineract database ─────────────────────────────────────────────────
@@ -123,6 +135,8 @@ services:
       timeout: 5s
       retries: 30
       start_period: 30s
+    cpus: ${TOVARYN_CPUS_DB_FINERACT:-0.25}
+    cpu_shares: ${TOVARYN_CPU_SHARES:-256}
     restart: unless-stopped
 
   # ── Keycloak OIDC identity provider ───────────────────────────────────
@@ -179,7 +193,10 @@ services:
       interval: 10s
       timeout: 5s
       retries: 30
-      start_period: 60s
+      # Capped CPU (#148) slows startup; failures in this window do not count.
+      start_period: 180s
+    cpus: ${TOVARYN_CPUS_KEYCLOAK:-0.5}
+    cpu_shares: ${TOVARYN_CPU_SHARES:-256}
     restart: unless-stopped
 
   # ── Fineract adapter (CBA test instance) ──────────────────────────────
@@ -230,7 +247,12 @@ services:
       interval: 15s
       timeout: 10s
       retries: 20
-      start_period: 120s
+      # Uncapped startup took 276 s; under the CPU cap (#148) it is longer.
+      # Health is reported as soon as a check passes, so this only widens the
+      # window before failures count.
+      start_period: 600s
+    cpus: ${TOVARYN_CPUS_FINERACT:-0.6}
+    cpu_shares: ${TOVARYN_CPU_SHARES:-256}
     restart: unless-stopped
 
   # ── TOVARYN API ───────────────────────────────────────────────────────
@@ -287,6 +309,8 @@ services:
       timeout: 3s
       retries: 30
       start_period: 10s
+    cpus: ${TOVARYN_CPUS_API:-0.4}
+    cpu_shares: ${TOVARYN_CPU_SHARES:-256}
     restart: unless-stopped
 
   # ── TOVARYN workers ───────────────────────────────────────────────────
@@ -335,6 +359,8 @@ services:
       timeout: 3s
       retries: 3
       start_period: 10s
+    cpus: ${TOVARYN_CPUS_WORKER:-0.1}
+    cpu_shares: ${TOVARYN_CPU_SHARES:-256}
     restart: unless-stopped
 
   # tovaryn-operation-resolution-worker: raises alerts for UNKNOWN operations
@@ -367,6 +393,8 @@ services:
       timeout: 3s
       retries: 3
       start_period: 10s
+    cpus: ${TOVARYN_CPUS_RESOLUTION_WORKER:-0.1}
+    cpu_shares: ${TOVARYN_CPU_SHARES:-256}
     restart: unless-stopped
 
   # tovaryn-operation-execution-worker: executes APPROVED requests against the
@@ -416,6 +444,8 @@ services:
       timeout: 3s
       retries: 3
       start_period: 10s
+    cpus: ${TOVARYN_CPUS_EXECUTION_WORKER:-0.1}
+    cpu_shares: ${TOVARYN_CPU_SHARES:-256}
     restart: unless-stopped
 
   # ── TOVARYN web (Next.js staff frontend) ──────────────────────────────
@@ -457,6 +487,8 @@ services:
       timeout: 3s
       retries: 5
       start_period: 10s
+    cpus: ${TOVARYN_CPUS_WEB:-0.2}
+    cpu_shares: ${TOVARYN_CPU_SHARES:-256}
     restart: unless-stopped
 
 # ── Networks ─────────────────────────────────────────────────────────────
