@@ -31,6 +31,21 @@ when `NODE_ENV=production`. The realm, its clients and the claim mapping are
 still B08b; until they exist, no token will verify and every protected route
 answers 401.
 
+## Secret files and permissions
+
+Compose (outside Swarm) bind-mounts each secret file with its host owner and
+mode. The PostgreSQL containers read theirs as root before dropping privileges,
+so mode 0600 for the deploying user works. The API image runs as uid 10001, so
+the secrets it reads must belong to that uid:
+
+```bash
+sudo chown 10001:10001 infra/compose/secrets/FINERACT_AUTH_HEADER
+sudo chmod 0400 infra/compose/secrets/FINERACT_AUTH_HEADER
+```
+
+`INTERNAL_CA.crt` (public) and `FINERACT_TLS.p12` (password-protected; Fineract
+runs as `nobody`) are 0644. Generate them with `scripts/gen-internal-tls.sh`.
+
 ## Networks
 
 - `tovaryn_public` — Caddy only; the single public entry point (80/443).

@@ -225,3 +225,7 @@ test("internal TLS: Fineract serves a CA-signed certificate the API trusts", () 
   }
   assert.ok(serviceBlock(COMPOSE, "keycloak").includes("- tovaryn_app"), "Caddy can reach Keycloak");
 });
+
+test("the API image runs as a fixed uid so host secrets can be owned by it", () => {
+  assert.ok(API_DOCKERFILE.includes("adduser -S tovaryn -G tovaryn -u 10001"));
+});
