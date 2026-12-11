@@ -6,8 +6,9 @@ passed**. All data is synthetic; no institution data, core-banking connection or
 production banking operation is enabled.
 
 > **Read [Known gaps](#known-gaps-2026-12-10) first.** Tickets B15, B19 and B22
-> added CBA adapter write methods, but no API route or worker calls them:
-> approving a request does not execute anything against the CBA.
+> added CBA adapter write methods but nothing called them. Issue #126 adds the
+> approval→execution worker; it is verified against PostgreSQL with a synthetic
+> adapter only, not against Fineract or the deployed stack.
 
 ## Implemented and locally verified
 
@@ -210,14 +211,62 @@ Found by an independent check of `main` at bb75887 (issue #124):
    called only by tests. Approval transitions `operational_request` and
    returns `operation_id` = request id. No production code inserts `operation`
    or `external_link` rows, so the B17 UNKNOWN-resolution path has no source of
-   UNKNOWN operations outside tests. Next ticket: approval→execution worker.
-2. **Dev token verifier in the API entry point.** `apps/api/src/index.ts` uses
-   `createDevVerifier()` for every mounted route and does not refuse it in
-   production. Blocks any non-local deployment until B08b or a startup guard.
+   UNKNOWN operations outside tests. **Addressed by issue #126** (see below);
+   still unverified against a live Fineract and not deployed.
+2. **Dev token verifier in the API entry point.** The API used
+   `createDevVerifier()` for every route, in any environment. **Fixed by issue
+   #130**: the API refuses to start without
+   `TOVARYN_AUTH_MODE`, refuses `dev` when `NODE_ENV=production`, and in `oidc`
+   mode verifies signed JWTs. The Keycloak realm, clients and claim mapping
+   (B08b) still do not exist, so no real token verifies yet.
 3. **Gate G4 evidence missing:** J1–J6 against the deployed VPS stack, a
    recorded clean restore with recovery time, and VPS headroom with the stack
    running.
 4. **No CI run.** GitHub Actions remains unavailable; every result here is local.
+5. **B17 operator resolution was broken against a real database** (found while
+   building #126). `resolve` passed its SQL parameters shifted by one, the
+   `enquire`/`resolve` outbox event types failed the three-part §4 naming rule,
+   and a replayed resolve reported the resolver's staff id instead of their
+   subject. **Fixed by issue #128**: outbox events are now
+   `operation.resolution.enquired` / `operation.resolution.resolved` (audit
+   actions unchanged), and a contract test scans the API source so an invalid
+   outbox name fails `npm test` without a database.
+6. **`npm run test:db` was already failing on `main`.** #126 fixed the
+   migration list; #128 fixes the remaining fixture bugs (missing
+   `requestType`, swapped helper arguments, Date-vs-string and index-list
+   assertions). With both, `test:db` passes 272/272 on a disposable
+   PostgreSQL 16.
+7. **No worker ran in the Compose stack, and the stack could not start.**
+   Found while fixing auth: `docker compose config` rejected the file
+   (`platform` inside `build:`, `ports:` set to null), the API image failed to
+   compile (packages were not built first), the API listened on loopback only
+   so Caddy could not reach it, and its healthcheck probed `localhost`, which
+   resolves to IPv6 in Alpine. **Fixed by issue #130**: all of the
+   above, real notification and resolution workers, the execution worker behind
+   the `cba-writes` profile, and `FINERACT_AUTH_HEADER_FILE` support in the
+   adapter. Verified by `docker compose config` and by building and starting
+   the API image locally (emulated arm64); the full stack has not run on the
+   VPS.
+
+## Approval→execution worker (issue #126)
+
+- Migration `0015_operation_execution.sql`: `operational_request.command_payload`
+  (validated CBA-bound command; never copied into audit, outbox or logs),
+  operation claim/start/completion columns and `failure_type`, a partial unique
+  index allowing one live (PENDING/RUNNING) operation per request, and worker
+  indexes.
+- Create routes store the full command. Onboarding no longer stores `firstname`
+  as `customer_reference`; idempotency fingerprints now cover every executed
+  field.
+- Approve creates the PENDING operation in the approval transaction and returns
+  its real `operation_id`.
+- `npm run start:operation-execution-worker`: claims and commits RUNNING before
+  calling the adapter; SUCCEEDED/FAILED/UNKNOWN recorded with external link,
+  request outcome, audit and outbox in one transaction. Definite CBA rejections
+  are FAILED; transport/server/unknown errors and unconfirmed results are
+  UNKNOWN; abandoned claims become UNKNOWN after the lease. Never retried.
+  Runbook: `ops/runbooks/operation-execution-worker.md`.
+- Evidence (local, synthetic adapter, disposable PostgreSQL 16): see the #126 PR.
 
 Current local evidence (2026-12-10, issue #124 branch): `npm run verify`
 passes — lint 5/5, typecheck 6/6, test 640/640, build 5/5. Before the manifest

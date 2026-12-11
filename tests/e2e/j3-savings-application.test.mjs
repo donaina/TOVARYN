@@ -15,6 +15,7 @@ import { createDevVerifier } from "../../apps/api/src/auth/dev-verifier.js";
 
 const TENANT = "11111111-1111-1111-1111-111111111111";
 const REQUEST_ID = "22222222-0000-0000-0000-000000000002";
+const OPERATION_ID = "33333333-0000-0000-0000-000000000003";
 const AT = "2026-12-06T10:00:00.000Z";
 const KEY = "savings-key-0001";
 const silentLogger = { info: () => {}, warn: () => {}, error: () => {} };
@@ -108,7 +109,7 @@ function happyFlowService() {
         version: state.version + 1,
         updatedAt: input.at
       };
-      return { ok: true, state, replayed: false };
+      return { ok: true, state, replayed: false, operationId: OPERATION_ID };
     },
     reject: async (principal, _t, _r, input) => {
       if (principal.subject === state.makerSubject) {
@@ -192,7 +193,7 @@ test("J3: maker creates, checker assigns, checker approves (202 PENDING)", async
     assert.equal(approveRes.status, 202, approveText);
     const approved = JSON.parse(approveText);
     assert.equal(approved.status, "PENDING");
-    assert.equal(approved.operation_id, REQUEST_ID);
+    assert.equal(approved.operation_id, OPERATION_ID);
   });
 });
 

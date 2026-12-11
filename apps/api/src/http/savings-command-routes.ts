@@ -39,6 +39,7 @@ import type { TokenVerifier } from "../auth/verify.js";
 import { validateIdempotencyKey, requestFingerprint } from "../domain/idempotency.js";
 import type { RequestCommandIdempotency } from "../domain/request-workflow.js";
 import type { RequestCommandError, RequestCommandService } from "../persistence/request-command-service.js";
+import { savingsApplicationPayload } from "../domain/operation-execution.js";
 import { correlationIdOf } from "./correlation.js";
 import { workflowErrorToApiError, idempotencyKeyErrorToApiError } from "./domain-error-mapping.js";
 import {
@@ -499,9 +500,16 @@ export function mountSavingsCommandRoutes(app: Express, options: SavingsCommandR
         return;
       }
 
+      if (result.operationId === undefined) {
+        // Unreachable through this route: it only creates executable request
+        // types. Never report a request id as an operation id (issue #126).
+        next(new Error("approved request has no operation"));
+        return;
+      }
+
       res.status(202).json({
         request_id: result.state.requestId,
-        operation_id: result.state.requestId,
+        operation_id: result.operationId,
         status: "PENDING",
         request_version: result.state.version,
         ...(correlationId === null ? {} : { correlation_id: correlationId })
@@ -528,6 +536,9 @@ export function mountSavingsCommandRoutes(app: Express, options: SavingsCommandR
         tenant_id: principal.tenantId,
         client_id: parsed.clientId,
         product_id: parsed.productId,
+        date_format: parsed.dateFormat,
+        locale: parsed.locale,
+        submitted_on_date: parsed.submittedOnDate,
         evidence_reference: parsed.evidenceReference,
         reason_code: parsed.reasonCode
       });
@@ -543,6 +554,13 @@ export function mountSavingsCommandRoutes(app: Express, options: SavingsCommandR
         {
           customerId: String(parsed.clientId),
           newPhone: null,
+          commandPayload: savingsApplicationPayload({
+            clientId: parsed.clientId,
+            productId: parsed.productId,
+            dateFormat: parsed.dateFormat,
+            locale: parsed.locale,
+            submittedOnDate: parsed.submittedOnDate
+          }),
           reasonCode: parsed.reasonCode,
           evidenceReference: parsed.evidenceReference,
           requestType: "SAVINGS_APPLICATION",

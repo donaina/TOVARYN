@@ -141,3 +141,34 @@ test("caddyfile proxies api and keycloak through internal network only", () => {
   assert.ok(CADDYFILE.includes("tovaryn-api:4311"), "Caddyfile proxies API to internal service");
   assert.ok(CADDYFILE.includes("keycloak:8080"), "Caddyfile proxies Keycloak to internal service");
 });
+
+test("the API runs with signed-token auth and is reachable from Caddy", () => {
+  const api = serviceBlock(COMPOSE, "tovaryn-api");
+  assert.ok(api.includes("TOVARYN_AUTH_MODE: oidc"), "API uses OIDC, never the dev stub");
+  assert.ok(!api.includes("TOVARYN_AUTH_MODE: dev"), "API never selects dev auth");
+  assert.ok(api.includes("OIDC_ISSUER: ${OIDC_ISSUER:?"), "issuer is required, not defaulted");
+  assert.ok(api.includes("API_HOST: 0.0.0.0"), "API listens inside its container for Caddy");
+  // busybox wget resolves localhost to ::1 first; the API listens on IPv4.
+  assert.ok(api.includes("http://127.0.0.1:4311/health/live"), "healthcheck probes IPv4");
+});
+
+test("compose runs real workers and gates CBA writes behind a profile", () => {
+  const notify = serviceBlock(COMPOSE, "tovaryn-worker");
+  assert.ok(notify.includes("notification-worker-main.js"), "tovaryn-worker runs the notification worker");
+  assert.ok(!notify.includes("apps/worker/Dockerfile"), "the placeholder worker image is not deployed");
+
+  const resolution = serviceBlock(COMPOSE, "tovaryn-operation-resolution-worker");
+  assert.ok(resolution.includes("operation-resolution-worker-main.js"));
+  assert.ok(!resolution.includes("tovaryn_integration"), "resolution worker never reaches the CBA");
+
+  const execution = serviceBlock(COMPOSE, "tovaryn-operation-execution-worker");
+  assert.ok(execution.includes('profiles: ["cba-writes"]'), "CBA writes need an explicit profile");
+  assert.ok(execution.includes("FINERACT_AUTH_HEADER_FILE: /run/secrets/FINERACT_AUTH_HEADER"));
+  for (const svc of ["tovaryn-worker", "tovaryn-operation-resolution-worker", "tovaryn-operation-execution-worker"]) {
+    assert.ok(serviceBlock(COMPOSE, svc).includes("ports: []"), `${svc} opens no port`);
+  }
+});
+
+test("build platform is set per service, where Compose accepts it", () => {
+  assert.ok(!/build:\n(?:      [^\n]*\n)*      platform:/.test(COMPOSE), "platform must not sit inside build:");
+});

@@ -74,27 +74,29 @@ SELECT o.id,
        o.resolution_evidence_reference,
        o.created_at,
        o.updated_at,
-       maker.external_subject   AS maker_subject,
-       decider.external_subject AS initiated_by_subject
+       maker.external_subject    AS maker_subject,
+       decider.external_subject  AS initiated_by_subject,
+       resolver.external_subject AS resolved_by_subject
   FROM operation o
   JOIN operational_request r ON r.id = o.request_id
   JOIN staff_user maker      ON maker.id = r.created_by
-  LEFT JOIN staff_user decider ON decider.id = r.decided_by
+  LEFT JOIN staff_user decider  ON decider.id = r.decided_by
+  LEFT JOIN staff_user resolver ON resolver.id = o.resolved_by
  WHERE o.id = $1
    AND o.tenant_id = $2`;
 
 const OPERATION_COMMIT_SQL = `
 UPDATE operation o
-   SET status                      = $4,
-       external_reference          = $5,
-       attempt_count               = $6,
-       resolved_at                 = $7,
+   SET status                      = $3,
+       external_reference          = $4,
+       attempt_count               = $5,
+       resolved_at                 = $6,
        resolved_by                 = (SELECT id FROM staff_user
                                       WHERE tenant_id = o.tenant_id
-                                        AND external_subject = $8),
-       resolution_note             = $9,
-       resolution_evidence_reference = $10,
-       updated_at                  = $11
+                                        AND external_subject = $7),
+       resolution_note             = $8,
+       resolution_evidence_reference = $9,
+       updated_at                  = $10
  WHERE o.id = $1
    AND o.tenant_id = $2
    AND o.status = 'UNKNOWN'
@@ -113,9 +115,11 @@ const AUDIT_ACTION: Record<"enquire" | "resolve", string> = {
   resolve: "operation.resolved"
 };
 
+// Outbox §4 naming is <domain>.<entity>.<past-tense-action>; a two-part name
+// is refused by enqueueEvent. Audit actions above keep their two-part names.
 const EVENT_TYPE: Record<"enquire" | "resolve", string> = {
-  enquire: "operation.enquired",
-  resolve: "operation.resolved"
+  enquire: "operation.resolution.enquired",
+  resolve: "operation.resolution.resolved"
 };
 
 function claimFor(
@@ -412,7 +416,10 @@ async function loadOperationState(
     externalReference: row.external_reference === null ? null : String(row.external_reference),
     attemptCount: Number(row.attempt_count),
     resolvedAt: row.resolved_at === null ? null : new Date(row.resolved_at as string).toISOString(),
-    resolvedBy: row.resolved_by === null ? null : String(row.resolved_by),
+    // The domain identifies people by identity subject; the row stores the
+    // staff id. Map it back so a replay reports the same resolver as the
+    // original response.
+    resolvedBy: row.resolved_by_subject === null ? null : String(row.resolved_by_subject),
     resolutionNote: row.resolution_note === null ? null : String(row.resolution_note),
     resolutionEvidenceReference:
       row.resolution_evidence_reference === null ? null : String(row.resolution_evidence_reference),

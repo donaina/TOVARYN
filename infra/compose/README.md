@@ -15,8 +15,21 @@ banking data, no real institution credentials.
 | keycloak | integration + data (internal) | none | OIDC identity provider |
 | fineract | integration + data (internal) | none | CBA test instance |
 | tovaryn-api | app + data + integration | none | TOVARYN API |
-| tovaryn-worker | app + data (internal) | none | TOVARYN background worker |
+| tovaryn-worker | data (internal) | none | Notification dispatcher (API image) |
+| tovaryn-operation-resolution-worker | data (internal) | none | Alerts on UNKNOWN operations; never calls the CBA |
+| tovaryn-operation-execution-worker | data + integration | none | Executes approved requests against the CBA. Profile `cba-writes` only |
 | tovaryn-web | app + public | none | Next.js staff frontend |
+
+## Identity and authentication
+
+The API refuses to start unless `TOVARYN_AUTH_MODE` is set. Compose sets
+`oidc`, and `.env` must provide `OIDC_ISSUER`: the exact `iss` claim Keycloak
+puts in tokens, which is its public URL plus `/realms/<realm>`. Keys are
+fetched from `http://keycloak:8080/realms/${KEYCLOAK_REALM}/...` over the
+private integration network. The dev stub (`TOVARYN_AUTH_MODE=dev`) is refused
+when `NODE_ENV=production`. The realm, its clients and the claim mapping are
+still B08b; until they exist, no token will verify and every protected route
+answers 401.
 
 ## Networks
 

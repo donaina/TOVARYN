@@ -63,20 +63,20 @@ function principal(subject, overrides = {}) {
 
 const resolver = principal(RESOLVER_SUBJECT);
 
-function enquireClaim(key = "enquire-key-0001", at = T2) {
+function enquireClaim(key = "enquire-key-0001", at = T2, evidenceReference = "EVID-001") {
   return {
     key,
     operation: "operation.enquire",
     fingerprint: requestFingerprint({
       tenant_id: TENANT,
       operation_id: OPERATION_ID,
-      evidence_reference: "EVID-001"
+      evidence_reference: evidenceReference
     }),
     at
   };
 }
 
-function resolveClaim(key, resolution, evidenceReference, note, at = T2) {
+function resolveClaim(key, at, resolution, evidenceReference, note) {
   return {
     key,
     operation: "operation.resolve",
@@ -153,7 +153,7 @@ async function seedOperation(pool, overrides = {}) {
 async function auditRows(pool) {
   const { rows } = await pool.query(
     `SELECT action, actor_id, resource_type, resource_id, correlation_id,
-            before_state, after_state, reason, source_module, occurred_at
+            before_state, after_state, reason, source_module, occurred_at, metadata
        FROM audit_event
       ORDER BY occurred_at, id`
   );
@@ -275,7 +275,7 @@ describe("operation resolution service (PostgreSQL)", { skip: !hasDatabase }, ()
 
     const events = await outboxRows(pool);
     assert.equal(events.length, 1);
-    assert.equal(events[0].event_type, "operation.enquired");
+    assert.equal(events[0].event_type, "operation.resolution.enquired");
     assert.equal(events[0].aggregate_type, "OPERATION");
     assert.equal(events[0].aggregate_id, OPERATION_ID);
     assert.equal(events[0].correlation_id, "corr_enquire-1");
@@ -362,7 +362,7 @@ describe("operation resolution service (PostgreSQL)", { skip: !hasDatabase }, ()
       TENANT,
       OPERATION_ID,
       { evidenceReference: "EVID-002", correlationId: "corr_enquire-5" },
-      enquireClaim("enquire-key-0004", T3)
+      enquireClaim("enquire-key-0004", T3, "EVID-002")
     );
 
     assert.deepEqual(conflict, {
@@ -432,7 +432,7 @@ describe("operation resolution service (PostgreSQL)", { skip: !hasDatabase }, ()
         note: "Confirmed with core banking; the write applied.",
         correlationId: "corr_resolve-1"
       },
-      resolveClaim("resolve-key-0001", "SUCCEEDED", "EVID-001", "Confirmed with core banking; the write applied.", T2)
+      resolveClaim("resolve-key-0001", T2, "SUCCEEDED", "EVID-001", "Confirmed with core banking; the write applied.")
     );
 
     assert.equal(result.ok, true);
@@ -454,7 +454,7 @@ describe("operation resolution service (PostgreSQL)", { skip: !hasDatabase }, ()
     assert.equal(req.status, "APPROVED");
     assert.equal(req.outcome_status, "SUCCEEDED");
     assert.equal(req.version, 0);
-    assert.equal(req.decided_by, null);
+    assert.equal(req.decided_by, staff.checker);
 
     const audits = await auditRows(pool);
     assert.equal(audits.length, 1);
@@ -475,7 +475,7 @@ describe("operation resolution service (PostgreSQL)", { skip: !hasDatabase }, ()
 
     const events = await outboxRows(pool);
     assert.equal(events.length, 1);
-    assert.equal(events[0].event_type, "operation.resolved");
+    assert.equal(events[0].event_type, "operation.resolution.resolved");
     assert.equal(events[0].aggregate_type, "OPERATION");
     assert.equal(events[0].aggregate_id, OPERATION_ID);
     assert.equal(events[0].correlation_id, "corr_resolve-1");
@@ -590,12 +590,14 @@ describe("operation resolution service (PostgreSQL)", { skip: !hasDatabase }, ()
     assert.equal((await outboxRows(pool)).length, 1);
     assert.equal((await idempotencyRows(pool)).length, 1);
 
+    // The first resolve under this key committed; the conflicting reuse must
+    // leave exactly that result in place.
     const row = await operationRow(pool);
-    assert.equal(row.status, "UNKNOWN");
-    assert.equal(row.resolved_at, null);
+    assert.equal(row.status, "SUCCEEDED");
+    assert.equal(row.resolution_evidence_reference, "EVID-001");
 
     const req = await requestRow(pool);
-    assert.equal(req.outcome_status, "NOT_ATTEMPTED");
+    assert.equal(req.outcome_status, "SUCCEEDED");
   });
 
   it("resolve refuses an already-resolved operation (compare-and-swap, invalid_transition)", async () => {
@@ -623,7 +625,7 @@ describe("operation resolution service (PostgreSQL)", { skip: !hasDatabase }, ()
 
     const row = await operationRow(pool);
     assert.equal(row.status, "FAILED");
-    assert.equal(row.resolved_at, T2);
+    assert.equal(row.resolved_at.toISOString(), T2);
     assert.equal(row.resolved_by, staff.resolver);
   });
 

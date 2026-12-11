@@ -101,7 +101,9 @@ describe("migrations applied to a database that already has data", { skip: !hasD
       "0010_notification_core.sql",
       "0011_retention_policy_and_hold.sql",
       "0012_audit_recorded_time_index.sql",
-      "0013_external_links.sql"
+      "0013_external_links.sql",
+      "0014_operation_resolution.sql",
+      "0015_operation_execution.sql"
     ]);
   });
 
@@ -632,7 +634,14 @@ describe("migrations applied to a database that already has data", { skip: !hasD
     );
     assert.deepEqual(
       rows.map((row) => row.indexname),
-      ["external_link_local_idx", "external_link_pkey", "external_link_source_idx"]
+      // The two UNIQUE constraints are backed by indexes of the same name.
+      [
+        "external_link_local_idx",
+        "external_link_local_unique",
+        "external_link_pkey",
+        "external_link_source_idx",
+        "external_link_source_unique"
+      ]
     );
   });
 
@@ -642,7 +651,8 @@ describe("migrations applied to a database that already has data", { skip: !hasD
       `INSERT INTO external_link (id, tenant_id, local_entity_type, local_entity_id,
                                  source_system, source_entity_type, source_entity_id)
        VALUES ($1, $2, 'operational_request', $3, 'core-bank', 'client', '401')`,
-      ["aaaaaaaa-0000-0000-0000-000000000007", TENANT, "aaaaaaaa-0000-0000-0000-000000000001"]
+      // A local entity the uniqueness test above has not already linked.
+      ["aaaaaaaa-0000-0000-0000-000000000007", TENANT, "aaaaaaaa-0000-0000-0000-000000000009"]
     );
     const { rows } = await pool.query(
       `SELECT freshness_status, copied_at, version FROM external_link WHERE id = $1`,
