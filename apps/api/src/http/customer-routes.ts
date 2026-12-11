@@ -80,7 +80,7 @@ function parseSearchQuery(
  * The adapter error `type` is a neutral classification (B09). We map it onto
  * the documented BANKOS_* codes without leaking vendor specifics.
  */
-function cbaAdapterErrorToApiError(error: unknown): ApiError {
+export function cbaAdapterErrorToApiError(error: unknown): ApiError {
   const err = error as {
     type?: string;
     status?: number;
@@ -124,7 +124,7 @@ function cbaAdapterErrorToApiError(error: unknown): ApiError {
   }
 }
 
-function handleCbaError(error: unknown, next: (_err: unknown) => void): void {
+export function handleCbaError(error: unknown, next: (_err: unknown) => void): void {
   if (error instanceof ApiError) {
     next(error);
     return;

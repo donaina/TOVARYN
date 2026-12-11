@@ -24,9 +24,31 @@ Consequences, fixed in #140:
 - **Customer search:** it sent `query`, so it returned every client. It now sends `displayName`, a case-sensitive substring filter.
 - **Duplicate check before client create:** it sent `query` with `limit=100`, so it saw only the first 100 clients and could miss an existing match. It now narrows with exact `firstName`, `lastName` and `officeId`, and still compares the results exactly.
 
+## Savings product probe (issue #141, 2026-12-11)
+
+Probed on the deployed build from inside the API container, with synthetic data only.
+
+| Request | Result |
+|---|---|
+| `GET /savingsproducts` | 200, unpaginated array. Fields include `id`, `name`, `shortName`, `currency`, `nominalAnnualInterestRate`; **no status, active flag, close date or office** |
+| `GET /savingsproducts?officeId=1` | Same list: `officeId` is ignored |
+| `GET /savingsproducts/{id}` / unknown id | 200 / 404 `error.msg.savingproduct.id.invalid` |
+| `GET /offices` / `GET /offices/{unknown}` | 200 `[1]` / 404 `error.msg.office.id.invalid` |
+| `POST /savingsaccounts` for a **pending** client | 403 `error.msg.client.not.active.exception` |
+| `GET /savingsaccounts/template?clientId=&productId=` | 200 for a pending client (no status check); 404 for an unknown client; **500** for an unknown product |
+
+The write probe created one pending synthetic client (`tovaryn-synth-probe-pending-*`, id 8); the
+application for it was refused, so nothing else was created.
+
+How the adapter uses this:
+
+- **Catalogue:** every listed product is `is_active: true` and `approval_required`; the build has no product status, and #140 showed every application is submitted, then approved, then activated.
+- **Office:** the core does not restrict products by office. An office route checks the office exists (404 otherwise) and returns the whole catalogue. A bank that restricts products by office needs a TOVARYN rule or a different core, and a decision first.
+- **Eligibility:** `GET /savingsproducts/{id}` (404 if unknown), then `GET /clients/{id}` (404 if unknown). Eligible only when the client status code is `clientStatusType.active`. The template endpoint is not used because an unknown product makes it answer 500.
+
 ## Capability
 
-`client.create` is declared in `CBA_CAPABILITIES` (`@tovaryn/contracts`). The concrete adapter lives in `packages/adapter-fineract`; business apps depend only on the neutral `CbaAdapter` seam (`packages/contracts`).
+`client.create` and `savings.product.read` are declared in `CBA_CAPABILITIES` (`@tovaryn/contracts`). The concrete adapter lives in `packages/adapter-fineract`; business apps depend only on the neutral `CbaAdapter` seam (`packages/contracts`).
 
 ## This slice
 

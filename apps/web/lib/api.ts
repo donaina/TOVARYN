@@ -132,6 +132,57 @@ export async function listCustomerAccounts(customerId: string): Promise<AccountS
 }
 
 // ============================================================================
+// Savings product catalogue (issue #141)
+// ============================================================================
+
+export interface SavingsProduct {
+  id: number;
+  name: string;
+  shortName: string;
+  currency: string;
+  isActive: boolean;
+  activationPolicy: "immediate" | "approval_required";
+  interestRate?: number;
+  source: { system: string; as_of: string; stale?: boolean };
+}
+
+export interface SavingsProductEligibility {
+  productId: number;
+  clientId: number;
+  eligible: boolean;
+  reason: string;
+}
+
+/** Most products a picker loads; the API pages at 100. */
+export const SAVINGS_PRODUCT_PICKER_MAX = 500;
+
+/** Every active product, following the API's cursor up to the picker bound. */
+export async function listSavingsProducts(): Promise<SavingsProduct[]> {
+  const products: SavingsProduct[] = [];
+  let cursor: string | null = null;
+  do {
+    const params = new URLSearchParams({ limit: "100" });
+    if (cursor) params.set("cursor", cursor);
+    const page: { items: SavingsProduct[]; next_cursor: string | null } = await request(
+      `/api/v1/savings-products?${params}`
+    );
+    products.push(...page.items);
+    cursor = page.next_cursor;
+  } while (cursor && products.length < SAVINGS_PRODUCT_PICKER_MAX);
+  return products.filter((p) => p.isActive);
+}
+
+export async function checkSavingsProductEligibility(
+  productId: number,
+  clientId: string
+): Promise<SavingsProductEligibility> {
+  const params = new URLSearchParams({ clientId });
+  return request<SavingsProductEligibility>(
+    `/api/v1/savings-products/${encodeURIComponent(String(productId))}/eligibility?${params}`
+  );
+}
+
+// ============================================================================
 // Phone-change request client (ticket B16)
 // ============================================================================
 

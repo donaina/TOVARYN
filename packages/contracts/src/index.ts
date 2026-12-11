@@ -17,7 +17,8 @@ export const CBA_CAPABILITIES = [
   "account.list",
   "phone.change",
   "client.create",
-  "savings.application.create"
+  "savings.application.create",
+  "savings.product.read"
 ] as const;
 
 export type CbaCapability = (typeof CBA_CAPABILITIES)[number];
@@ -51,6 +52,9 @@ export interface CbaAdapter {
   changePhone(_params: CbaChangePhoneParams): Promise<CbaChangePhoneResult>;
   createClient(_params: CbaCreateClientParams): Promise<CbaCreateClientResult>;
   createSavingsApplication(_params: CbaCreateSavingsApplicationParams): Promise<CbaCreateSavingsApplicationResult>;
+  listSavingsProducts(_params: CbaListSavingsProductsParams): Promise<CbaSavingsProduct[]>;
+  readSavingsProduct(_params: CbaReadSavingsProductParams): Promise<CbaSavingsProduct>;
+  checkSavingsEligibility(_params: CbaSavingsEligibilityParams): Promise<CbaSavingsEligibility>;
 }
 
 /**
@@ -128,6 +132,47 @@ export interface CbaReadCustomerParams {
 export interface CbaListAccountsParams {
   tenantId: string;
   customerId: string;
+}
+
+/**
+ * Savings product catalogue (issue #141). Product definitions stay in the CBA;
+ * TOVARYN only reads them so a maker can pick an allowed product.
+ */
+export interface CbaSavingsProduct {
+  id: string;
+  name: string;
+  short_name: string;
+  currency: string;
+  interest_rate?: number;
+  /** Whether the CBA accepts new applications for this product. */
+  is_active: boolean;
+  /** `approval_required`: the account needs separate approval and activation. */
+  activation_policy: "immediate" | "approval_required";
+  source: CbaSourceAttribution;
+}
+
+export interface CbaListSavingsProductsParams {
+  tenantId: string;
+  /** Only products offered at this office. An unknown office is `not_found`. */
+  officeId?: string;
+}
+
+export interface CbaReadSavingsProductParams {
+  tenantId: string;
+  productId: string;
+}
+
+export interface CbaSavingsEligibilityParams {
+  tenantId: string;
+  productId: string;
+  customerId: string;
+}
+
+/** Pre-application enquiry; creates or reserves nothing in the CBA. */
+export interface CbaSavingsEligibility {
+  eligible: boolean;
+  reason_code: "eligible" | "customer_not_active";
+  source: CbaSourceAttribution;
 }
 
 /** Parameters for changing a client's phone number through the CBA adapter. */

@@ -19,6 +19,8 @@ import { mountDashboardRoutes } from "./http/dashboard-routes.js";
 import type { DashboardRoutesOptions } from "./http/dashboard-routes.js";
 import { mountCustomerRoutes } from "./http/customer-routes.js";
 import type { CustomerRoutesOptions } from "./http/customer-routes.js";
+import { mountSavingsProductRoutes } from "./http/savings-product-routes.js";
+import type { SavingsProductRoutesOptions } from "./http/savings-product-routes.js";
 import { mountNotificationRoutes } from "./http/notification-routes.js";
 import type { NotificationRoutesOptions } from "./http/notification-routes.js";
 import { mountRequestRoutes } from "./http/request-routes.js";
@@ -82,6 +84,10 @@ export interface AppOptions {
    * authorize; leaving them unmounted is the honest default.
    */
   customers?: CustomerRoutesOptions;
+  /**
+   * Issue #141. Savings product catalogue reads, mounted only with a CBA adapter.
+   */
+  savingsProducts?: SavingsProductRoutesOptions;
   /**
    * B27a. The notification routes are mounted only when a notification service
    * is supplied, for the same reason as audit and cases: without an identity
@@ -216,6 +222,10 @@ export function createApp(options: AppOptions = {}): Express {
 
   if (options.customers !== undefined) {
     mountCustomerRoutes(app, { ...options.customers, onAuthDenied });
+  }
+
+  if (options.savingsProducts !== undefined) {
+    mountSavingsProductRoutes(app, { ...options.savingsProducts, onAuthDenied });
   }
 
   if (options.notifications !== undefined) {
