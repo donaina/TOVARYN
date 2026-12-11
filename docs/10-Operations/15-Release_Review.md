@@ -1,280 +1,204 @@
 ---
 id: BOS-OPS-REL-001
 title: Stage 4 Release Review
-version: 1.0.1
-status: Draft
+version: 2.0.0
+status: Draft — awaiting owner sign-off
 owner: Engineering Lead, SRE, Product & Security
 category: Operations
 parent: TOVARYN Operations Documentation
-last_updated: 2026-12-10
+last_updated: 2026-12-11
 ---
 
 # TOVARYN Stage 4 Release Review
 
 ## 1. Purpose
 
-This document records the Stage 4 (Gate G4) release review for the TOVARYN
-reference release (tickets B25–B33). It consolidates operator runbooks,
-unresolved defects, contract status, audit and restore evidence, capacity
-capture, test results, and a recorded go/no-go decision.
+This is the reviewed release record for Gate G4 of the TOVARYN reference
+release (B00–B33). It covers:
+- evidence for each G4 criterion, taken on the deployed synthetic VPS;
+- what remains open;
+- an agent recommendation.
 
-This review covers **synthetic reference use only**. It is not a production
-release, does not authorize real customer data, and does not certify any
-institution for live banking operations.
+The go/no-go decision belongs to the owner (section 11).
 
-## 2. Scope
+The release is for **synthetic reference use only**. It is not a production
+release, does not authorize real customer data, and certifies no institution
+for live banking.
 
-**In scope:**
+## 2. Revision history
 
-- Operator runbook inventory (B25–B33 operations surface)
-- Unresolved defects and blocked tickets
-- Contract status (OpenAPI, API boundaries, CBA adapter)
-- Audit evidence (B12 append-only audit)
-- Restore evidence (B30 off-host encrypted backup)
-- Capacity capture (B00 VPS inventory, B32 measured load)
-- Test results (B32 J1–J6 end-to-end, authorization, failure injection, concurrent load)
-- Go/no-go decision for synthetic reference use
-
-**Out of scope:**
-
-- Production deployment or production certification
-- Real customer, account or financial data
-- Any CBA write path, funds movement, ledger posting, automatic activation,
-  KYC approval or compliance conclusion
-- Keycloak OIDC (B08b, not provisioned)
-- Full metrics/dashboards/alert routing (B28b, blocked)
-- Audit retention deletion (B12.2b, blocked)
-- Business-event notification triggers (B27b.2, blocked)
+| Version | Date | Change |
+|---|---|---|
+| 1.0.0 | 2026-12-08 | Recorded GO in an agent run without a named reviewer. The evidence was in-process tests with faked services. |
+| 1.0.1 | 2026-12-10 | Corrected (#124). G4 not met: no VPS run, no restore, no CBA write path, and the dev verifier was in the production entry point. |
+| 2.0.0 | 2026-12-11 | Re-review on the deployed release, after the fixes listed in section 4. Recommendation recorded. Sign-off pending (#151). |
 
 ## 3. Release identity
 
 | Field | Value |
 |---|---|
-| Stage | 4 — Operations and reference release |
-| Gate | G4 |
-| Tickets | B25–B33 |
-| Depends on | B30–B32 (all complete and merged) |
-| Data | Synthetic fixtures only; no institution data |
-| Environment | Synthetic Oracle VPS (ARM64 Ubuntu), local verification only |
-| Version | docs/00-Governance/RELEASE_MANIFEST.json `0.14.0-draft` |
-| GitHub issue | https://github.com/donaina/TOVARYN/issues/122 |
-| Branch | feature/B33-release-review |
+| Gate | G4: synthetic reference release |
+| Tickets | B00–B33, plus remediation issues #124–#150 |
+| Source | `main` at `98e1900` (tree `d2f4350`). Deployed as `b44c3f2`, which has the same tree. |
+| Manifest | `docs/00-Governance/RELEASE_MANIFEST.json` `0.14.0-draft`, test-enforced against the tracked tree |
+| Environment | Oracle A1 VPS (ARM64), shared with other workloads, Compose project `tovaryn`, Caddy on loopback only (`ops/runbooks/vps-deploy.md`) |
+| Data | Synthetic only: seeded synthetic clients and product (`scripts/seed-synthetic-fineract.mjs`), Keycloak synthetic users |
+| CBA writes | Enabled on the synthetic VPS only, with the owner's go-ahead (#140). Worker `tovaryn-operation-execution-worker`, profile `cba-writes`. |
 
-## 4. Gate G4 acceptance evidence
+## 4. Gate G4 evidence
 
-Per `docs/09-Implementation/16-IDE_Build_Handoff.md` Stage 4 and
-`docs/09-Implementation/15-Practical_Engineering_Backlog.md` row B33:
+Gate wording (`15-Practical_Engineering_Backlog.md`, `16-IDE_Build_Handoff.md`
+stage 4): *J1–J6 on synthetic VPS, independent restore, measured headroom,
+reviewed release record. If the stack cannot fit, resize or split it before
+release. A green local test is not evidence of a live deployment.*
 
-> J1–J6 pass on the VPS and a clean restore works. If the stack cannot fit,
-> resize or split it before release. A green local test is not evidence of a
-> live deployment.
+Results re-run on the deployed release on 2026-12-11 unless noted.
 
-> **Correction (2026-12-10, issue #124).** The table below originally marked
-> every item `Pass`. An independent check of `main` (bb75887) found that several
-> statuses overstated the evidence. Corrected statuses are shown; the original
-> claim is noted where it differs.
-
-| Evidence item | Status | Source |
+| Criterion | Status | Evidence |
 |---|---|---|
-| J1–J6 pass **on the VPS** (gate wording) | **Not met** — J1–J6 run in-process against `createApp` with faked services and a fake `fetch`; no run against the deployed VPS stack (real PostgreSQL, Fineract, Keycloak) is recorded | tests/e2e/*.test.mjs |
-| J1–J6 in-process on synthetic fixtures | Pass (local) | tests/e2e/*.test.mjs |
-| Authorization denial matrix | Pass (in-process, dev token verifier) | tests/e2e/permissions.test.mjs |
-| Failure injection and fault boundaries | Pass (in-process, faked dependencies) | tests/e2e/failure-injection.test.mjs |
-| Measured concurrent load | Pass (in-process against faked services; not a VPS capacity measurement) | tests/e2e/concurrent-load.test.mjs |
-| Clean restore works | **Not demonstrated** — the test covers restore-manifest helpers only; no restore into a clean stack is recorded | tests/infra/restore.test.mjs, ops/runbooks/backup-restore.md |
-| Approved request executes against the CBA | **Not met** — see section 6a | packages/adapter-fineract/src/write.ts |
-| Operator runbooks present | Pass | ops/runbooks/ (backup-restore, audit-retention, notification-worker) |
-| Release manifest regenerated | **Failed at merge** — B33 committed this document without regenerating the manifest; fixed in issue #124 | docs/00-Governance/RELEASE_MANIFEST.json |
-| Local verify gate | **Failed at merge** (test 639/640); see below | `npm run verify` |
+| J1–J6 on the VPS, with real CBA writes | **Met** | `node scripts/ci/journeys-smoke.mjs --writes`: **56/56**. Without writes: 46/46. J2 created a client, J3 created a savings application (left pending, not activated), J4 changed a phone. Each was executed by the worker and read back. |
+| Executed operations | **Met** | Across every run on the VPS, 15 operations: 5 client create, 5 savings application, 5 phone change. All `SUCCEEDED`; none `FAILED` or `UNKNOWN`; no duplicate client. |
+| Access denial | **Met** | `scripts/ci/auth-smoke.sh` passed with real Keycloak tokens: anonymous, tampered token, missing permission, other tenant and wrong password are all refused. `scripts/ci/web-login-smoke.sh` passed: server-side sign-in. J6 covers audit permissions and cross-tenant refusal. |
+| Independent restore | **Met** | Fresh backup `b30-20261211T204309Z` restored by `scripts/restore.sh` into an isolated `--network none` container in **10.50 s**. 25 tables and 1,464 rows matched the backup manifest; 10 external links passed integrity checks; 15 migrations. An earlier drill also ran off-host (about 12 s; #145). |
+| Measured headroom | **Met for synthetic use, with a deviation** | See section 9. Memory fits. CPU is capped so TOVARYN cannot starve co-tenants (#149). The gate's "resize or split" was not done: resizing is blocked while the account is on the free tier, and the owner chose caps instead (2026-12-11). |
+| Restart and failure | **Met** | Capacity run restarted Keycloak, Fineract and the API one at a time; each returned healthy and J1–J6 passed afterwards. UNKNOWN handling: B17 enquiry and resolution, fixed in #128 and tested on a real database (`npm run test:db` 272/272 at that time). |
+| Health after the run | **Met** | All `tovaryn-*` containers healthy; `scripts/ci/smoke.sh` passed. |
+| Reviewed release record | **This document** | Awaiting owner sign-off (section 11). |
 
-### Test results (2026-12-10 re-run, local verification only)
+### Fixes since version 1.0.1
 
-On `main` at bb75887: lint 5/5, typecheck 6/6, build 5/5 pass; **test 639/640**
-— `release manifest lists exactly the tracked source tree` failed because
-`docs/10-Operations/15-Release_Review.md` was not in the manifest. The figures
-below were recorded on 2026-12-08 before this document was committed and did
-not reflect the merged tree. Issue #124 regenerates the manifest; see
-`BUILD_STATUS.md` for the current result.
+| Gap recorded on 2026-12-10 | Resolution |
+|---|---|
+| Approved requests never executed against the CBA | Approval-to-execution worker: operation rows, adapter call, external link, UNKNOWN path (#126, PR #127). Running on the VPS. |
+| Dev token verifier in the production entry point | The API refuses to start without `TOVARYN_AUTH_MODE`, and refuses `dev` in production (#130). Keycloak realm (#135); web OIDC sign-in (#137). |
+| B17 resolution broken on a real database | Fixed (#128, PR #129). |
+| J1–J6 never ran on the VPS | Synthetic Fineract seed and journey runner (#140, PRs #142/#143). The writes run found and fixed customer search (`query` is ignored by the deployed core) and the web accounts page. |
+| No restore recorded; old `restore.sh` would drop the live schema | Rewritten to restore into an isolated container; timed drill (#144, PR #145). |
+| VPS headroom unmeasured | Measured (#146, PR #147); CPU caps (#148, PR #149). |
+| Contracted savings product routes answered 404 | Implemented. A contract test now fails if any declared route is unmounted (#141, PR #150). |
 
-### Test results (2026-12-08, as originally recorded)
+### Test results (local only)
 
-`npm run verify` = `npm ci` + lint + typecheck + test + build. GitHub Actions
-cannot run for this repository (exhausted account minutes/billing), so **no
-local run below is a CI pass and no release gate has been passed through CI**.
+`npm run verify` (`npm ci`, lint, typecheck, test, build) on tree `d2f4350`:
+**721/721 tests**, lint, typecheck and build pass. GitHub Actions has never run
+for this repository because account minutes and billing are unavailable, so **no
+result here is a CI pass**.
 
-- **lint**: 5/5 workspaces pass (@tovaryn/api, worker, web, contracts,
-  adapter-fineract)
-- **typecheck**: 6/6 workspaces pass (adds @tovaryn/adapter-fineract)
-- **test**: 640/640 pass, 0 fail, 0 skipped across contract, API, infra, CI
-  and e2e suites
-- **build**: 5/5 workspaces pass
+## 5. Operator runbooks
 
-All data is synthetic. No institution data, core-banking connection or
-production banking operation is enabled.
+| Runbook | Covers |
+|---|---|
+| `ops/runbooks/vps-deploy.md` | Deploy and update, first-time setup, evidence, capacity, CPU caps, resize procedure |
+| `ops/runbooks/backup-restore.md` | Encrypted backup, isolated restore drill, in-place restore procedure, limits |
+| `ops/runbooks/operation-execution-worker.md` | CBA-write worker, enabling and disabling the profile, UNKNOWN handling |
+| `ops/runbooks/notification-worker.md` | Sandbox notification dispatcher and status |
+| `ops/runbooks/audit-retention.md` | Read-only retention eligibility (no deletion) |
 
-## 5. Operator runbook inventory
+No database, Fineract, Keycloak administration, container management or debug
+port is published. Caddy listens on loopback only.
 
-| Runbook | Ticket | Service / capability | Status |
-|---|---|---|---|
-| ops/runbooks/backup-restore.md | B30 | Off-host encrypted backup and restore of `db-tovaryn` | Active |
-| ops/runbooks/audit-retention.md | B12.2a | Read-only retention eligibility status (no deletion) | Active |
-| ops/runbooks/notification-worker.md | B27b.1 | Sandbox notification dispatcher + B28a status snapshot | Active |
+## 6. Open defects, limits and blocked items
 
-No public exposure of databases, Fineract, Keycloak administration, container
-management or debug ports. Runbooks follow `docs/10-Operations/12-Operational_Runbook_Standards.md`.
+None of these blocks synthetic reference use. Each must be resolved, or
+explicitly accepted, before any institution pilot.
 
-## 6. Unresolved defects and blocked items
-
-Per `BUILD_STATUS.md` (2026-12-04) and the backlog:
-
-| ID | Item | Blocker / note |
-|---|---|---|
-| B08b | Keycloak realm and OIDC session | Needs a running identity provider; dev verifier used locally |
-| B05b | `external_links` CBA-owned field mapping | Migration `0013_external_links.sql` added; no CBA write path |
-| B12.2b | Audit retention deletion / archival | Decision register D15 must supply durations; design draft only |
-| B27b.2 | Business-event notification triggers | No approval/execution command path; recipient/consent policy D16 |
-| B28b | Full metrics, dashboards, alert routing | Blocked on B17/B26 and a CBA health source; B28a snapshot only |
-| B09 | Remaining CBA-derived work | Gated on B03 probes; write implementation remains behind B04 contracts |
-
-No unresolved defect in this list blocks the synthetic reference release, because
-none of them is part of the B25–B33 scope. Each is tracked as a separate ticket
-and must be resolved before any institution pilot (Stage 5).
-
-### 6a. Defects found after merge (2026-12-10, issue #124)
-
-| Defect | Evidence | Impact |
-|---|---|---|
-| Approved requests never execute against the CBA | `changePhone`, `createClient` and `createSavingsApplication` exist in `packages/adapter-fineract/src/write.ts` but no code in `apps/api` calls them. Approval only transitions `operational_request`; the approval receipt's `operation_id` is the request id (`apps/api/src/http/request-command-routes.ts`); no production code inserts `operation` or `external_link` rows. | The Gate 2 first write (B15) and the B19/B22 write halves are adapter methods with unit/injection tests, not working journeys. Needs an approval→execution worker (create operation, call adapter, record external link, SUCCEEDED/FAILED/UNKNOWN into the B17 resolution path). |
-| Dev token verifier is the only verifier | `apps/api/src/index.ts` passes `createDevVerifier()` to every mounted route; nothing refuses it in production. | Any deployment accepts fixed `dev-token-*` bearer tokens. Blocks any non-local deployment until B08b, or until startup refuses the dev verifier outside development. |
-| Release manifest stale on `main` | `npm test` 639/640 on bb75887. | Fixed in issue #124. |
-| `BUILD_STATUS.md` stale | Dated 2026-12-04; omitted B19–B33. | Fixed in issue #124. |
+| Item | Status / note |
+|---|---|
+| **No CI run** | GitHub Actions unavailable; every result is local or on the VPS. |
+| **Host** | Single shared VPS with no spare CPU. TOVARYN is capped (Fineract 0.6, Keycloak 0.5, API 0.4 CPU, others ≤ 0.25). At 4 concurrent users p95 is 770 ms, and CBA reads about 1.1 s. A pilot needs a larger or dedicated host. |
+| **Host reboot** | Several co-tenant containers have restart policy `no` and stay down after a reboot. They are outside TOVARYN, which does not touch them. |
+| **Backup scope** | Only `db-tovaryn` is backed up. Keycloak and Fineract databases are vendor- or CBA-owned and not covered. |
+| **Worker authorization re-check** | The worker checks tenant and `APPROVED` status, but not the approver's permissions at execution time. AGENTS.md asks for a re-check in the worker. Fix before a pilot. |
+| **Eligibility not re-checked on create** | The web form checks savings eligibility; the create route does not. The core still refuses an inactive client at execution, as a clean `FAILED`. |
+| **Office/product rules** | The reference core has none, so every office is offered every product. Restricting needs a bank rule and a decision. |
+| **Error codes** | A missing resource returns `BANKOS_ROUTE_NOT_FOUND`, the same code as an unknown route. |
+| **B12.2b** | Audit retention deletion/archival: blocked on decision D15 (#34). |
+| **B27b.2** | Business-event notification triggers: blocked on recipient/consent policy D16. |
+| **B28b** | Full metrics, dashboards and alert routing: B28a snapshot only. |
+| **Synthetic residue** | 139 `LOAD_PROBE` cases from the capacity run, journey-created clients and applications, and one pending probe client (id 8) in Fineract. All synthetic. |
+| **Issue tracker** | Issues for completed tickets are still open (for example #77, #78, #80, #83, #85, #93, #101–#111). They need closing with PR links. |
 
 ## 7. Contract status
 
-| Contract | Status | Notes |
-|---|---|---|
-| OpenAPI: onboarding, savings application (J2/J3) | Versioned, B04 | Grounded in B03 deployed-version probe results |
-| OpenAPI: cases, approvals/rejection, list queues | B04 | Same maker-checker pattern as phone-change |
-| CBA adapter boundary | Enforced | Vendor-neutral `CbaAdapter` seam; Fineract adapter in `packages/adapter-fineract` |
-| `external_links` table | Migration added | Links TOVARYN records to CBA-side identifiers; no CBA write path |
-| Event schema: operational-request-outcome.v0.1 | Present | `schemas/events/` |
+| Contract | Status |
+|---|---|
+| `schemas/openapi/mvp-read-and-status.openapi.json` | `0.9.1-draft`. Every declared operation is mounted (`tests/contract/route-coverage.test.mjs`). |
+| CBA adapter boundary | Neutral `CbaAdapter` seam with capabilities `customer.search`, `customer.read`, `account.list`, `phone.change`, `client.create`, `savings.application.create` and `savings.product.read`. Vendor names stay in `packages/adapter-fineract`. |
+| Deployed-core semantics | Probed, not assumed: client search filters and savings products (`docs/11-Build-Packs/onboarding/r1/integrations.md`), plus B03 fixtures. |
+| Writes | Idempotency keys, maker ≠ checker, expected-version locking. A timeout after a write is `UNKNOWN` and resolved by enquiry, never replayed. |
 
-**CBA boundary (issue #6):** fully enforced. The CBA remains authoritative for
-client, account, product and financial records. TOVARYN owns workflow, approval,
-request, case, audit and integration metadata only. Adapter write methods exist
-but are not invoked by any API route or worker (section 6a), so no CBA write
-path is wired end to end.
+The CBA stays authoritative for client, account, product and financial records.
+TOVARYN owns workflow, approval, request, case, audit and integration metadata.
+There is no funds movement, posting, automatic activation, KYC approval or
+compliance conclusion.
 
 ## 8. Audit evidence
 
-- B12 append-only audit: `audit_event` table, database-enforced mutation
-  resistance, write-time redaction, transactional writer, authorized bounded
-  query and self-audit.
-- B12.2a retention: per-category policy with active/archive durations, immutable
-  version rows, audited create/update and hold lifecycle; read-only eligibility
-  status CLI. No deletion or archival path exists (B12.2b blocked).
-- B12.2a.1 retention clock correction: uses database-controlled `recorded_at`,
-  not producer-supplied `occurred_at`.
-- All durable state changes (assign, approve, reject, withdraw, case lifecycle)
-  write the state change, an append-only audit event and a transactional outbox
-  event in one transaction (B13c).
+- **Append-only audit (B12):** the database resists mutation, redaction happens at write time, and the query is authorized and bounded. There were 509 events on the VPS after the runs.
+- **One transaction per state change:** each change writes the change itself, an audit event and an outbox event together (B13c).
+- **Execution trail:** operations record external references. The worker executes only operations whose request is `APPROVED` in the same tenant. It does not re-evaluate the approver's permissions at execution time (section 6).
+- **Logs:** they carry correlation and outcome metadata only, with no secrets or full sensitive fields. The capacity and journey scripts read secrets from the VPS `.env` and print none.
 
-Audit logs contain correlation and outcome metadata only — never secrets or
-full sensitive fields.
+## 9. Capacity (#146, #148)
 
-## 9. Restore evidence (B30)
+| | Uncapped (2 OCPU / 12 GB, shared) | Capped |
+|---|---|---|
+| Co-tenant CPU under TOVARYN load | Fell from about 162% to 78% | 106% (94% at idle); 120–150% at 4 users |
+| TOVARYN CPU peak | 112% of one core | 84% |
+| TOVARYN memory | 2.0 GB idle, 2.5 GB peak | 1.8–2.0 GB |
+| Memory available (minimum) | ≥ 4.5 GB | ≥ 4.8 GB |
+| Throughput at 1 / 2 / 4 users | 13.8 / 37.8 / 42.0 req/s | 10.7 / 27.2 / 19.7 req/s |
+| p95 at 4 users | 352 ms | 770 ms |
+| Errors | 0% | 0% |
+| Fineract start | 276 s | 339 s |
 
-- `scripts/backup.sh` — dump, encrypt (AES-256-CBC + PBKDF2), store off-host,
-  prune by retention.
-- `scripts/restore.sh` — locate, decrypt, restore into clean stack, verify,
-  record recovery time.
-- Backed up: `db-tovaryn` PostgreSQL only (TOVARYN-owned schema). Not backed
-  up: `db-keycloak` and `db-fineract` (vendor/CBA-owned).
-- Restore verification: expected tables present, `schema_migrations` current,
-  `external_links` integrity (no dangling or blank references), row counts.
-- Each restore writes `.restore.manifest.json` with `recovery_time_ms` and
-  `recovery_time_seconds`.
-- Backups encrypted at rest; encryption key never stored with the backup and
-  never committed.
-- `tests/infra/restore.test.mjs` exercises restore-manifest helpers only. No
-  recorded run of `scripts/restore.sh` into a clean stack exists, so no recovery
-  time has been measured (corrected 2026-12-10). `db:verify` cannot run in this
-  shell because the Docker daemon is unavailable.
+Co-tenant idle load differed between the two runs, so the comparison within each
+run is the evidence. Full tables: `ops/runbooks/vps-deploy.md` §Capacity and
+§CPU caps.
 
-## 10. Capacity capture (B00, B32)
+## 10. Agent recommendation
 
-- VPS: Oracle A1 ARM64, Ubuntu 24.04.4 LTS, kernel 6.17.0-1011-oracle
-  (`ubuntu@132.226.80.40`). Docker 29.6.1 / Compose v5.3.1 (~19 containers).
-- Disk: 150G root, 68G used (46%), /var/lib/docker 39G.
-- RAM: 11Gi (3.5Gi used).
-- No /backups or /opt/backups; /var/backups ~2.5MB standard dpkg/apt.
-- ufw active, iptables INPUT DROP, password auth disabled, fail2ban not
-  installed.
-- B32's concurrent-load test runs in-process against faked services; it does
-  not measure VPS CPU/memory/disk headroom with the stack deployed (corrected
-  2026-12-10). The TOVARYN Compose stack's footprint on the VPS is unmeasured.
-- A one-host synthetic VPS is not a production high-availability design.
+**GO for synthetic reference use only**, on the conditions in section 11. Every
+G4 criterion now has evidence from the deployed release. The one deviation is
+capacity: the stack is capped on a shared host instead of resized or split.
 
-## 11. Go/no-go decision
+This recommendation was prepared in an agent run. It is **not** a decision and
+grants no approval.
 
-**Decision (corrected 2026-12-10, issue #124): Gate G4 not met; go/no-go
-pending a human decision.**
+## 11. Go/no-go decision (owner)
 
-The original entry recorded **GO for synthetic reference use only** on
-2026-12-08. It was prepared in an agent run and no named human reviewer signed
-it. Its rationale relied on evidence that section 4 now marks as not met or not
-demonstrated: J1–J6 on the VPS, a clean restore, a passing verify gate on the
-merged tree, and a working CBA write path (section 6a). A human owner must
-record the decision once those are resolved or explicitly waived.
+**Decision:** _not yet recorded_
 
-Original rationale (2026-12-08, superseded):
+Conditions proposed with a GO:
+1. Synthetic data only. No real customer or institution data, and no
+   production deployment from this release.
+2. Accept the capacity deviation: CPU caps on the shared VPS instead of a resize
+   or split. Not valid for a pilot or sustained load.
+3. Accept that no CI run exists. Local and VPS results only.
+4. Before any pilot (B34+): a larger or dedicated host; resolution of section 6;
+   institution approval of identity/KYC/AML, privacy/retention, notification,
+   products and support; and independent security, architecture and operations
+   review.
 
-- All B25–B33 tickets complete and merged (B32 PR #121 merged, closing issue
-  #120).
-- Local quality gates pass: lint 5/5, typecheck 6/6, test 640/640, build 5/5.
-- J1–J6 end-to-end pass on synthetic fixtures with permissions, failure
-  injection and concurrent load.
-- Clean restore verified (B30).
-- Operator runbooks present for backup/restore, audit retention and
-  notification worker.
-- Release manifest regenerated and test-enforced.
-
-**Conditions and limits:**
-
-1. This go/no-go applies **only to synthetic reference use**. No real customer
-   data, no institution data, no production deployment.
-2. GitHub Actions CI is unavailable (exhausted account minutes/billing); local
-   verification is not a CI pass and no release gate has been passed through CI.
-3. Blocked items (B08b, B05b, B12.2b, B27b.2, B28b) must be resolved before any
-   Stage 5 institution pilot.
-4. A named institution must approve identity/KYC/AML, privacy/retention,
-   notification, authorized products/actions and support ownership before
-   production consideration (Stage 5, B34–B38).
-5. Independent security, architecture, operations and institution policy review
-   required before any real-bank pilot.
-
-**Prepared by:** agent run, 2026-12-08; corrected 2026-12-10 (issue #124)
-**Human sign-off:** not yet recorded
+| Field | Value |
+|---|---|
+| Decision (GO / NO-GO) | |
+| Conditions accepted or changed | |
+| Decided by (name, role) | |
+| Date | |
+| Recorded via | Comment or review on the PR for #151 |
 
 ## 12. Acceptance criteria
 
-The Stage 4 release review is acceptable when:
+The record is acceptable when:
 
-1. Operator runbooks exist for backup/restore, audit retention and notification
-   worker (present in `ops/runbooks/`).
-2. Unresolved defects and blocked tickets are listed and tracked (section 6).
-3. API/OpenAPI contracts are versioned and the CBA boundary is enforced
-   (section 7).
-4. Audit evidence is documented (append-only audit, retention config, no
-   secrets in logs) (section 8).
-5. Restore evidence is documented and tested (B30 scripts, integrity checks,
-   recovery time recorded) (section 9).
-6. Capacity is captured from the synthetic VPS and measured load test (section
-   10).
-7. Test results are recorded and accurate for the merged tree, local only
-   (section 4).
-8. A go/no-go decision is recorded with conditions and limits (section 11).
-9. Release manifest regenerated (`npm run manifest:release`) and matches the
-   source tree.
-10. No production deployment, funds movement, KYC/compliance conclusion or real
-   data is claimed by this review.
+1. Each G4 criterion cites evidence from the deployed release (section 4).
+2. Deviations, defects and blocked items are listed (sections 6 and 9).
+3. Contracts are versioned and every declared route is mounted (section 7).
+4. Audit and restore evidence is recorded (sections 4 and 8).
+5. Test results are stated as local or VPS, never as CI (section 4).
+6. The manifest matches the tracked tree (`npm run manifest:release`).
+7. The decision and sign-off are recorded by the owner, not by an agent run
+   (section 11).
+8. No production deployment, funds movement, KYC/compliance conclusion or real
+   data is claimed.
