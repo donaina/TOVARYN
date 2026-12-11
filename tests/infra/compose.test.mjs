@@ -208,3 +208,20 @@ test("image builds use the repository root as context", () => {
   assert.ok(!/context: \.\.\n/.test(COMPOSE), "no build context points at infra/");
   assert.equal((COMPOSE.match(/context: \.\.\/\.\.\n/g) ?? []).length, 5);
 });
+
+test("the Fineract default tenant database is created on first start", () => {
+  const db = serviceBlock(COMPOSE, "db-fineract");
+  assert.ok(db.includes("./fineract-init:/docker-entrypoint-initdb.d:ro"));
+  assert.match(readFromRoot("infra/compose/fineract-init/01-default-tenant.sql"), /CREATE DATABASE fineract_default/);
+});
+
+test("internal TLS: Fineract serves a CA-signed certificate the API trusts", () => {
+  const fineract = serviceBlock(COMPOSE, "fineract");
+  assert.ok(fineract.includes("SERVER_SSL_KEY_STORE: /run/secrets/FINERACT_TLS_KEYSTORE"));
+  for (const svc of ["tovaryn-api", "tovaryn-operation-execution-worker"]) {
+    const block = serviceBlock(COMPOSE, svc);
+    assert.ok(block.includes("NODE_EXTRA_CA_CERTS: /run/secrets/INTERNAL_CA"), `${svc} trusts the internal CA`);
+    assert.ok(!/NODE_TLS_REJECT_UNAUTHORIZED/.test(block), `${svc} never disables TLS verification`);
+  }
+  assert.ok(serviceBlock(COMPOSE, "keycloak").includes("- tovaryn_app"), "Caddy can reach Keycloak");
+});

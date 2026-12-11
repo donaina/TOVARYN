@@ -115,6 +115,8 @@ services:
       - tovaryn_data
     volumes:
       - db-fineract-data:/var/lib/postgresql/data
+      # Creates the default tenant database on first initialisation.
+      - ./fineract-init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U fineract -d fineract_tenants"]
       interval: 10s
@@ -154,6 +156,8 @@ services:
     command:
       - start
     networks:
+      # tovaryn_app: Caddy proxies the realm endpoints from there.
+      - tovaryn_app
       - tovaryn_integration
       - tovaryn_data
     ports: []
@@ -196,8 +200,15 @@ services:
       FINERACT_BASE_URL: https://fineract:8443/fineract-provider/api/v1/
       FINERACT_TENANT: default
       FINERACT_CLIENT_ID: 42
+      # The image's built-in certificate has expired. Serve one signed by the
+      # private internal CA (scripts/gen-internal-tls.sh) instead.
+      SERVER_SSL_KEY_STORE: /run/secrets/FINERACT_TLS_KEYSTORE
+      SERVER_SSL_KEY_STORE_TYPE: PKCS12
+      SERVER_SSL_KEY_STORE_PASSWORD: ${FINERACT_TLS_KEYSTORE_PASSWORD:?set FINERACT_TLS_KEYSTORE_PASSWORD in .env}
+      SERVER_SSL_KEY_ALIAS: fineract
     secrets:
       - FINERACT_DB_PASSWORD
+      - FINERACT_TLS_KEYSTORE
     networks:
       - tovaryn_integration
       - tovaryn_data
@@ -246,10 +257,13 @@ services:
       FINERACT_TENANT: default
       FINERACT_CLIENT_ID: 42
       FINERACT_AUTH_HEADER_FILE: /run/secrets/FINERACT_AUTH_HEADER
+      # Trust the private internal CA that signs Fineract's certificate.
+      NODE_EXTRA_CA_CERTS: /run/secrets/INTERNAL_CA
       NODE_ENV: production
     secrets:
       - DB_PASSWORD
       - FINERACT_AUTH_HEADER
+      - INTERNAL_CA
     networks:
       - tovaryn_app
       - tovaryn_data
@@ -374,10 +388,13 @@ services:
       FINERACT_BASE_URL: https://fineract:8443/fineract-provider/api/v1/
       FINERACT_TENANT: default
       FINERACT_AUTH_HEADER_FILE: /run/secrets/FINERACT_AUTH_HEADER
+      # Trust the private internal CA that signs Fineract's certificate.
+      NODE_EXTRA_CA_CERTS: /run/secrets/INTERNAL_CA
       NODE_ENV: production
     secrets:
       - DB_PASSWORD
       - FINERACT_AUTH_HEADER
+      - INTERNAL_CA
     networks:
       - tovaryn_data
       - tovaryn_integration
@@ -472,3 +489,7 @@ secrets:
     file: ./secrets/FINERACT_DB_PASSWORD
   FINERACT_AUTH_HEADER:
     file: ./secrets/FINERACT_AUTH_HEADER
+  FINERACT_TLS_KEYSTORE:
+    file: ./secrets/FINERACT_TLS.p12
+  INTERNAL_CA:
+    file: ./secrets/INTERNAL_CA.crt
