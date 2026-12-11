@@ -1,11 +1,11 @@
 // API client for the staff web app (ticket B11).
 //
-// Calls the TOVARYN API at the configured base URL. All customer endpoints
-// require a Bearer token; the token comes from dev auth (see lib/auth.ts) and
-// is sent on every request. Error responses use the standard TOVARYN error
+// Calls the TOVARYN API through this app's same-origin proxy (/web/api/...,
+// issue #137). The proxy attaches the session's bearer token server-side; the
+// browser never sees it. Error responses use the standard TOVARYN error
 // envelope: { error: { code, category, message, correlation_id, details } }.
 
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "http://127.0.0.1:4311";
+const API_BASE = "/web";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -32,25 +32,12 @@ export class ApiError extends Error {
   }
 }
 
-function getToken(): string | null {
-  if (typeof window === "undefined") return null;
-  try {
-    return window.sessionStorage.getItem("tovaryn_dev_token");
-  } catch {
-    return null;
-  }
-}
-
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = getToken();
   const headers: HeadersInit = {
     ...(init.headers ?? {}),
   };
-  if (token) {
-    (headers as Record<string, string>)["Authorization"] = `Bearer ${token}`;
-  }
 
-  const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  const res = await fetch(`${API_BASE}${path}`, { ...init, headers, credentials: "same-origin" });
 
   if (!res.ok) {
     let code = "UNKNOWN";

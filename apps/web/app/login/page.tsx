@@ -1,114 +1,85 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
+// Staff sign-in (issue #137). OIDC: one button that starts the Keycloak
+// authorization-code + PKCE flow. Dev mode (never in production): pick a
+// synthetic maker or checker.
+
+import { Suspense, useEffect } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+
 import { useAuth } from "@/components/auth-provider";
 
-const DEV_TOKEN = "dev-token-123";
-const DEV_TENANT = "11111111-1111-1111-1111-111111111111";
+const ERRORS: Record<string, string> = {
+  expired: "The sign-in attempt expired. Please try again.",
+  state: "The sign-in response did not match this browser. Please try again.",
+  denied: "Sign-in was cancelled or refused.",
+  code: "The sign-in response was incomplete. Please try again.",
+  signin: "Sign-in could not be completed. Please try again."
+};
 
-export default function LoginPage() {
-  const { login, isAuthenticated } = useAuth();
+const button = {
+  background: "#111827",
+  color: "#ffffff",
+  border: "none",
+  padding: "0.6rem 1.25rem",
+  borderRadius: "0.375rem",
+  fontSize: "0.95rem",
+  cursor: "pointer"
+} as const;
+
+function LoginContent() {
+  const { isAuthenticated, loading, mode, login } = useAuth();
   const router = useRouter();
-  const [token, setToken] = useState(DEV_TOKEN);
-  const [tenantId, setTenantId] = useState(DEV_TENANT);
-  const [error, setError] = useState<string | null>(null);
+  const params = useSearchParams();
+  const error = params.get("error");
+  const returnTo = params.get("returnTo") ?? "/customers";
 
   useEffect(() => {
-    if (isAuthenticated) {
-      router.push("/customers");
-    }
+    if (isAuthenticated) router.replace("/customers");
   }, [isAuthenticated, router]);
-
-  const handleLogin = (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    if (!token.trim() || !tenantId.trim()) {
-      setError("Token and tenant are required.");
-      return;
-    }
-    login(token, tenantId);
-    router.push("/customers");
-  };
 
   return (
     <div style={{ maxWidth: 420, margin: "4rem auto", padding: "0 1rem" }}>
-      <h1 style={{ fontSize: "1.5rem", marginBottom: 1 }}>Staff sign-in (dev)</h1>
-      <p style={{ color: "#6b7280", marginBottom: 1.5 }}>
-        B08b Keycloak OIDC is not yet provisioned. This is a dev/mock login for
-        local verification only — never for production.
-      </p>
+      <h1 style={{ fontSize: "1.5rem", marginBottom: "1rem" }}>Staff sign-in</h1>
       {error && (
-        <p style={{ color: "#ef4444", marginBottom: 1, fontSize: "0.875rem" }}>{error}</p>
+        <p role="alert" style={{ color: "#b91c1c", marginBottom: "1rem", fontSize: "0.875rem" }}>
+          {ERRORS[error] ?? ERRORS.signin}
+        </p>
       )}
-      <form onSubmit={handleLogin} style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-        <div>
-          <label
-            htmlFor="token"
-            style={{ display: "block", fontSize: "0.875rem", fontWeight: 500, marginBottom: "0.25rem" }}
-          >
-            Bearer token
-          </label>
-          <input
-            id="token"
-            type="text"
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
-            placeholder="e.g. dev-token-123"
-            style={{
-              width: "100%",
-              padding: "0.5rem",
-              border: "1px solid #d1d5db",
-              borderRadius: "0.375rem",
-              fontSize: "0.95rem",
-              boxSizing: "border-box",
-            }}
-          />
-        </div>
-        <div>
-          <label
-            htmlFor="tenantId"
-            style={{ display: "block", fontSize: "0.875rem", fontWeight: 500, marginBottom: "0.25rem" }}
-          >
-            Tenant ID
-          </label>
-          <input
-            id="tenantId"
-            type="text"
-            value={tenantId}
-            onChange={(e) => setTenantId(e.target.value)}
-            placeholder="e.g. 11111111-..."
-            style={{
-              width: "100%",
-              padding: "0.5rem",
-              border: "1px solid #d1d5db",
-              borderRadius: "0.375rem",
-              fontSize: "0.95rem",
-              boxSizing: "border-box",
-            }}
-          />
-        </div>
-        <button
-          type="submit"
-          style={{
-            background: "#111827",
-            color: "#ffffff",
-            border: "none",
-            padding: "0.6rem 1.25rem",
-            borderRadius: "0.375rem",
-            fontSize: "0.95rem",
-            cursor: "pointer",
-          }}
-        >
-          Sign in
-        </button>
-      </form>
-      <p style={{ marginTop: 1.5, fontSize: "0.875rem", color: "#6b7280" }}>
-        Dev defaults: tenant{" "}
-        <code>{DEV_TENANT}</code>. Tokens:
-        <code>dev-token-maker</code> (can create requests) or{" "}
-        <code>dev-token-checker</code> (can approve/reject).
-      </p>
+      {loading ? (
+        <p style={{ color: "#6b7280" }}>Checking your session…</p>
+      ) : mode === "dev" ? (
+        <>
+          <p style={{ color: "#6b7280", marginBottom: "1rem" }}>
+            Development sign-in with synthetic users. Refused in production.
+          </p>
+          <div style={{ display: "flex", gap: "0.75rem" }}>
+            <button type="button" style={button} onClick={() => login(returnTo, "maker")}>
+              Sign in as maker
+            </button>
+            <button type="button" style={button} onClick={() => login(returnTo, "checker")}>
+              Sign in as checker
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p style={{ color: "#6b7280", marginBottom: "1rem" }}>
+            You will be sent to the TOVARYN identity provider to sign in.
+          </p>
+          <button type="button" style={button} onClick={() => login(returnTo)}>
+            Sign in
+          </button>
+        </>
+      )}
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={null}>
+      <LoginContent />
+    </Suspense>
   );
 }

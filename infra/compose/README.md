@@ -18,7 +18,7 @@ banking data, no real institution credentials.
 | tovaryn-worker | data (internal) | none | Notification dispatcher (API image) |
 | tovaryn-operation-resolution-worker | data (internal) | none | Alerts on UNKNOWN operations; never calls the CBA |
 | tovaryn-operation-execution-worker | data + integration | none | Executes approved requests against the CBA. Profile `cba-writes` only |
-| tovaryn-web | app + public | none | Next.js staff frontend |
+| tovaryn-web | app (internal) | none | Next.js staff frontend under `/web`; server-side OIDC sign-in and same-origin API proxy (#137) |
 
 ## Identity and authentication
 

@@ -1,43 +1,61 @@
-// Client auth provider (ticket B11).
+// Client auth provider (issue #137).
 //
-// Holds the dev bearer token in React context and exposes login/logout.
-// B08b (Keycloak OIDC) is blocked; this is a dev/mock substitute.
+// Reads the server-side session (claims only) and exposes login/logout. The
+// session is re-read every minute so the server can refresh tokens and the UI
+// notices an ended session.
 
 "use client";
 
-import { createContext, useContext, useState, useCallback, ReactNode } from "react";
-import { getDevToken, setDevToken, clearDevToken, getDevTenantId, setDevTenantId } from "../lib/auth";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import type { ReactNode } from "react";
+
+import { fetchSession, startLogin, submitLogout } from "../lib/auth";
+import type { SessionInfo } from "../lib/auth";
 
 interface AuthContextValue {
-  token: string | null;
-  tenantId: string | null;
+  loading: boolean;
   isAuthenticated: boolean;
-  login: (_token: string, _tenantId: string) => void;
+  mode: "oidc" | "dev";
+  tenantId: string | null;
+  username: string | null;
+  roles: string[];
+  login: (_returnTo?: string, _devUser?: "maker" | "checker") => void;
   logout: () => void;
+  refresh: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [token, setToken] = useState<string | null>(() => getDevToken());
-  const [tenantId, setTenantIdState] = useState<string | null>(() => getDevTenantId());
+  const [session, setSession] = useState<SessionInfo | null>(null);
 
-  const login = useCallback((tok: string, tenant: string) => {
-    setDevToken(tok);
-    setDevTenantId(tenant);
-    setToken(tok);
-    setTenantIdState(tenant);
+  const refresh = useCallback(async () => {
+    setSession(await fetchSession());
   }, []);
 
-  const logout = useCallback(() => {
-    clearDevToken();
-    setToken(null);
-    setTenantIdState(null);
-  }, []);
+  useEffect(() => {
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 60_000);
+    return () => window.clearInterval(timer);
+  }, [refresh]);
 
+  const value: AuthContextValue = {
+    loading: session === null,
+    isAuthenticated: session?.authenticated === true,
+    mode: session?.mode ?? "oidc",
+    tenantId: session?.tenantId ?? null,
+    username: session?.username ?? null,
+    roles: session?.roles ?? [],
+    login: startLogin,
+    logout: submitLogout,
+    refresh
+  };
+
+  // Pages redirect to /login when not authenticated, so nothing renders until
+  // the first session check has answered.
   return (
-    <AuthContext.Provider value={{ token, tenantId, isAuthenticated: token !== null, login, logout }}>
-      {children}
+    <AuthContext.Provider value={value}>
+      {session === null ? <p style={{ color: "#6b7280" }}>Loading…</p> : children}
     </AuthContext.Provider>
   );
 }
