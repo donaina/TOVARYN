@@ -217,8 +217,9 @@ Found by an independent check of `main` at bb75887 (issue #124):
    `createDevVerifier()` for every route, in any environment. **Fixed by issue
    #130**: the API refuses to start without
    `TOVARYN_AUTH_MODE`, refuses `dev` when `NODE_ENV=production`, and in `oidc`
-   mode verifies signed JWTs. The Keycloak realm, clients and claim mapping
-   (B08b) still do not exist, so no real token verifies yet.
+   mode verifies signed JWTs. B08b (issue #135) adds the Keycloak realm, clients,
+   claim mappers and synthetic users; real tokens verify on the VPS
+   (`scripts/ci/auth-smoke.sh`, 14/14). The web OIDC session is still open.
 3. **Gate G4 evidence missing:** J1–J6 against the deployed VPS stack, a
    recorded clean restore with recovery time, and VPS headroom with the stack
    running.
