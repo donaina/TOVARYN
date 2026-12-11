@@ -180,6 +180,10 @@ The owner chose a larger shape over moving a component. The instance is
 `VM.Standard.A1.Flex`, 2 OCPU / 12 GB, in `phx` (AD-3), read from the
 instance metadata service.
 
+**Status: blocked (2026-12-11).** The owner cannot resize while the account
+is on the free tier. The capacity gate stays **not met** for sustained load.
+The procedure below applies once a larger shape is available.
+
 **Target:** 4 OCPU / 24 GB. That roughly doubles CPU, with no other change to
 TOVARYN. Oracle's Always Free A1 allowance has been 4 OCPU / 24 GB in total per
 tenancy; check the tenancy's limits and billing before saving, because anything

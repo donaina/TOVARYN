@@ -1533,7 +1533,7 @@
     },
     {
       "path": "ops/runbooks/vps-deploy.md",
-      "sha256": "b586d510fb6ab378e895af9a32ba611b0db2c4adf79e39bde3a32afa892ef2f2"
+      "sha256": "07e9884e0250690192fa01756ceb09fb1a3370a54ce556ce6ef85c9dfdf8276f"
     },
     {
       "path": "package-lock.json",
