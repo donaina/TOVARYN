@@ -167,7 +167,7 @@ J1–J6 passed. The probe left 139 synthetic `LOAD_PROBE` cases.
   TOVARYN runs. Startup and modest load (about 40 req/s from four clients)
   push load1 to about 9 and take CPU from the co-tenants: their share fell
   from about 162% to 78% during the probe.
-- **Verdict:** the stack fits for demonstrations and light synthetic testing.
+- **Verdict (uncapped):** the stack fits for demonstrations and light synthetic testing.
   It does **not** meet the capacity gate's "safe headroom" for sustained load
   without affecting other workloads. Per
   `docs/09-Implementation/14-Oracle_VPS_Deployment_Plan.md` §Capacity gate,
@@ -216,3 +216,58 @@ above the allowance is billed.
 4. Re-run `scripts/ci/capacity-run.sh` and record the new results here.
    The gate passes only if idle CPU leaves headroom and the probe completes
    every step without slowing the other workloads.
+
+### CPU caps (#148, 2026-12-11)
+
+Resizing is blocked, so every TOVARYN service now has a hard `cpus` cap and
+`cpu_shares: 256` (other containers default to 1024). The other workloads win
+any contention, and TOVARYN slows down instead. Defaults are in
+`docker-compose.yml` and can be raised from `.env` (`TOVARYN_CPUS_*`,
+`TOVARYN_CPU_SHARES`) on a dedicated host. Applied caps, in CPUs:
+
+| Fineract | Keycloak | API | Caddy, db-tovaryn, db-fineract | Web | db-keycloak, each worker |
+|---|---|---|---|---|---|
+| 0.6 | 0.5 | 0.4 | 0.25 each | 0.2 | 0.1 each |
+
+Check them with
+`docker inspect -f '{{.HostConfig.NanoCpus}} {{.HostConfig.CpuShares}}' <container>`.
+Fineract's healthcheck `start_period` is 600 s and Keycloak's is 180 s, so a
+capped start is not marked unhealthy. A full recreate took 486 s.
+
+**Capped capacity run** (`~/.tovaryn/capacity/20261211T153559Z/`, same
+procedure as above):
+
+| Phase | Host CPU avg / max | load1 max | Mem available min | TOVARYN CPU avg / max | TOVARYN mem max | Other workloads CPU avg |
+|---|---|---|---|---|---|---|
+| Idle | 62.4 / 94.5% | 4.64 | 5257 MB | 3 / 8% | 1795 MiB | 94% |
+| Keycloak restart | 75.7 / 87.7% | 4.83 | 5151 MB | 37 / 54% | 1955 MiB | 90% |
+| Fineract restart | 83.8 / 92.4% | 6.73 | 5275 MB | 52 / 69% | 1729 MiB | 84% |
+| Load (c = 1, 2, 4) | 86.6 / 100% | 9.48 | 4993 MB | 41 / 84% | 1959 MiB | 106% |
+| Cool-down | 94.7 / 100% | 9.81 | 4803 MB | 4 / 13% | 1958 MiB | 150% |
+
+- **Startup to healthy:** Keycloak 47 s, Fineract 339 s (276 s uncapped),
+  API 7 s.
+
+| Concurrency | req/s | p50 | p95 | p99 | Errors |
+|---|---|---|---|---|---|
+| 1 | 10.7 | 24 ms | 281 ms | 445 ms | 0% |
+| 2 | 27.2 | 31 ms | 276 ms | 468 ms | 0% |
+| 4 | 19.7 | 94 ms | 770 ms | 1271 ms | 0% |
+
+The probe stopped after concurrency 4 (load1 9.81 > 8). During that step the
+other workloads ran at 120–150% while TOVARYN was held to 30–50%. CBA reads were
+the slowest calls: search p95 1046 ms and accounts p95 1161 ms. TOVARYN's own
+routes stayed at or below 221 ms. Afterwards `smoke.sh`, `auth-smoke.sh` and
+J1–J6 (43 checks) passed, and every container was healthy.
+
+**Judgement:**
+- **Co-tenants are protected.** TOVARYN peaked at 84% of one core (112%
+  uncapped). The other workloads' CPU did not fall under TOVARYN load: 106%
+  average against 94% at idle. In the uncapped run it fell from 162% to 78%.
+  Their idle use differed between the runs, so the within-run comparison is
+  the evidence.
+- **TOVARYN is slower under contention.** Throughput fell at concurrency 4,
+  and p95 rose to 770 ms.
+- **Gate:** met for **synthetic demonstration and testing only**, with caps
+  applied. It is **not** met for a pilot or sustained load. That needs a larger
+  or dedicated host, where the caps can be raised.

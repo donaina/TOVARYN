@@ -37,7 +37,7 @@
     },
     {
       "path": "BUILD_STATUS.md",
-      "sha256": "3a30df43b40001de9b79377a7204fd9e52c13567bc58c647d42a254b3e8e2031"
+      "sha256": "87d2cddb82eb9523fa6311a78e0d5bdf3767e66d9580025cd02ccb2791bbae1d"
     },
     {
       "path": "CHANGELOG.md",
@@ -1533,7 +1533,7 @@
     },
     {
       "path": "ops/runbooks/vps-deploy.md",
-      "sha256": "07e9884e0250690192fa01756ceb09fb1a3370a54ce556ce6ef85c9dfdf8276f"
+      "sha256": "6fd5b33d697e950b2ca67d166b79e8d33d3ad54082ce318d2e33102c422c8422"
     },
     {
       "path": "package-lock.json",
