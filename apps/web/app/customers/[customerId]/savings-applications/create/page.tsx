@@ -5,7 +5,11 @@ import { useEffect, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { useAuth } from "@/components/auth-provider";
 import {
+  checkSavingsProductEligibility,
   createSavingsApplication,
+  listSavingsProducts,
+  type SavingsProduct,
+  type SavingsProductEligibility,
   generateIdempotencyKey,
   type CustomerDetail,
   type SavingsApplicationCreate,
@@ -42,6 +46,36 @@ export default function CreateSavingsApplicationPage() {
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [receipt, setReceipt] = useState<any>(null);
+  const [products, setProducts] = useState<SavingsProduct[] | null>(null);
+  const [productsError, setProductsError] = useState<string | null>(null);
+  const [eligibility, setEligibility] = useState<SavingsProductEligibility | null>(null);
+  const [eligibilityError, setEligibilityError] = useState<string | null>(null);
+
+  // The maker picks from the products the core banking system offers (J3).
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    listSavingsProducts().then(setProducts, (err) => {
+      setProducts([]);
+      setProductsError(err instanceof Error ? err.message : "Failed to load savings products.");
+    });
+  }, [isAuthenticated]);
+
+  // Ask the core whether this customer may apply for the chosen product.
+  useEffect(() => {
+    setEligibility(null);
+    setEligibilityError(null);
+    if (!customerId || !productId) return;
+    let current = true;
+    checkSavingsProductEligibility(Number(productId), customerId).then(
+      (result) => current && setEligibility(result),
+      (err) => current && setEligibilityError(err instanceof Error ? err.message : "Eligibility check failed.")
+    );
+    return () => {
+      current = false;
+    };
+  }, [customerId, productId]);
+
+  const selectedProduct = products?.find((p) => String(p.id) === productId);
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -179,8 +213,10 @@ export default function CreateSavingsApplicationPage() {
               marginBottom: "1rem",
             }}
           >
-            <dt style={{ color: "#6b7280", fontSize: "0.875rem" }}>Product ID</dt>
-            <dd style={{ fontSize: "0.95rem", color: "#374151" }}>{productId}</dd>
+            <dt style={{ color: "#6b7280", fontSize: "0.875rem" }}>Product</dt>
+            <dd style={{ fontSize: "0.95rem", color: "#374151" }}>
+              {selectedProduct ? `${selectedProduct.name} (${selectedProduct.shortName})` : productId}
+            </dd>
             <dt style={{ color: "#6b7280", fontSize: "0.875rem" }}>Date format</dt>
             <dd style={{ fontSize: "0.95rem", color: "#374151" }}>{dateFormat}</dd>
             <dt style={{ color: "#6b7280", fontSize: "0.875rem" }}>Locale</dt>
@@ -276,7 +312,12 @@ export default function CreateSavingsApplicationPage() {
             return;
           }
           if (!productId.trim()) {
-            setError("Product ID is required.");
+            setError("Choose a savings product.");
+            setSubmitting(false);
+            return;
+          }
+          if (eligibility?.eligible !== true) {
+            setError(eligibility ? eligibility.reason : "Wait for the eligibility check to finish.");
             setSubmitting(false);
             return;
           }
@@ -342,15 +383,13 @@ export default function CreateSavingsApplicationPage() {
             htmlFor="productId"
             style={{ display: "block", fontSize: "0.875rem", fontWeight: 500, marginBottom: "0.25rem" }}
           >
-            Product ID
+            Savings product
           </label>
-          <input
+          <select
             id="productId"
-            type="text"
             value={productId}
             onChange={(e) => setProductId(e.target.value)}
-            placeholder="e.g. 101"
-            disabled={submitting}
+            disabled={submitting || products === null || products.length === 0}
             style={{
               width: "100%",
               padding: "0.5rem",
@@ -359,9 +398,38 @@ export default function CreateSavingsApplicationPage() {
               fontSize: "0.95rem",
               boxSizing: "border-box",
             }}
-          />
+          >
+            <option value="">
+              {products === null ? "Loading products…" : products.length === 0 ? "No products available" : "Choose a product"}
+            </option>
+            {(products ?? []).map((p) => (
+              <option key={p.id} value={String(p.id)}>
+                {p.name} ({p.shortName}, {p.currency})
+              </option>
+            ))}
+          </select>
+          {productsError && (
+            <p role="alert" style={{ fontSize: "0.8rem", color: "#991b1b", marginTop: "0.25rem" }}>
+              {productsError}
+            </p>
+          )}
+          {eligibility && (
+            <p
+              role="status"
+              style={{ fontSize: "0.8rem", color: eligibility.eligible ? "#166534" : "#991b1b", marginTop: "0.25rem" }}
+            >
+              {eligibility.eligible ? "Eligible. " : "Not eligible. "}
+              {eligibility.reason}
+            </p>
+          )}
+          {eligibilityError && (
+            <p role="alert" style={{ fontSize: "0.8rem", color: "#991b1b", marginTop: "0.25rem" }}>
+              {eligibilityError}
+            </p>
+          )}
           <p style={{ fontSize: "0.8rem", color: "#6b7280", marginTop: "0.25rem" }}>
-            Core-banking savings product ID. Positive integer.
+            Products offered by the core banking system. Each needs approval and
+            activation after the application.
           </p>
         </div>
 
@@ -511,7 +579,7 @@ export default function CreateSavingsApplicationPage() {
 
         <button
           type="submit"
-          disabled={submitting}
+          disabled={submitting || eligibility?.eligible !== true}
           style={{
             background: submitting ? "#9ca3af" : "#111827",
             color: "#ffffff",

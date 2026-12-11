@@ -34,7 +34,7 @@ const REALM = val("KEYCLOAK_REALM") || "tovaryn";
 const TENANT = val("TOVARYN_TENANT_ID");
 const RUN = new Date().toISOString().replace(/\D/g, "").slice(0, 14);
 // Seeded by scripts/seed-synthetic-fineract.mjs.
-const SEED = { productId: 1, search: "Synthetic", onboardingOffice: 1, savingsClient: 2, phoneClient: 3 };
+const SEED = { productId: 1, productShortName: "TVSY", search: "Synthetic", onboardingOffice: 1, savingsClient: 2, phoneClient: 3 };
 
 if (new URL(BASE).hostname !== "127.0.0.1" && new URL(BASE).hostname !== "localhost") {
   throw new Error("journeys-smoke runs against this host's loopback ingress only.");
@@ -210,8 +210,15 @@ async function main() {
   // J3 savings application.
   console.log("J3 savings account application");
   const before = (await api(maker, "GET", `/api/v1/customers/${SEED.savingsClient}/accounts`)).body?.items?.length ?? 0;
-  // GET /api/v1/savings-products is in the OpenAPI contract but not
-  // implemented yet (see BUILD_STATUS); the seeded product id is used directly.
+  // The maker chooses an offered product and checks eligibility first (#141).
+  const catalogue = await api(maker, "GET", `/api/v1/savings-products?officeId=${SEED.onboardingOffice}`);
+  const offered = catalogue.body?.items ?? [];
+  const chosen = offered.find((p) => p.shortName === SEED.productShortName);
+  check("J3: product catalogue lists the seeded product", catalogue.status === 200 && Boolean(chosen), `${catalogue.status}, ${offered.length} products`);
+  check("J3: product carries source and freshness", Boolean(chosen?.source?.system && chosen?.source?.as_of));
+  const productId = chosen?.id ?? SEED.productId;
+  const eligibility = await api(maker, "GET", `/api/v1/savings-products/${productId}/eligibility?clientId=${SEED.savingsClient}`);
+  check("J3: seeded client is eligible", eligibility.body?.eligible === true, eligibility.body?.reason);
   const j3 = await makerChecker("J3", {
     maker,
     checker,
@@ -219,7 +226,7 @@ async function main() {
     decidePath: (id) => `/api/v1/savings-applications/${id}`,
     body: {
       clientId: SEED.savingsClient,
-      productId: SEED.productId,
+      productId,
       dateFormat: "yyyy-MM-dd",
       locale: "en",
       submittedOnDate: today,

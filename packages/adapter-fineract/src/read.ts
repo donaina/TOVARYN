@@ -17,6 +17,11 @@ import type {
   CbaErrorType,
   CbaListAccountsParams,
   CbaReadCustomerParams,
+  CbaListSavingsProductsParams,
+  CbaReadSavingsProductParams,
+  CbaSavingsEligibility,
+  CbaSavingsEligibilityParams,
+  CbaSavingsProduct,
   CbaSearchCustomersParams,
   CbaSourceAttribution,
 } from "@tovaryn/contracts";
@@ -36,6 +41,15 @@ export interface ReadMethods {
   listAccounts: (
     _params: CbaListAccountsParams
   ) => Promise<CbaAccountSummary[]>;
+  listSavingsProducts: (
+    _params: CbaListSavingsProductsParams
+  ) => Promise<CbaSavingsProduct[]>;
+  readSavingsProduct: (
+    _params: CbaReadSavingsProductParams
+  ) => Promise<CbaSavingsProduct>;
+  checkSavingsEligibility: (
+    _params: CbaSavingsEligibilityParams
+  ) => Promise<CbaSavingsEligibility>;
 }
 
 export class FineractAdapterError extends Error implements CbaAdapterError {
@@ -201,6 +215,39 @@ function mapAccountSummary(
   };
 }
 
+// Savings products, probed on the deployed build bfdc70c (issue #141,
+// docs/11-Build-Packs/onboarding/r1/integrations.md):
+// - GET /savingsproducts returns every product as an unpaginated array; it
+//   carries no active/closed status and no office, and ignores `officeId`.
+// - Every savings application is submitted, then approved, then activated:
+//   activation always needs a separate step (#140 J3 evidence).
+// - A savings application for a client that is not active is refused with
+//   403 `error.msg.client.not.active.exception`.
+// - `GET /savingsaccounts/template` with an unknown product answers 500, so it
+//   is not used for eligibility.
+const ACTIVE_CLIENT_STATUS = "clientStatusType.active";
+
+function mapSavingsProduct(record: unknown, asOf: string): CbaSavingsProduct {
+  const r = record as Record<string, unknown>;
+  const currency =
+    typeof r.currency === "object" && r.currency !== null
+      ? String((r.currency as Record<string, unknown>).code ?? "")
+      : "";
+  const rate = r.nominalAnnualInterestRate;
+  return {
+    id: String(r.id ?? ""),
+    name: String(r.name ?? ""),
+    short_name: String(r.shortName ?? ""),
+    currency,
+    interest_rate: typeof rate === "number" ? rate : undefined,
+    // The deployed build has no product status: it accepts applications for
+    // every product it lists.
+    is_active: true,
+    activation_policy: "approval_required",
+    source: sourceAttribution(asOf)
+  };
+}
+
 export function createReadMethods(
   config: ReadClientConfig,
   fetchImpl: typeof fetch = fetch
@@ -321,5 +368,73 @@ export function createReadMethods(
     );
   }
 
-  return { searchCustomers, readCustomer, listAccounts };
+  async function getJson(path: string, what: string): Promise<unknown> {
+    const url = buildUrl(baseUrl, path);
+    const { status, ok, body } = await fetchJson(fetchImpl, url, baseHeaders, timeoutMs);
+    if (!ok) {
+      const { code, message } = parseFineractErrorBody(body);
+      throw new FineractAdapterError(
+        message ?? `${what} failed with HTTP ${status}.`,
+        classifyError(status),
+        status,
+        code
+      );
+    }
+    return body;
+  }
+
+  function requireNumericId(value: string | undefined, what: string): string {
+    if (value === undefined || !/^[1-9][0-9]{0,17}$/.test(value)) {
+      throw new FineractAdapterError(`Invalid ${what} id.`, "validation", 400);
+    }
+    return value;
+  }
+
+  async function listSavingsProducts(
+    params: CbaListSavingsProductsParams
+  ): Promise<CbaSavingsProduct[]> {
+    if (params.officeId !== undefined) {
+      // The CBA does not restrict savings products by office, so an existing
+      // office is offered every product; an unknown office is not_found.
+      await getJson(`offices/${requireNumericId(params.officeId, "office")}`, "Office read");
+    }
+    const asOf = new Date().toISOString();
+    const body = await getJson("savingsproducts", "Savings product list");
+    const list = Array.isArray(body) ? body : [];
+    return list.map((r) => mapSavingsProduct(r, asOf));
+  }
+
+  async function readSavingsProduct(
+    params: CbaReadSavingsProductParams
+  ): Promise<CbaSavingsProduct> {
+    const id = requireNumericId(params.productId, "product");
+    const asOf = new Date().toISOString();
+    return mapSavingsProduct(await getJson(`savingsproducts/${id}`, "Savings product read"), asOf);
+  }
+
+  async function checkSavingsEligibility(
+    params: CbaSavingsEligibilityParams
+  ): Promise<CbaSavingsEligibility> {
+    const productId = requireNumericId(params.productId, "product");
+    const customerId = requireNumericId(params.customerId, "customer");
+    await getJson(`savingsproducts/${productId}`, "Savings product read");
+    const asOf = new Date().toISOString();
+    const client = (await getJson(`clients/${customerId}`, "Customer read")) as Record<string, unknown>;
+    const status = client?.status as Record<string, unknown> | undefined;
+    const active = status?.code === ACTIVE_CLIENT_STATUS;
+    return {
+      eligible: active,
+      reason_code: active ? "eligible" : "customer_not_active",
+      source: sourceAttribution(asOf)
+    };
+  }
+
+  return {
+    searchCustomers,
+    readCustomer,
+    listAccounts,
+    listSavingsProducts,
+    readSavingsProduct,
+    checkSavingsEligibility
+  };
 }

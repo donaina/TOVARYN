@@ -28,6 +28,7 @@ export function buildAppOptions(input: {
 
   if (cbaAdapter !== undefined) {
     options.customers = { verifier, cbaAdapter };
+    options.savingsProducts = { verifier, cbaAdapter };
   }
 
   if (pool === undefined) return options;

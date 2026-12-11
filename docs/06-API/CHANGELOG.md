@@ -1,5 +1,25 @@
 # TOVARYN API Changelog
 
+## mvp-read-and-status 0.9.1-draft — 2026-12-11
+
+Implemented the four contracted savings product routes (issue #141). They were
+declared but not mounted, so they answered 404.
+
+Added:
+
+- `GET /api/v1/savings-products` (optional `officeId`), `GET /api/v1/savings-products/{productId}`,
+  `GET /api/v1/savings-products/{productId}/eligibility?clientId=` and
+  `GET /api/v1/offices/{officeId}/savings-products`, all protected by `customer.read`.
+- `SavingsProduct.source` (source and freshness), now required with `activationPolicy`.
+- `400` on all four routes; `404` on the list route for an unknown `officeId`.
+
+Behaviour on the reference core (probed on the deployed build):
+
+- The core has no product status or office restriction: every listed product is
+  `isActive: true`, `officeId` is omitted, and an existing office is offered every product.
+- Every product is `approval_required`.
+- Eligibility is the core's only rule: the client must be active.
+
 ## v1.10.4-draft — 2026-11-14
 
 Implemented the request assignment command route (ticket B04a.3, issue #64).

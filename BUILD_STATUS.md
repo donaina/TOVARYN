@@ -312,6 +312,15 @@ Still open:
   Fineract starts in 339 s. Gate met for synthetic use only, not for a pilot.
 - Still open for G4: a reviewed release record; a larger or dedicated host
   before any pilot.
+- Savings product reads (#141): the four contracted routes
+  (`/savings-products`, `/{productId}`, `/{productId}/eligibility`,
+  `/offices/{officeId}/savings-products`) are now served, through a new
+  `savings.product.read` adapter capability, with `customer.read`. The web
+  savings application form has a product picker and an eligibility check. J3 picks
+  the product from the catalogue. A contract test fails if a route the OpenAPI
+  declares is not mounted. Probed behaviour, in `onboarding/r1/integrations.md`:
+  - the core has no product status or office restriction;
+  - eligibility means the client is active.
 - A restore drill has run on the host and off-host (#144).
 - The host has 2 vCPUs, already at load ≈5 from other workloads.
 

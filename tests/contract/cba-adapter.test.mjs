@@ -607,3 +607,113 @@ test("fineractHealthUrl targets the actuator at the application root", () => {
   // A base without the REST suffix is used as the root.
   assert.equal(fineractHealthUrl("https://cba.example.test/app/").href, "https://cba.example.test/app/actuator/health");
 });
+
+// ── Savings products (issue #141) ─────────────────────────────────────────────
+// Fixtures follow the deployed build's probed responses (bfdc70c).
+
+const PRODUCT_FIXTURE = {
+  id: 1,
+  name: "TOVARYN Synthetic Savings",
+  shortName: "TVSY",
+  description: "Synthetic test product.",
+  currency: { code: "USD", name: "US Dollar", decimalPlaces: 2 },
+  nominalAnnualInterestRate: 0,
+  accountingRule: { id: 1, code: "accountingRuleType.none" }
+};
+
+function productAdapter(routes) {
+  const calls = [];
+  const adapter = createAdapter(
+    {
+      baseUrl: "http://127.0.0.1:8080/fineract-provider/api/v1/",
+      tenantId: "default",
+      timeoutMs: 5000,
+      authHeader: "Basic test",
+      fetchImpl: async (url) => {
+        const path = new URL(url).pathname.replace("/fineract-provider/api/v1/", "");
+        calls.push(path + new URL(url).search);
+        const hit = routes[path];
+        return hit ? okJson(hit[1], hit[0]) : okJson({ developerMessage: "not mocked" }, 404);
+      }
+    },
+    {}
+  );
+  return { adapter, calls };
+}
+
+test("the descriptor declares savings.product.read", () => {
+  assert.ok(FINERACT_DESCRIPTOR.capabilities.some((c) => c.capability === "savings.product.read"));
+});
+
+test("listSavingsProducts maps the unpaginated catalogue to neutral products", async () => {
+  const { adapter, calls } = productAdapter({ savingsproducts: [200, [PRODUCT_FIXTURE]] });
+  const products = await adapter.listSavingsProducts({ tenantId: "t" });
+  assert.deepEqual(calls, ["savingsproducts"]);
+  assert.equal(products.length, 1);
+  const [p] = products;
+  assert.equal(p.id, "1");
+  assert.equal(p.name, "TOVARYN Synthetic Savings");
+  assert.equal(p.short_name, "TVSY");
+  assert.equal(p.currency, "USD");
+  assert.equal(p.interest_rate, 0);
+  assert.equal(p.is_active, true);
+  assert.equal(p.activation_policy, "approval_required");
+  assert.equal(p.source.system, "fineract");
+  assert.ok(!Number.isNaN(Date.parse(p.source.as_of)));
+  assert.equal("description" in p, false, "no unmapped vendor fields leak");
+});
+
+test("listSavingsProducts checks the office exists before listing", async () => {
+  const ok = productAdapter({ "offices/1": [200, { id: 1 }], savingsproducts: [200, [PRODUCT_FIXTURE]] });
+  assert.equal((await ok.adapter.listSavingsProducts({ tenantId: "t", officeId: "1" })).length, 1);
+  assert.deepEqual(ok.calls, ["offices/1", "savingsproducts"]);
+
+  const missing = productAdapter({ "offices/9": [404, { developerMessage: "Office with identifier 9 does not exist" }] });
+  await assert.rejects(missing.adapter.listSavingsProducts({ tenantId: "t", officeId: "9" }), (e) => e.type === "not_found");
+  assert.deepEqual(missing.calls, ["offices/9"]);
+
+  const bad = productAdapter({});
+  await assert.rejects(bad.adapter.listSavingsProducts({ tenantId: "t", officeId: "1/../clients" }), (e) => e.type === "validation");
+  assert.deepEqual(bad.calls, []);
+});
+
+test("readSavingsProduct maps one product and classifies not_found and 5xx", async () => {
+  const { adapter } = productAdapter({ "savingsproducts/1": [200, PRODUCT_FIXTURE] });
+  assert.equal((await adapter.readSavingsProduct({ tenantId: "t", productId: "1" })).short_name, "TVSY");
+  await assert.rejects(adapter.readSavingsProduct({ tenantId: "t", productId: "2" }), (e) => e.type === "not_found");
+  const down = productAdapter({ "savingsproducts/1": [500, {}] });
+  await assert.rejects(down.adapter.readSavingsProduct({ tenantId: "t", productId: "1" }), (e) => e.type === "server_error");
+  await assert.rejects(adapter.readSavingsProduct({ tenantId: "t", productId: "abc" }), (e) => e.type === "validation");
+});
+
+test("checkSavingsEligibility is true only for an active client", async () => {
+  const active = productAdapter({
+    "savingsproducts/1": [200, PRODUCT_FIXTURE],
+    "clients/5": [200, { id: 5, status: { id: 300, code: "clientStatusType.active", value: "Active" } }]
+  });
+  const yes = await active.adapter.checkSavingsEligibility({ tenantId: "t", productId: "1", customerId: "5" });
+  assert.equal(yes.eligible, true);
+  assert.equal(yes.reason_code, "eligible");
+
+  const pending = productAdapter({
+    "savingsproducts/1": [200, PRODUCT_FIXTURE],
+    "clients/8": [200, { id: 8, status: { id: 100, code: "clientStatusType.pending", value: "Pending" } }]
+  });
+  const no = await pending.adapter.checkSavingsEligibility({ tenantId: "t", productId: "1", customerId: "8" });
+  assert.equal(no.eligible, false);
+  assert.equal(no.reason_code, "customer_not_active");
+});
+
+test("checkSavingsEligibility reports an unknown product or client as not_found", async () => {
+  const noProduct = productAdapter({ "clients/5": [200, { id: 5, status: { code: "clientStatusType.active" } }] });
+  await assert.rejects(noProduct.adapter.checkSavingsEligibility({ tenantId: "t", productId: "9", customerId: "5" }), (e) => e.type === "not_found");
+  const noClient = productAdapter({ "savingsproducts/1": [200, PRODUCT_FIXTURE] });
+  await assert.rejects(noClient.adapter.checkSavingsEligibility({ tenantId: "t", productId: "1", customerId: "99" }), (e) => e.type === "not_found");
+});
+
+test("unconfigured adapter savings product reads throw transport_error", async () => {
+  const adapter = createAdapter({}, {});
+  await assert.rejects(adapter.listSavingsProducts({ tenantId: "t" }), (e) => e.type === "transport_error");
+  await assert.rejects(adapter.readSavingsProduct({ tenantId: "t", productId: "1" }), (e) => e.type === "transport_error");
+  await assert.rejects(adapter.checkSavingsEligibility({ tenantId: "t", productId: "1", customerId: "1" }), (e) => e.type === "transport_error");
+});

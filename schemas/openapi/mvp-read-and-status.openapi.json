@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "TOVARYN MVP Read and Status API",
-    "version": "0.9.0-draft",
+    "version": "0.9.1-draft",
     "description": "Proposed contracts for authorized customer/account enquiry, operation status, and the reference pilot customer phone-change request with maker-checker approval, rejection and withdrawal, plus the request/approval queue (B04a). Adds onboarding (client creation) and savings application contracts (B04) following the same maker-checker pattern, grounded in deployed-version core-banking contract probes (B03). The audit-evidence query implemented by B12, the minimal case lifecycle implemented by B25a, and the internal comments and append-only evidence references implemented by B25b are also described. The customer, account, phone-change, onboarding and savings application endpoints are not implemented and require institution policy and adapter verification; the audit query and the case endpoints are implemented against TOVARYN-owned storage."
   },
   "tags": [
@@ -4479,7 +4479,7 @@
         ],
         "operationId": "listSavingsProducts",
         "summary": "List savings products in the product catalogue",
-        "description": "Read-only catalogue of savings products available to the tenant. Product settings remain in the core banking system; TOVARYN does not own product definitions. Returns products active and available for application.",
+        "description": "Read-only catalogue of savings products available to the tenant. Product settings remain in the core banking system; TOVARYN does not own product definitions. Returns products active and available for application. Requires customer.read. The core returns the whole catalogue; TOVARYN pages it with an opaque cursor. When officeId is given, an unknown office is 404; the reference core does not restrict products by office, so an existing office is offered every product.",
         "parameters": [
           {
             "$ref": "#/components/parameters/CorrelationId"
@@ -4573,6 +4573,16 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         }
       }
@@ -4584,7 +4594,7 @@
         ],
         "operationId": "getSavingsProduct",
         "summary": "Read a savings product",
-        "description": "Read-only view of a single savings product from the catalogue, including its activation policy. Product settings remain in the core banking system; TOVARYN does not own product definitions.",
+        "description": "Read-only view of a single savings product from the catalogue, including its activation policy. Product settings remain in the core banking system; TOVARYN does not own product definitions. Requires customer.read.",
         "parameters": [
           {
             "name": "productId",
@@ -4659,6 +4669,16 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         }
       }
@@ -4670,7 +4690,7 @@
         ],
         "operationId": "checkSavingsProductEligibility",
         "summary": "Check eligibility for a savings product",
-        "description": "Read-only eligibility check: whether a client can apply for a given savings product. Returns eligible true/false plus a reason. This is a pre-application enquiry only; it does not create or reserve anything in the core banking system.",
+        "description": "Read-only eligibility check: whether a client can apply for a given savings product. Returns eligible true/false plus a reason. This is a pre-application enquiry only; it does not create or reserve anything in the core banking system. Requires customer.read. Unknown product or client is 404. A client is eligible when active: the reference core refuses savings applications for clients that are not active. No other rule is applied.",
         "parameters": [
           {
             "name": "productId",
@@ -4755,6 +4775,16 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         }
       }
@@ -4766,7 +4796,7 @@
         ],
         "operationId": "listOfficeSavingsProducts",
         "summary": "List savings products offered at an office",
-        "description": "Read-only office/product eligibility: which savings products are offered at a given office and can be applied for there. Product settings remain in the core banking system; TOVARYN does not own product definitions.",
+        "description": "Read-only office/product eligibility: which savings products are offered at a given office and can be applied for there. Product settings remain in the core banking system; TOVARYN does not own product definitions. Requires customer.read. An unknown office is 404. The reference core does not restrict savings products by office, so every product is returned for an existing office.",
         "parameters": [
           {
             "name": "officeId",
@@ -4851,6 +4881,16 @@
             }
           },
           "503": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "400": {
             "description": "Standard TOVARYN error envelope",
             "content": {
               "application/json": {
@@ -6028,7 +6068,9 @@
           "name",
           "shortName",
           "currency",
-          "isActive"
+          "isActive",
+          "activationPolicy",
+          "source"
         ],
         "properties": {
           "id": {
@@ -6050,7 +6092,7 @@
           },
           "isActive": {
             "type": "boolean",
-            "description": "Whether the product is active and available for new applications."
+            "description": "Whether the core banking system accepts new applications for this product. The reference core has no product status and accepts applications for every product it lists, so this is true for every listed product there."
           },
           "interestRate": {
             "type": "number",
@@ -6062,12 +6104,15 @@
               "immediate",
               "approval_required"
             ],
-            "description": "Activation policy: immediate means the account is usable on creation; approval_required means a separate approval/activation step is required before the account is usable."
+            "description": "Activation policy: immediate means the account is usable on creation; approval_required means a separate approval/activation step is required before the account is usable. The reference core always requires approval and then activation (approval_required)."
           },
           "officeId": {
             "type": "integer",
             "minimum": 1,
-            "description": "Core-banking office id that offers this product."
+            "description": "Core-banking office id that offers this product, when the core restricts products by office. The reference core does not, so it omits the field."
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceAttribution"
           }
         }
       },
@@ -6280,7 +6325,7 @@
           },
           "page": {
             "type": "object",
-            "description": "Page metadata, including the effective query context so a caller can distinguish an empty window from absent evidence (docs/06-API/04 \u00a754, \u00a755).",
+            "description": "Page metadata, including the effective query context so a caller can distinguish an empty window from absent evidence (docs/06-API/04 §54, §55).",
             "required": [
               "limit",
               "occurred_from",
