@@ -37,7 +37,7 @@
     },
     {
       "path": "BUILD_STATUS.md",
-      "sha256": "20cb8559047baaa8b9d7305cbbf15781eec6aae729b94b9b9507e5dec358ccbe"
+      "sha256": "3ae3bad4919a0f4c08d80db9838ce20de105f225ba0f0a5ab0390b3bb386e0eb"
     },
     {
       "path": "CHANGELOG.md",
@@ -429,7 +429,27 @@
     },
     {
       "path": "apps/web/Dockerfile",
-      "sha256": "16ca78d2ab456939acb7df1578449116212df5ce40612bde1b07697d2119a35e"
+      "sha256": "c22fd7ab84cf5ca6f418d439468e7acdbc5aff95550e64df5a9c89e559aa4944"
+    },
+    {
+      "path": "apps/web/app/api/[...path]/route.ts",
+      "sha256": "fabcd80558fba534778a3b1991531925ea4fdb53a022e0fa007f953b045b84b9"
+    },
+    {
+      "path": "apps/web/app/auth/callback/route.ts",
+      "sha256": "3ab74b98a2f06e79779906549bf5596209ea56b8a3a002191a29e1fbba4f10e1"
+    },
+    {
+      "path": "apps/web/app/auth/login/route.ts",
+      "sha256": "4b6ef461931dab7d55f2f00bee9aa7be0136c863e70a03cdab300f87ebcf17de"
+    },
+    {
+      "path": "apps/web/app/auth/logout/route.ts",
+      "sha256": "cc52cee00d555867c70b4413e4e1a17ace55db98957fd9dba5568ce40e93f533"
+    },
+    {
+      "path": "apps/web/app/auth/session/route.ts",
+      "sha256": "270794cbf64a1902308863e971a3afabb1ab6d9f43bf8bfa52b0bbc707989051"
     },
     {
       "path": "apps/web/app/cases/[caseId]/page.tsx",
@@ -476,12 +496,16 @@
       "sha256": "966ee5f13118002cc1f77112a05fba322bb7effa85211b8f552bb34f9872a538"
     },
     {
+      "path": "apps/web/app/healthz/route.ts",
+      "sha256": "64d642d41e3c04619792d6a847f6ebf381d5b8f8ff2be024d685fdace3caefa4"
+    },
+    {
       "path": "apps/web/app/layout.tsx",
       "sha256": "549b3fcf8b0ff21b69e24171a78a6b627e8b4e701fcd63473fc236955e766012"
     },
     {
       "path": "apps/web/app/login/page.tsx",
-      "sha256": "dc7d6042c297fd12b425481ef5f504e15dc7a1be8555f0478d24b395b0038d32"
+      "sha256": "d9fdc8231707f83e9edb75fa24c5354298a8e5baa8e7886a6674b681ffc486f0"
     },
     {
       "path": "apps/web/app/onboarding/clients/[requestId]/page.tsx",
@@ -505,7 +529,7 @@
     },
     {
       "path": "apps/web/components/auth-provider.tsx",
-      "sha256": "f4683761cf7e80c464395aba2c2606b1943de74734ff4222332e91b8158eeaa9"
+      "sha256": "4c9d954e2088c9e6ac61f906a3932fe64a550693811341e79d522edcbad7123b"
     },
     {
       "path": "apps/web/components/nav.tsx",
@@ -513,11 +537,19 @@
     },
     {
       "path": "apps/web/lib/api.ts",
-      "sha256": "62f3462dd35d1a0772ae6c3d7f43f355a2dfb677c628fe9225d273f36cf235d7"
+      "sha256": "a1214585fa7b1236b565f0a3d5084a06b685956a01a805e5ee0cebb7957192c9"
     },
     {
       "path": "apps/web/lib/auth.ts",
-      "sha256": "2e3e4330813b7645bc464c5bb75d6ea08df8dc7faf76c23620c74df600c97182"
+      "sha256": "c2ab196c31663c6ec77b92493c12329975a4729b70effc9b7acee9af83640b10"
+    },
+    {
+      "path": "apps/web/lib/server/next.ts",
+      "sha256": "8f0369f9a9a64dd7bd18ab1bf3f94c00eddfec02896e77b32b02f0e1708d32fd"
+    },
+    {
+      "path": "apps/web/lib/server/session.ts",
+      "sha256": "6486299228818441b87911e8fc05195fb7473f7b581c3d632125c20dc94598ba"
     },
     {
       "path": "apps/web/next-env.d.ts",
@@ -525,11 +557,11 @@
     },
     {
       "path": "apps/web/next.config.ts",
-      "sha256": "0f5e938fce3d9bd34b2df499cd5e8e9db0fdf60237c9992a12d1c298c9b656f0"
+      "sha256": "92cf69517eef1774bcb172db2a94f856b8827d9b5e302f0d5f635c01b07f57d8"
     },
     {
       "path": "apps/web/package.json",
-      "sha256": "10c30e490084b283ff02b5758ec39efdfa2912b6771757236046225483cb0226"
+      "sha256": "ef31e7abd9294084e37bb1eb16178cd398a153848a74f3c1b996b4a4b5ef5904"
     },
     {
       "path": "apps/web/tsconfig.json",
@@ -1449,15 +1481,15 @@
     },
     {
       "path": "infra/compose/.env.example",
-      "sha256": "dfe8317ec8665f7885105910d463e98e741947c5112ec8a24b58d16b5e3b7205"
+      "sha256": "6607ad9e86c31605f9280a46b6bd2b6aa99ad0c92de2908a7ac5f079f565817c"
     },
     {
       "path": "infra/compose/Caddyfile",
-      "sha256": "49dff19c3002e6bd861422add23cf8a087c13235e8fd0f131303c3738436bd71"
+      "sha256": "c17c98f7b8383d4761f1a3c7a0c2cb0cad0c3229097fd50c3bc229b7f4305696"
     },
     {
       "path": "infra/compose/README.md",
-      "sha256": "c632e39fd4b2f7893c59e363cca90b1b62329d0d2052c42b6ceec01dfff08896"
+      "sha256": "7cc540cab450d41669b8e756aaa331c6dc4e0ece410f036a3eb43f593fa4d1ee"
     },
     {
       "path": "infra/compose/docker-compose.test.yml",
@@ -1465,7 +1497,7 @@
     },
     {
       "path": "infra/compose/docker-compose.yml",
-      "sha256": "50a707b41331aef0e1042ef72b11863da7fe1a4446e578dfe6a2c78bd8f4e4b6"
+      "sha256": "188ef11a91a235050f0f3a8b0105fc496ab88a07e91e85fc5333905b8168793a"
     },
     {
       "path": "infra/compose/fineract-init/01-default-tenant.sql",
@@ -1473,7 +1505,7 @@
     },
     {
       "path": "infra/keycloak/README.md",
-      "sha256": "27d85f8ae2341090b6a5080ca1c3709cd13f2e895d281db3da87ddafb6cc8755"
+      "sha256": "ac6b2374cbac070e7ff56c9295ea5ee1ecff243c4484aad83174e5831ab92598"
     },
     {
       "path": "infra/keycloak/import/tovaryn-realm.json",
@@ -1501,15 +1533,15 @@
     },
     {
       "path": "ops/runbooks/vps-deploy.md",
-      "sha256": "aa9915f8e3ca42ce125bcd5cadfd57a12a7f06a659a8324cb0d1f8f336c09c57"
+      "sha256": "4328ea874224aba83087a9f75cbd59161f2836059776da6fea0eb1a2419bbca7"
     },
     {
       "path": "package-lock.json",
-      "sha256": "9b022f263e6c3eeda4ca5a7f87c9be539fd561c7f3e6074ae58c32ffb558341a"
+      "sha256": "63dc4870f109b8dd1b43e984cbb3e2b15b93b9a3fedfe641d827fc971b3bacf9"
     },
     {
       "path": "package.json",
-      "sha256": "408d15323537ef03de588708803abad8143817be9e1d9ee0607c16881deeb28d"
+      "sha256": "7a07664a934cef7968a0916865c95c97f66e83711fea7d4868fd65c0f65d0c1e"
     },
     {
       "path": "packages/adapter-fineract/package.json",
@@ -1597,7 +1629,11 @@
     },
     {
       "path": "scripts/ci/smoke.sh",
-      "sha256": "ecd802078bba4874f3db1b2550b530d9d2256e3fe75f355a624a257088b3ece1"
+      "sha256": "a7e6359bc14d1a7df62e62f12611cfbebb7e8f6b8a990ef919643c68703a122e"
+    },
+    {
+      "path": "scripts/ci/web-login-smoke.sh",
+      "sha256": "32b82f9227ddd2ae91b8e38d9a3bf60f5a887d1fe30819346f17e1b234abf97a"
     },
     {
       "path": "scripts/db-test.sh",
@@ -1933,11 +1969,15 @@
     },
     {
       "path": "tests/infra/compose.test.mjs",
-      "sha256": "2f5be7eac8f8bbe811c0a4306e43d47a77b8844efe221e368fdf84414cbed48b"
+      "sha256": "f61e51ef86cb224c4aff435780faa7dec5b86fd6321b1e29b22a821fd50054ef"
     },
     {
       "path": "tests/infra/restore.test.mjs",
       "sha256": "e2ef7d07c4e2248f41357be0d365b2350e4ef1b380059080870b7dd689b1252b"
+    },
+    {
+      "path": "tests/web/session.test.mjs",
+      "sha256": "2ac040ccce6fbd085707a8f9e5cf119806c8ec33e48815254288d7a007e332fb"
     },
     {
       "path": "tsconfig.base.json",

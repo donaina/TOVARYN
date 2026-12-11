@@ -14,7 +14,8 @@ unrelated workloads: touch nothing outside `~/tovaryn/stack` and the
 | Ingress | Caddy on `127.0.0.1:18080` (HTTP→HTTPS) and `127.0.0.1:18443` (TLS). Host 80/443 belong to another service. Not reachable from outside. |
 | Keycloak public URL | `https://localhost:18443/auth` (through an SSH tunnel) |
 | TLS | Caddy: self-signed `localhost` pair in volume `tovaryn_caddy-certs`. Fineract: certificate from the private internal CA (`scripts/gen-internal-tls.sh`). |
-| Not running | `tovaryn-web` (profile `web`; image does not build yet), `tovaryn-operation-execution-worker` (profile `cba-writes`; CBA writes not approved) |
+| Staff web | `https://localhost:18443/web/` through the SSH tunnel; sign in as a synthetic user (password in `.env`) |
+| Not running | `tovaryn-operation-execution-worker` (profile `cba-writes`; CBA writes not approved) |
 
 The earlier B02 Fineract stack (`~/.tovaryn/b02`, project `b02`) was stopped
 with `docker compose -p b02 down`; its volumes `b02_*` are kept. Its compose
@@ -33,10 +34,14 @@ On the VPS:
 
 ```bash
 cd ~/tovaryn/stack && tar xzf /tmp/tovaryn-stack.tgz && rm /tmp/tovaryn-stack.tgz
-cd infra/compose && docker compose build tovaryn-api tovaryn-worker tovaryn-operation-resolution-worker
+cd infra/compose && docker compose build tovaryn-api tovaryn-worker tovaryn-operation-resolution-worker tovaryn-web
 cd ~/tovaryn/stack && scripts/ci/deploy.sh && scripts/ci/smoke.sh
 scripts/seed-synthetic-identities.sh && scripts/ci/auth-smoke.sh
+scripts/ci/web-login-smoke.sh synthetic.maker
 ```
+
+A changed `Caddyfile` needs `docker compose up -d --force-recreate caddy`:
+the file is bind-mounted, and `tar` replaces it with a new inode.
 
 `tar` overwrites tracked files only; `infra/compose/.env` and
 `infra/compose/secrets/` persist between releases.
@@ -49,10 +54,11 @@ scripts/seed-synthetic-identities.sh && scripts/ci/auth-smoke.sh
 2. `scripts/gen-internal-tls.sh` (needs `FINERACT_TLS_KEYSTORE_PASSWORD` in `.env`).
 3. `sudo chown 10001:10001 infra/compose/secrets/FINERACT_AUTH_HEADER && sudo chmod 0400 …`
 4. Self-signed Caddy pair into the `tovaryn_caddy-certs` volume (`tls.crt`, `tls.key`).
-5. B08b realm values in `.env`: `TOVARYN_PUBLIC_ORIGIN`,
+5. `WEB_SESSION_SECRET` in `.env` (`openssl rand -hex 32`).
+6. B08b realm values in `.env`: `TOVARYN_PUBLIC_ORIGIN`,
    `TOVARYN_API_CLIENT_SECRET`, `TOVARYN_E2E_CLIENT_SECRET`,
    `TOVARYN_SYNTHETIC_USER_PASSWORD` (generated with `openssl rand`).
-6. A db-fineract volume created before `fineract-init/` existed needs
+7. A db-fineract volume created before `fineract-init/` existed needs
    `CREATE DATABASE fineract_default OWNER fineract;` once.
 
 ## Reaching it
@@ -81,5 +87,11 @@ B08b, 2026-12-11: realm `tovaryn` imported, identities seeded,
 anonymous and tampered tokens, role-based denials, cross-tenant denial and a
 case created by the maker.
 
+Web sign-in, 2026-12-11 (#137): `tovaryn-web` is healthy (≈52 MiB), and
+`scripts/ci/web-login-smoke.sh` passes 15/15 for `synthetic.maker`,
+`synthetic.checker` and `synthetic.compliance`. The script follows the
+Keycloak form, the callback, the httpOnly cookies, a proxied read and a
+role-checked write, refuses a cross-origin write, and checks logout.
+
 Not yet evidence for Gate G4: J1–J6 also need synthetic Fineract clients and
-products, and the web login. No restore has been run on this host.
+products. No restore has been run on this host.

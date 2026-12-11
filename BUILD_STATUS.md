@@ -219,7 +219,9 @@ Found by an independent check of `main` at bb75887 (issue #124):
    `TOVARYN_AUTH_MODE`, refuses `dev` when `NODE_ENV=production`, and in `oidc`
    mode verifies signed JWTs. B08b (issue #135) adds the Keycloak realm, clients,
    claim mappers and synthetic users; real tokens verify on the VPS
-   (`scripts/ci/auth-smoke.sh`, 14/14). The web OIDC session is still open.
+   (`scripts/ci/auth-smoke.sh`, 14/14). Issue #137 adds the web sign-in
+   (server-side PKCE session, same-origin API proxy); a browser-equivalent
+   sign-in passes for all three synthetic users on the VPS.
 3. **Gate G4 evidence missing:** J1–J6 against the deployed VPS stack, a
    recorded clean restore with recovery time, and VPS headroom with the stack
    running.
@@ -274,8 +276,7 @@ Fineract's zombie leak (healthcheck children under a Java PID 1) is fixed
 with `init: true`.
 
 Still open:
-- `tovaryn-web` (its image does not build) and the CBA-write worker are not
-  running.
+- The CBA-write worker is not running. (`tovaryn-web` runs since #137.)
 - J1–J6 need B08b users.
 - No restore has been run on the host.
 - The host has 2 vCPUs, already at load ≈5 from other workloads.
