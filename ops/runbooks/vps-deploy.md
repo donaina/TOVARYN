@@ -114,5 +114,9 @@ first writes run found the ignored `query` search parameter (customer search
 returned every client); a read-only probe and the fix are recorded in
 `docs/11-Build-Packs/onboarding/r1/integrations.md`.
 
-Not yet evidence for Gate G4: no restore has been run on this host, and
-capacity has not been measured.
+Restore drill, 2026-12-11 (#144): backups go to `~/.tovaryn/backups`, and the
+key to `~/.tovaryn/backup.key` (0600, outside the stack directory). Restores
+into an isolated container pass on this host (10–14 s) and off-host. See
+`ops/runbooks/backup-restore.md`.
+
+Not yet evidence for Gate G4: capacity has not been measured.

@@ -18,8 +18,9 @@ their own lifecycle and must not be included in TOVARYN backups.
 ## Scripts
 
 - `scripts/backup.sh` — dump, encrypt, store off-host, prune by retention.
-- `scripts/restore.sh` — locate, decrypt, restore into clean stack, verify,
-  record recovery time.
+- `scripts/restore.sh` — locate, decrypt, restore into an **isolated throwaway
+  container**, verify, record recovery time. It never touches the running stack
+  (issue #144: the earlier version dropped the live `db-tovaryn` schema).
 
 ## Configuration
 
@@ -66,29 +67,75 @@ TOVARYN_BACKUP_DIR=/var/backups/tovaryn \
   scripts/restore.sh b30-20261207T210000Z
 ```
 
-Restore steps:
-1. Locate the backup by file path or `b30-*` id.
-2. Decrypt with OpenSSL AES-256-CBC + PBKDF2.
-3. Start a clean `db-tovaryn` container and apply pending migrations.
-4. Load the decrypted dump into a fresh `public` schema.
-5. Verify: all expected tables present, `schema_migrations` current,
-   `external_links` integrity (no dangling or blank references), row counts.
-6. Record recovery time (start → end) in `$BACKUP_DIR/<restore-id>.restore.manifest.json`.
+Restore steps (each timed):
+1. Locate the backup by file path or `b30-*` id; check the encrypted file
+   against the manifest checksum.
+2. Decrypt with OpenSSL AES-256-CBC + PBKDF2; check the plaintext checksum.
+3. Start a new `postgres:16-alpine` container with `--network none` and no
+   published port. It is not part of the Compose project and is removed at the
+   end (`TOVARYN_RESTORE_KEEP=1` keeps it for inspection).
+4. Load the dump, then apply any migration newer than the backup.
+5. Verify (below).
+6. Write `<restore-id>.restore.manifest.json` (`TOVARYN_RESTORE_OUT_DIR`,
+   default the backup directory) with per-phase timings.
+
+The same command runs on any Docker host, including macOS (bash 3.2), which is
+how an off-host copy is proven restorable.
+
+**Restoring over the live database** is not done by this script. Stop the API
+and all workers, take a fresh backup of the current state, restore into an
+isolated container and verify it first, then load into `db-tovaryn` and run
+`scripts/ci/smoke.sh`. Coordinate the CBA's own restore point first (see Limits).
 
 ## Verification after restore
 
 The restore script checks:
 
-- **Expected tables present** — every table in the B06/B05a baseline plus
-  `external_link`, notification, and retention tables exists in `public`.
-- **Schema migrations current** — `schema_migrations` count is not below the
-  count recorded in the backup manifest.
-- **external_links integrity** — no row references a missing
+- **Checksums**: the encrypted and decrypted files match the manifest.
+- **Expected tables present**: every baseline table, plus the `external_link`,
+  notification and retention tables.
+- **Schema migrations**: the loaded count equals the manifest's.
+- **Every table's row count** equals the count taken from the dump's own `COPY`
+  blocks at backup time (`table_row_counts`), and every table in the manifest
+  is checked. This is what detects a partial load.
+- **external_links integrity**: no row references a missing
   `operational_request` or `case_record`, and no `source_entity_id` is blank.
-  This confirms DB and external-link consistency after restore.
 
-Any failure aborts with a non-zero exit and leaves the stack running for
-inspection.
+Any failure exits non-zero. The live stack is never involved.
+
+## Drill evidence, 2026-12-11 (issue #144)
+
+Reference VPS, synthetic data, backup `b30-20261211T113110Z` (49 KB encrypted,
+25 tables, 523 rows, 8 external links, 15 migrations):
+
+| Where | Runs | Result | Recovery time |
+|---|---|---|---|
+| VPS, isolated container | 4 | all tables and rows match | 10.4 s, 13.0 s, 11.1 s, 14.2 s |
+| Off-host (developer Mac, `/bin/bash` 3.2) | 2 | all tables and rows match | 12.1 s, 11.7 s |
+
+- The live `db-tovaryn` kept the same start time and counts before and after.
+  No restore container was left behind.
+- **Negative checks:** a manifest with one altered row count fails
+  (`audit_event has 187 rows, dump had 188`), and a wrong key fails to decrypt.
+- **Defects found by the drill and fixed:**
+  - `docker exec -i` in the row-count loop consumed the table list, so only one
+    table was checked while the restore reported success (now guarded by a
+    checked-equals-expected rule);
+  - bash 3.2 broke the seconds formatting, leaving the restore manifest
+    invalid (the manifest is now validated).
+- Most of the time is starting PostgreSQL and verifying; loading takes about
+  1 s at this size.
+
+## Limits
+
+- **Only TOVARYN data is backed up.** Keycloak is reproducible from the realm
+  import plus `scripts/seed-synthetic-identities.sh`. Fineract is the CBA and
+  owns its own backups. After a real restore, external links and operation
+  outcomes refer to CBA ids as of the backup time: reconcile them against the
+  CBA's restore point before reopening.
+- **The VPS backup directory (`~/.tovaryn/backups`) is on the same host.** Off
+  host means copying the encrypted file and manifest elsewhere (as in the
+  drill), with the key kept apart.
 
 ## Recovery time
 

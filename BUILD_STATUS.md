@@ -292,9 +292,13 @@ Still open:
   - the web accounts page rendered nothing (it treated `{ items }` as the list).
 - `GET /api/v1/savings-products` and the other product reads are contracted but
   not implemented (#141).
-- Still open for G4: a timed restore on the host, a capacity measurement and a
-  reviewed release record.
-- No restore has been run on the host.
+- Restore drill (#144): a timed restore into an isolated container passes on the
+  VPS (10–14 s) and off-host (about 12 s), with every table's row count matched.
+  The drill found that `scripts/restore.sh` would have dropped the live
+  database schema; it now restores only into a throwaway `--network none`
+  container.
+- Still open for G4: a capacity measurement and a reviewed release record.
+- A restore drill has run on the host and off-host (#144).
 - The host has 2 vCPUs, already at load ≈5 from other workloads.
 
 ## Approval→execution worker (issue #126)

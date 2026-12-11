@@ -37,7 +37,7 @@
     },
     {
       "path": "BUILD_STATUS.md",
-      "sha256": "11d862094c688402867c32d88b4dc667f1994e92a908f65ea1dd4afe3d890843"
+      "sha256": "73cb1104193097e9ebc679991b3ef5da3acbbd3aaa169ac76d4488c8d2d8b8ef"
     },
     {
       "path": "CHANGELOG.md",
@@ -1521,7 +1521,7 @@
     },
     {
       "path": "ops/runbooks/backup-restore.md",
-      "sha256": "5e17da47abacc0673ea4e8c64dd4b36a92552e644789d40a5d08c5a0f3e09ddf"
+      "sha256": "797592dbecd3ca07cb4b20afa292598d40bdc0a12f9d41810e5a0b3b683300ed"
     },
     {
       "path": "ops/runbooks/notification-worker.md",
@@ -1533,7 +1533,7 @@
     },
     {
       "path": "ops/runbooks/vps-deploy.md",
-      "sha256": "1ac7c9b93f121b807e1d054b0165ebb213f7e8055bd76c77b85892165a4ba52d"
+      "sha256": "a2a47a6093e0ede89576ae020c312cec718b3a3bdda11627a6445ac8a102fbef"
     },
     {
       "path": "package-lock.json",
@@ -1601,7 +1601,7 @@
     },
     {
       "path": "scripts/backup.sh",
-      "sha256": "42149391c84e7ee6e50e54a70f4b40fbcae5f70f7b8f1923499e40184a8a0467"
+      "sha256": "d530c63daa81d71556279e2847f6ff2d5671e8394899eb23323a5722eabb8fe5"
     },
     {
       "path": "scripts/cba-probe.mjs",
@@ -1661,7 +1661,7 @@
     },
     {
       "path": "scripts/restore.sh",
-      "sha256": "219eb343e0604c2fd298a4078685782e16f63b134013d966943801417bc41351"
+      "sha256": "2c5783fc6227eb3275e36f73cf572bd606a5bcd083e2c208d39761ea1dba1e23"
     },
     {
       "path": "scripts/seed-synthetic-fineract.mjs",
@@ -1974,6 +1974,10 @@
     {
       "path": "tests/e2e/permissions.test.mjs",
       "sha256": "5abc7f6c3759253e735b813c4ae22cf6f4bafde434f2442e6c67b9eccfd40fa9"
+    },
+    {
+      "path": "tests/infra/backup-restore-scripts.test.mjs",
+      "sha256": "83e3724b798e57fc7919c5c065f94da253647a8ee909a5265732aa4109009e3b"
     },
     {
       "path": "tests/infra/backup.test.mjs",
