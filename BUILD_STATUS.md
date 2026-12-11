@@ -277,7 +277,10 @@ with `init: true`.
 
 Still open:
 - The CBA-write worker is not running. (`tovaryn-web` runs since #137.)
-- J1–J6 need B08b users.
+- J1–J6 run on the VPS without CBA writes (#140: `scripts/ci/journeys-smoke.mjs`,
+  41/41, against synthetic Fineract data from `scripts/seed-synthetic-fineract.mjs`).
+  The `--writes` run needs the `cba-writes` worker. `GET /api/v1/savings-products`
+  and the other product reads are contracted but not implemented (#141).
 - No restore has been run on the host.
 - The host has 2 vCPUs, already at load ≈5 from other workloads.
 

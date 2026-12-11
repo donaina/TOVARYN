@@ -38,6 +38,8 @@ cd infra/compose && docker compose build tovaryn-api tovaryn-worker tovaryn-oper
 cd ~/tovaryn/stack && scripts/ci/deploy.sh && scripts/ci/smoke.sh
 scripts/seed-synthetic-identities.sh && scripts/ci/auth-smoke.sh
 scripts/ci/web-login-smoke.sh synthetic.maker
+(cd infra/compose && docker compose exec -T tovaryn-api node --input-type=module - < ../../scripts/seed-synthetic-fineract.mjs)
+node scripts/ci/journeys-smoke.mjs        # J1–J6; no CBA writes without --writes
 ```
 
 A changed `Caddyfile` needs `docker compose up -d --force-recreate caddy`:
@@ -93,5 +95,15 @@ Web sign-in, 2026-12-11 (#137): `tovaryn-web` is healthy (≈52 MiB), and
 Keycloak form, the callback, the httpOnly cookies, a proxied read and a
 role-checked write, refuses a cross-origin write, and checks logout.
 
-Not yet evidence for Gate G4: J1–J6 also need synthetic Fineract clients and
-products. No restore has been run on this host.
+Synthetic CBA data and J1–J6, 2026-12-11 (#140): the seed created one
+savings product (id 1, USD, 0%), three synthetic clients (ids 1–3) and one
+submitted application (id 1), all through the Fineract API; a second run
+created nothing. `node scripts/ci/journeys-smoke.mjs` passes 41/41 without CBA
+writes: J1 reads from the real Fineract; J2–J4 maker-checker rules are
+enforced and rejected requests queue no operation; J5 case lifecycle; J6
+counts, metrics, queue and audit with denials. The first run found the
+dashboard-counts 500 (fixed in #140).
+
+Not yet evidence for Gate G4: the `--writes` run (J2 client, J3 application,
+J4 phone change executed in the CBA) needs the `cba-writes` worker, which is
+not running. No restore has been run on this host.

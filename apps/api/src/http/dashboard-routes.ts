@@ -24,6 +24,7 @@ import type { TokenVerifier } from "../auth/verify.js";
 import type { CaseService, CaseView } from "../domain/case.js";
 import { caseAgeMs, caseSlaState } from "../domain/case.js";
 import type { RequestReadStore } from "../domain/request-read.js";
+import { REQUEST_PAGE_LIMIT_MAX } from "../domain/request-read.js";
 import { REQUEST_WORKFLOW_STATUSES } from "../domain/request-workflow.js";
 import { validationError } from "./errors.js";
 import type { ErrorDetail } from "./errors.js";
@@ -181,7 +182,10 @@ export function mountDashboardRoutes(app: Express, options: DashboardRoutesOptio
         while (reqHasMore) {
           const reqPage = await requestReadStore.list({
             tenantId,
-            limit: parsed.limit,
+            // The request store pages at most REQUEST_PAGE_LIMIT_MAX rows; the
+            // dashboard's default of 200 made it throw (500) once wired to the
+            // real store (issue #140).
+            limit: Math.min(parsed.limit, REQUEST_PAGE_LIMIT_MAX),
             cursor: reqCursor as { createdAt: string; id: string } | null
           });
           for (const item of reqPage.items) {

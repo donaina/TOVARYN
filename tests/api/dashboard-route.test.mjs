@@ -303,6 +303,32 @@ test("aggregates operational-request counts by status", async () => {
   );
 });
 
+test("request counts page within the request store's own limit (issue #140)", async () => {
+  // Same bound as persistence/request-read-store.ts, which throws a RangeError.
+  const seen = [];
+  const items = Array.from({ length: 150 }, (_, i) =>
+    REQUEST_ITEM({ requestId: `22222222-0000-0000-0000-${String(i).padStart(12, "0")}` })
+  );
+  const requestReadStore = {
+    list: async (query) => {
+      if (query.limit < 1 || query.limit > 100) throw new RangeError("request queue limit must be between 1 and 100");
+      seen.push(query.limit);
+      const start = query.cursor ? Number(query.cursor.id) : 0;
+      const page = items.slice(start, start + query.limit);
+      const next = start + query.limit < items.length ? { createdAt: "2026-10-19T10:00:00.000Z", id: String(start + query.limit) } : null;
+      return { items: page, nextCursor: next };
+    }
+  };
+  const verifier = { verify: async () => principal() };
+  await withServer({ verifier, caseService: fakeCaseService([]), requestReadStore }, async (base) => {
+    const res = await fetch(countsUrl(base), { headers: auth() });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.operational_requests.total, 150);
+    assert.deepEqual(seen, [100, 100]);
+  });
+});
+
 test("works without a request read store (operational_requests defaults to zero)", async () => {
   const verifier = { verify: async () => principal() };
   await withServer(
