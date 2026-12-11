@@ -119,4 +119,57 @@ key to `~/.tovaryn/backup.key` (0600, outside the stack directory). Restores
 into an isolated container pass on this host (10–14 s) and off-host. See
 `ops/runbooks/backup-restore.md`.
 
-Not yet evidence for Gate G4: capacity has not been measured.
+## Capacity, 2026-12-11 (#146)
+
+`scripts/ci/capacity-run.sh` samples the host every 3 s
+(`capacity-sample.sh`) through each phase:
+- idle;
+- restarting Keycloak, Fineract and the API one at a time;
+- a bounded load probe (`load-probe.mjs`): real tokens, CBA reads, TOVARYN
+  reads and case writes, no CBA writes. The probe stops before the next step
+  if host load1 exceeds 8, errors exceed 5%, or p95 exceeds 5 s.
+
+Results are in `~/.tovaryn/capacity/<run>/`.
+
+**Host:** 2 vCPU (Arm Neoverse-N1), 12 GB RAM, 4 GB swap with about 2.9 GB in
+use before the run.
+
+| Phase | Host CPU avg / max | load1 max | Mem available min | TOVARYN CPU avg / max (% of one core) | TOVARYN mem max | Other workloads CPU avg |
+|---|---|---|---|---|---|---|
+| Idle | 93.5 / 100% | 5.97 | 4781 MB | 3.7 / 19% | 2038 MiB | 162% |
+| Keycloak restart | 97.6 / 100% | 9.42 | 5066 MB | 37 / 70% | 1863 MiB | 137% |
+| Fineract restart | 95.5 / 100% | 8.85 | 4933 MB | 61 / 131% | 2183 MiB | 102% |
+| Load (c = 1, 2, 4) | 91.0 / 99.9% | 8.79 | 4592 MB | 73 / 112% | 2539 MiB | 78% |
+
+- **Startup to healthy:** Keycloak 59 s, Fineract 276 s, API 6 s.
+- **Memory, idle → peak:**
+  - Fineract 1270 → 1763 MiB;
+  - Keycloak 497 → 541 MiB;
+  - API 36 → 72 MiB;
+  - each database ≤ 81 MiB;
+  - web 46 MiB;
+  - each worker ≤ 23 MiB.
+
+| Concurrency | req/s | p50 | p95 | p99 | Errors |
+|---|---|---|---|---|---|
+| 1 | 13.8 | 20 ms | 190 ms | 312 ms | 0% |
+| 2 | 37.8 | 25 ms | 192 ms | 284 ms | 0% |
+| 4 | 42.0 | 48 ms | 352 ms | 681 ms | 0% |
+
+The probe stopped before concurrency 8 (load1 8.79 > 8). At concurrency 4,
+CBA reads were the slow path: accounts p95 631 ms and search p95 333 ms,
+against at most 131 ms for TOVARYN's own routes. Afterwards `smoke.sh` and
+J1–J6 passed. The probe left 139 synthetic `LOAD_PROBE` cases.
+
+**Headroom judgement (synthetic use):**
+- **Memory: sufficient.** At least 4.5 GB stayed available at every peak.
+- **CPU: none.** Other workloads keep the 2 vCPUs about 93% busy before
+  TOVARYN runs. Startup and modest load (about 40 req/s from four clients)
+  push load1 to about 9 and take CPU from the co-tenants: their share fell
+  from about 162% to 78% during the probe.
+- **Verdict:** the stack fits for demonstrations and light synthetic testing.
+  It does **not** meet the capacity gate's "safe headroom" for sustained load
+  without affecting other workloads. Per
+  `docs/09-Implementation/14-Oracle_VPS_Deployment_Plan.md` §Capacity gate,
+  move a component (Fineract is the largest) or use a larger shape. Do not
+  trim durability or audit.

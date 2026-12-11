@@ -297,7 +297,14 @@ Still open:
   The drill found that `scripts/restore.sh` would have dropped the live
   database schema; it now restores only into a throwaway `--network none`
   container.
-- Still open for G4: a capacity measurement and a reviewed release record.
+- Capacity measured (#146, `ops/runbooks/vps-deploy.md` §Capacity):
+  - memory fits (TOVARYN 2.0 GB idle, 2.5 GB peak; at least 4.5 GB available);
+  - **CPU headroom is none**: other workloads keep the 2 vCPUs about 93% busy,
+    and ~40 req/s pushes load1 to about 9 and takes CPU from co-tenants;
+  - startup: Keycloak 59 s, Fineract 276 s.
+  The gate's "safe headroom" is not met for sustained load. A host decision is
+  needed: move Fineract, or use a larger shape.
+- Still open for G4: the host decision above and a reviewed release record.
 - A restore drill has run on the host and off-host (#144).
 - The host has 2 vCPUs, already at load ≈5 from other workloads.
 
