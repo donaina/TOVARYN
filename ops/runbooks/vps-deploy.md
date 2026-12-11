@@ -1,0 +1,76 @@
+# Reference VPS deployment (issue #133)
+
+How the full Compose stack was first deployed to the shared reference VPS on
+2026-12-11, and how to repeat it. Synthetic data only. The host runs many
+unrelated workloads: touch nothing outside `~/tovaryn/stack` and the
+`tovaryn-*` containers, `tovaryn_*` volumes and networks.
+
+## Layout
+
+| Item | Value |
+|---|---|
+| Release directory | `~/tovaryn/stack` (a `git archive` of the deployed commit; `.release` holds its short SHA) |
+| Compose project | `tovaryn` (`COMPOSE_PROJECT_NAME` in `infra/compose/.env`) |
+| Ingress | Caddy on `127.0.0.1:18080` (HTTP→HTTPS) and `127.0.0.1:18443` (TLS). Host 80/443 belong to another service. Not reachable from outside. |
+| Keycloak public URL | `https://localhost:18443/auth` (through an SSH tunnel) |
+| TLS | Caddy: self-signed `localhost` pair in volume `tovaryn_caddy-certs`. Fineract: certificate from the private internal CA (`scripts/gen-internal-tls.sh`). |
+| Not running | `tovaryn-web` (profile `web`; image does not build yet), `tovaryn-operation-execution-worker` (profile `cba-writes`; CBA writes not approved) |
+
+The earlier B02 Fineract stack (`~/.tovaryn/b02`, project `b02`) was stopped
+with `docker compose -p b02 down`; its volumes `b02_*` are kept. Its compose
+file gained `init: true` first (backup `docker-compose.yml.bak-20261211`).
+
+## Deploy or update
+
+From a workstation, ship the commit (the VPS needs no GitHub access):
+
+```bash
+git archive --format=tar.gz -o stack.tgz <commit>
+scp -i <key> stack.tgz ubuntu@<vps>:/tmp/tovaryn-stack.tgz
+```
+
+On the VPS:
+
+```bash
+cd ~/tovaryn/stack && tar xzf /tmp/tovaryn-stack.tgz && rm /tmp/tovaryn-stack.tgz
+cd infra/compose && docker compose build tovaryn-api tovaryn-worker tovaryn-operation-resolution-worker
+cd ~/tovaryn/stack && scripts/ci/deploy.sh && scripts/ci/smoke.sh
+```
+
+`tar` overwrites tracked files only; `infra/compose/.env` and
+`infra/compose/secrets/` persist between releases.
+
+## First-time setup (already done on the reference VPS)
+
+1. Generate `infra/compose/.env` and `infra/compose/secrets/*` on the host with
+   random values (`openssl rand`); the values never leave the host. Passwords in
+   `.env` must equal the files in `secrets/` (see `infra/compose/README.md`).
+2. `scripts/gen-internal-tls.sh` (needs `FINERACT_TLS_KEYSTORE_PASSWORD` in `.env`).
+3. `sudo chown 10001:10001 infra/compose/secrets/FINERACT_AUTH_HEADER && sudo chmod 0400 …`
+4. Self-signed Caddy pair into the `tovaryn_caddy-certs` volume (`tls.crt`, `tls.key`).
+5. A db-fineract volume created before `fineract-init/` existed needs
+   `CREATE DATABASE fineract_default OWNER fineract;` once.
+
+## Reaching it
+
+```bash
+ssh -i <key> -L 18443:127.0.0.1:18443 ubuntu@<vps>
+curl -k https://127.0.0.1:18443/health/ready
+```
+
+## Evidence, 2026-12-11 (release `56b3d91`)
+
+- `scripts/ci/deploy.sh`: migrations 0001–0015 applied; `/health/live` OK.
+- `scripts/ci/smoke.sh`: 12/12 PASS.
+- `/health/ready` through Caddy: `ready` (database and CBA up; adapter→Fineract
+  TLS verified against the internal CA).
+- Anonymous API call: 401. `/auth/realms/master/.well-known/openid-configuration`:
+  200, issuer `https://localhost:18443/auth/realms/master`. `/auth/admin/`: 404.
+- 18080/18443 listen on 127.0.0.1 only; not reachable from outside.
+- Capacity with the stack running: 2 vCPU, 11.6 GiB RAM; TOVARYN containers
+  ≈2.2 GiB (Fineract 1.65 GiB, Keycloak 0.32 GiB); host available memory
+  ≈5.0 GiB; load average ≈5 on 2 cores (other workloads); disk 55% used,
+  69 GiB free.
+
+Not yet evidence for Gate G4: J1–J6 need a Keycloak realm with users (B08b),
+and no restore has been run on this host.

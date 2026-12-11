@@ -37,7 +37,7 @@
     },
     {
       "path": "BUILD_STATUS.md",
-      "sha256": "df38364b43b347d1c888ea54c57e194c6619c22c4581081c320eee5fd2ad9d0d"
+      "sha256": "6ca3dea7745ee0f647f5489f41997e17ae5a5dda95b40de03d0f3734c7fd2b48"
     },
     {
       "path": "CHANGELOG.md",
@@ -121,7 +121,7 @@
     },
     {
       "path": "apps/api/Dockerfile",
-      "sha256": "a61872408dd92ba499e8f43f3b48ee9f89b7703c811ef314db5b1d63d2c84166"
+      "sha256": "88dd9286fc7018553f22db3690de36b51ddd566805d482a171d540e44d87599f"
     },
     {
       "path": "apps/api/package.json",
@@ -1449,15 +1449,15 @@
     },
     {
       "path": "infra/compose/.env.example",
-      "sha256": "434eba6ade9e092f2cc461556d1a6604574fcb200911f40e73eefb404cb2f430"
+      "sha256": "ca205676d32b28cc691d4fb1841cbd9b18f6fd7a8212ecb6ba810d5d3110fbe3"
     },
     {
       "path": "infra/compose/Caddyfile",
-      "sha256": "7e3d32b9ab189777d9f72f7c666853225c3d1bc19daceec42dc11c595540a905"
+      "sha256": "49dff19c3002e6bd861422add23cf8a087c13235e8fd0f131303c3738436bd71"
     },
     {
       "path": "infra/compose/README.md",
-      "sha256": "2be0612cc383ea07f87a637326936ea48a43bc6d7b5a860d4f81aec3e61007af"
+      "sha256": "c632e39fd4b2f7893c59e363cca90b1b62329d0d2052c42b6ceec01dfff08896"
     },
     {
       "path": "infra/compose/docker-compose.test.yml",
@@ -1465,7 +1465,11 @@
     },
     {
       "path": "infra/compose/docker-compose.yml",
-      "sha256": "b4a8e83b24cb10853adfe3eee0fc5720f752d5b65df9d98b69fd07eb7c54b1be"
+      "sha256": "61e459fb36640fd5d65c31f31b2c42389bb49a4b4743d90823cf13d32f226e94"
+    },
+    {
+      "path": "infra/compose/fineract-init/01-default-tenant.sql",
+      "sha256": "56d9dfd12d480d9d3ac4c2b4f373bf11c93093242d8c55c66ce2398c8f5691f5"
     },
     {
       "path": "infra/keycloak/README.md",
@@ -1473,7 +1477,7 @@
     },
     {
       "path": "ops/runbooks/README.md",
-      "sha256": "6bd5fb0970ec57165e376acba72e55bae6936461775886fedd69e4187deb818a"
+      "sha256": "e00b8686db37a5cae9c441e8e4a887925307df3776b70b8154672c5320a9e918"
     },
     {
       "path": "ops/runbooks/audit-retention.md",
@@ -1492,6 +1496,10 @@
       "sha256": "1ae8a7ce2196caff3e89cded611f3996d13aa699b35bc679f96c495c0741f543"
     },
     {
+      "path": "ops/runbooks/vps-deploy.md",
+      "sha256": "ff503bc5d92e61ac898069c10707633bfb4f103cf16c0acd84fb571271d92408"
+    },
+    {
       "path": "package-lock.json",
       "sha256": "9b022f263e6c3eeda4ca5a7f87c9be539fd561c7f3e6074ae58c32ffb558341a"
     },
@@ -1505,7 +1513,7 @@
     },
     {
       "path": "packages/adapter-fineract/src/index.ts",
-      "sha256": "773623399abf3f0ffc13eeb04087ade8bf44a0dde942ed130bafa4e152c7f93a"
+      "sha256": "b8660f087108f7ea7f3cd37825adbbd4e4b69c9881d3194712dd6e65b4b88388"
     },
     {
       "path": "packages/adapter-fineract/src/probe.ts",
@@ -1565,23 +1573,23 @@
     },
     {
       "path": "scripts/ci/deploy.sh",
-      "sha256": "24806f98bdd3e2c950a564c90265ef6810627600b9c0ea0727bb01c3b475561d"
+      "sha256": "455a6e3d552edea12f4b6dd2201e58f1b7c4030d168d599e532817df7bd36999"
     },
     {
       "path": "scripts/ci/migration-dry-run.sh",
-      "sha256": "cbdc3569a3f018be09d402a599735f7006e75c03bf255c27ae368eb4d5cbac06"
+      "sha256": "27194f0aedb6a41217f2f86a4bd3116a4caef9b7fc903b0fc9139b0be51e4a93"
     },
     {
       "path": "scripts/ci/rollback.sh",
-      "sha256": "53edc3b81eb6b0f1dfcfe26fc96775ac592a3aff39995ca302e31fbcd57bad80"
+      "sha256": "55ee39c87d3e30769f0828d4ad4d7cf251040cacd88fcf90c55a1308d71c299e"
     },
     {
       "path": "scripts/ci/run.sh",
-      "sha256": "d3e2448fde98b5426edc05a31c0c9fbf6935f28179a44c15464dc87cda44bee7"
+      "sha256": "f9798b3b4be16bd75ad47d84026879a03b6736e5b4492cbf35951a4825236898"
     },
     {
       "path": "scripts/ci/smoke.sh",
-      "sha256": "581e12fb2dffc6b1fada1dfe7448bc8cec8374afa5f05b813a5065918aa8449c"
+      "sha256": "ecd802078bba4874f3db1b2550b530d9d2256e3fe75f355a624a257088b3ece1"
     },
     {
       "path": "scripts/db-test.sh",
@@ -1594,6 +1602,10 @@
     {
       "path": "scripts/fineract-probe.mjs",
       "sha256": "8b679972c35bee56e5cf47e813ed73d6ffa7ae78d50e3d050d15804098301c07"
+    },
+    {
+      "path": "scripts/gen-internal-tls.sh",
+      "sha256": "4db993453debd81fc82ce3ec575adf31e4fb8561f6cbe09070c6a87909839824"
     },
     {
       "path": "scripts/generate-release-manifest.mjs",
@@ -1765,7 +1777,7 @@
     },
     {
       "path": "tests/contract/cba-adapter.test.mjs",
-      "sha256": "21c649127b885edea1252fba2e3bd31ab9193eb5111f66efceb96ab8be3ef5f3"
+      "sha256": "8cf58da399a4b641340e7aa4f17fa82cf721ae54be3185037bc01f3f8a5ccaa8"
     },
     {
       "path": "tests/contract/cba-boundary.test.mjs",
@@ -1905,7 +1917,7 @@
     },
     {
       "path": "tests/infra/compose.test.mjs",
-      "sha256": "29a089fde7e6d09184862ac9efdfa7109da62181a39f6b805216e26d16fad937"
+      "sha256": "2f5be7eac8f8bbe811c0a4306e43d47a77b8844efe221e368fdf84414cbed48b"
     },
     {
       "path": "tests/infra/restore.test.mjs",
