@@ -1,31 +1,39 @@
 #!/usr/bin/env bash
 #
-# Restore an encrypted B30 backup into a clean test stack (ticket B30).
+# Restore an encrypted B30 backup into an ISOLATED throwaway PostgreSQL
+# container and prove it is complete (tickets B30, issue #144).
 #
-#   scripts/restore.sh <backup-file|backup-id>
-#   TOVARYN_BACKUP_DIR=/off-host/backups scripts/restore.sh b30-20261207T210000Z
+#   TOVARYN_BACKUP_DIR=/srv/backups TOVARYN_BACKUP_KEY_FILE=/etc/tovaryn/backup.key \
+#     scripts/restore.sh <backup-file|backup-id>
 #
-# Restores the db-tovaryn database only (TOVARYN-owned data). Keycloak and
-# Fineract databases are not restored here — they are vendor/CBA-owned and
-# managed by their own lifecycle.
+# This script never touches the running stack. It does not use Docker Compose
+# and never connects to db-tovaryn. The restore target is a new
+# `postgres:16-alpine` container started with `--network none` (no network,
+# no published port), removed afterwards unless TOVARYN_RESTORE_KEEP=1.
+# (The previous version dropped the `public` schema of the live db-tovaryn
+# service; see issue #144.) Restoring in place over a live database is an
+# operator procedure in ops/runbooks/backup-restore.md, not this script.
 #
-# Steps:
-#   1. Locate the backup by file path or backup ID (matched against manifests).
-#   2. Decrypt the dump (key from TOVARYN_BACKUP_KEY_FILE / TOVARYN_BACKUP_KEY).
-#   3. Start a clean db-tovaryn container and apply migrations.
-#   4. Load the decrypted dump.
-#   5. Verify: expected tables exist, schema_migrations current, external_links
-#      integrity (foreign keys + uniqueness), row-count consistency vs manifest.
-#   6. Record recovery time (start→end) in a restore manifest.
+# Steps, each timed:
+#   1. Locate the backup and its manifest.
+#   2. Decrypt; check the plaintext checksum against the manifest.
+#   3. Start the isolated container.
+#   4. Load the dump; apply any migration newer than the backup.
+#   5. Verify: expected tables, schema_migrations equal to the manifest,
+#      every table's row count equal to the manifest, external-link integrity.
+#   6. Write a restore manifest (timings and results; no data, no secrets).
 #
+# Portable: GNU/Linux and macOS (bash 3.2, BSD tools). Needs docker, openssl,
+# gzip, perl and python3.
 set -euo pipefail
+umask 077
 
 cd "$(dirname "$0")/.."
 
 BACKUP_DIR="${TOVARYN_BACKUP_DIR:-./backups}"
-RETENTION_COUNT="${TOVARYN_BACKUP_RETENTION_COUNT:-30}"
-COMPOSE_FILE="infra/compose/docker-compose.yml"
-DB_CONTAINER="db-tovaryn"
+OUT_DIR="${TOVARYN_RESTORE_OUT_DIR:-$BACKUP_DIR}"
+IMAGE="${TOVARYN_RESTORE_IMAGE:-postgres:16-alpine}"
+KEEP="${TOVARYN_RESTORE_KEEP:-0}"
 DB_NAME="tovaryn"
 DB_USER="tovaryn"
 
@@ -33,7 +41,6 @@ DB_USER="tovaryn"
 
 KEY_FILE="${TOVARYN_BACKUP_KEY_FILE:-}"
 KEY_VALUE="${TOVARYN_BACKUP_KEY:-}"
-
 if [ -z "$KEY_FILE" ] && [ -z "$KEY_VALUE" ]; then
   echo "ERROR: TOVARYN_BACKUP_KEY_FILE or TOVARYN_BACKUP_KEY is required." >&2
   exit 2
@@ -42,31 +49,47 @@ if [ -n "$KEY_FILE" ] && [ -n "$KEY_VALUE" ]; then
   echo "ERROR: set only one of TOVARYN_BACKUP_KEY_FILE or TOVARYN_BACKUP_KEY." >&2
   exit 2
 fi
+
+# ── Helpers ───────────────────────────────────────────────────────────────
+
+now_ms() { perl -MTime::HiRes=time -e 'printf "%d", time * 1000'; }
+utc_now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+# Milliseconds to seconds. Kept out of heredocs and $(...): bash 3.2 (macOS)
+# mis-parses escaped quotes there.
+secs() { awk -v ms="$1" 'BEGIN { printf "%.2f", ms / 1000 }'; }
+sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | awk '{print $1}'
+  else shasum -a 256 "$1" | awk '{print $1}'; fi
+}
+
+START_MS="$(now_ms)"
+RESTORE_ID="b30-restore-$(date -u +%Y%m%dT%H%M%SZ)"
+TS="$(utc_now)"
+CONTAINER="tovaryn-restore-$(date -u +%Y%m%dt%H%M%S)-$$"
+WORK="$(mktemp -d)"
+DECRYPTED="$WORK/dump.sql.gz"
+
+cleanup() {
+  rm -rf "$WORK"
+  if [ "$KEEP" != "1" ]; then docker rm -f "$CONTAINER" >/dev/null 2>&1 || true; fi
+}
+trap cleanup EXIT
+
 if [ -n "$KEY_VALUE" ]; then
-  KEY_FILE="$(mktemp)"
+  KEY_FILE="$WORK/key"
   printf '%s' "$KEY_VALUE" > "$KEY_FILE"
-  trap 'rm -f "$KEY_FILE"' EXIT
 fi
 if [ ! -f "$KEY_FILE" ]; then
   echo "ERROR: backup key file not readable: $KEY_FILE" >&2
   exit 2
 fi
 
-# ── Helpers ───────────────────────────────────────────────────────────────
-
-utc_now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
-elapsed_ms() { echo $(( $(date +%s%N) / 1000000 - $1 )); }
-sha256() { sha256sum "$1" | awk '{print $1}'; }
-
-COMPOSE_BIN="docker compose"
-if ! command docker compose >/dev/null 2>&1; then
-  COMPOSE_BIN="docker-compose"
-fi
-compose() { $COMPOSE_BIN -f "$COMPOSE_FILE" "$@"; }
-
-START_MS="$(date +%s%N | cut -c1-13)"
-RESTORE_ID="b30-restore-$(date -u +%Y%m%dT%H%M%SZ)"
-TS="$(utc_now)"
+# psql inside the isolated container, over its own loopback. The TCP check
+# also waits out the image's first-boot init server (socket only).
+rpsql() { docker exec -i "$CONTAINER" psql -h 127.0.0.1 -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -q "$@"; }
+# Single-value queries must not read stdin (no -i): inside a `while read`
+# loop, `docker exec -i` would consume the rest of the loop's input.
+rscalar() { docker exec "$CONTAINER" psql -h 127.0.0.1 -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -q -tAc "$1" </dev/null; }
 
 # ── 1. Locate the backup ──────────────────────────────────────────────────
 
@@ -75,195 +98,161 @@ if [ -z "$TARGET" ]; then
   echo "ERROR: usage: $0 <backup-file|backup-id>" >&2
   exit 2
 fi
-
-ENCRYPTED=""
-MANIFEST=""
-
 if [ -f "$TARGET" ]; then
-  # Explicit file path.
-  ENCRYPTED="$(readlink -f "$TARGET" 2>/dev/null || realpath "$TARGET")"
-  MANIFEST="${ENCRYPTED%.enc}.manifest.json"
-  if [ ! -f "$MANIFEST" ]; then
-    echo "ERROR: manifest not found for $ENCRYPTED" >&2
-    exit 1
-  fi
+  ENCRYPTED="$TARGET"
+  MANIFEST="${ENCRYPTED%.sql.gz.enc}.manifest.json"
 elif [[ "$TARGET" == b30-* ]]; then
-  # Backup ID: find matching manifest.
-  MANIFEST="$(ls -1 "$BACKUP_DIR"/"$TARGET".manifest.json 2>/dev/null || true)"
-  if [ -z "$MANIFEST" ] || [ ! -f "$MANIFEST" ]; then
-    echo "ERROR: no manifest for backup id $TARGET in $BACKUP_DIR" >&2
-    exit 1
-  fi
-  ENCRYPTED="$BACKUP_DIR/${TARGET}.sql.gz.enc"
-  if [ ! -f "$ENCRYPTED" ]; then
-    echo "ERROR: encrypted dump not found: $ENCRYPTED" >&2
-    exit 1
-  fi
+  ENCRYPTED="$BACKUP_DIR/$TARGET.sql.gz.enc"
+  MANIFEST="$BACKUP_DIR/$TARGET.manifest.json"
 else
   echo "ERROR: unrecognised target '$TARGET' (expected a file path or b30-* backup id)" >&2
   exit 2
 fi
+for f in "$ENCRYPTED" "$MANIFEST"; do
+  if [ ! -f "$f" ]; then echo "ERROR: not found: $f" >&2; exit 1; fi
+done
 
-BACKUP_ID="$(grep -o '"backup_id": *"[^"]*"' "$MANIFEST" | head -1 | sed 's/.*"\(.*\)"/\1/')"
-echo "[$RESTORE_ID] Restoring backup $BACKUP_ID from $ENCRYPTED"
+manifest() { python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); v=m.get(sys.argv[2]); print("" if v is None else v)' "$MANIFEST" "$1"; }
+BACKUP_ID="$(manifest backup_id)"
+echo "[$RESTORE_ID] Restoring $BACKUP_ID into isolated container $CONTAINER"
+
+# Encrypted file must match the manifest before it is even decrypted.
+ENC_SHA="sha256:$(sha256 "$ENCRYPTED")"
+if [ "$ENC_SHA" != "$(manifest encrypted_checksum)" ]; then
+  echo "ERROR: encrypted file checksum does not match the manifest." >&2
+  exit 1
+fi
 
 # ── 2. Decrypt ────────────────────────────────────────────────────────────
 
-DECRYPTED="$(mktemp).sql.gz"
-trap 'rm -f "$DECRYPTED"' EXIT
-
-echo "[$RESTORE_ID] Decrypting dump..."
-openssl enc -d -aes-256-cbc -pbkdf2 \
-  -in "$ENCRYPTED" -out "$DECRYPTED" \
-  -pass "file:$KEY_FILE"
-
-DECRYPTED_SHA="$(sha256 "$DECRYPTED")"
-
-# Verify against the manifest's plaintext checksum.
-MANIFEST_PLAIN_SHA="$(grep -o '"plaintext_checksum": *"sha256:[^"]*"' "$MANIFEST" | head -1 | sed 's/.*sha256://')"
-if [ -n "$MANIFEST_PLAIN_SHA" ] && [ "$DECRYPTED_SHA" != "$MANIFEST_PLAIN_SHA" ]; then
-  echo "ERROR: decrypted dump checksum mismatch." >&2
-  echo "       manifest: $MANIFEST_PLAIN_SHA" >&2
-  echo "       actual:   $DECRYPTED_SHA" >&2
+T0="$(now_ms)"
+openssl enc -d -aes-256-cbc -pbkdf2 -in "$ENCRYPTED" -out "$DECRYPTED" -pass "file:$KEY_FILE"
+if [ "sha256:$(sha256 "$DECRYPTED")" != "$(manifest plaintext_checksum)" ]; then
+  echo "ERROR: decrypted dump checksum does not match the manifest." >&2
   exit 1
 fi
+DECRYPT_MS=$(( $(now_ms) - T0 ))
 
-# ── 3. Clean test stack: start db-tovaryn and apply migrations ────────────
+# ── 3. Isolated container ─────────────────────────────────────────────────
 
-echo "[$RESTORE_ID] Starting clean $DB_CONTAINER..."
-compose up -d --wait "$DB_CONTAINER" >/dev/null 2>&1 || {
-  echo "ERROR: failed to start $DB_CONTAINER." >&2
-  exit 1
-}
-
-# Wait for readiness.
-for i in $(seq 1 30); do
-  if compose exec -T "$DB_CONTAINER" pg_isready -U "$DB_USER" -d "$DB_NAME" >/dev/null 2>&1; then
-    break
-  fi
+T0="$(now_ms)"
+docker run -d --name "$CONTAINER" --network none \
+  --label tovaryn.restore="$RESTORE_ID" \
+  -e POSTGRES_USER="$DB_USER" -e POSTGRES_DB="$DB_NAME" \
+  -e POSTGRES_HOST_AUTH_METHOD=trust \
+  "$IMAGE" >/dev/null
+READY=0
+for _ in $(seq 1 90); do
+  if docker exec "$CONTAINER" pg_isready -h 127.0.0.1 -U "$DB_USER" -d "$DB_NAME" >/dev/null 2>&1; then READY=1; break; fi
   sleep 1
 done
-if ! compose exec -T "$DB_CONTAINER" pg_isready -U "$DB_USER" -d "$DB_NAME" >/dev/null 2>&1; then
-  echo "ERROR: $DB_CONTAINER did not become ready." >&2
-  exit 1
-fi
+if [ "$READY" != "1" ]; then echo "ERROR: isolated database did not become ready." >&2; exit 1; fi
+START_DB_MS=$(( $(now_ms) - T0 ))
 
-# Apply pending migrations (schema_migrations tracks what has been applied).
-echo "[$RESTORE_ID] Applying migrations..."
-for file in $(ls db/migrations/*.sql | sort); do
+# ── 4. Load, then migrations newer than the backup ───────────────────────
+
+T0="$(now_ms)"
+gzip -dc "$DECRYPTED" | rpsql -f - >/dev/null
+LOAD_MS=$(( $(now_ms) - T0 ))
+
+LOADED_MIGRATIONS="$(rscalar "SELECT count(*) FROM schema_migrations;")"
+APPLIED_AFTER=0
+for file in db/migrations/*.sql; do
   version="$(basename "$file" .sql)"
-  recorded="$(compose exec -T "$DB_CONTAINER" \
-    psql -U "$DB_USER" -d "$DB_NAME" -tAc \
-    "SELECT count(*) FROM schema_migrations WHERE version = '$version';")"
-  if [ "$recorded" = "0" ]; then
-    { cat "$file";
+  if [ "$(rscalar "SELECT count(*) FROM schema_migrations WHERE version = '$version';")" = "0" ]; then
+    { cat "$file"
       printf "\nINSERT INTO schema_migrations (version, name, checksum) VALUES ('%s', '%s', '%s');\n" \
-        "$version" "$(basename "$file")" "$(sha256 "$file")"; } \
-    | compose exec -T "$DB_CONTAINER" psql -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -f -
+        "$version" "$(basename "$file")" "$(sha256 "$file")"; } | rpsql -f - >/dev/null
+    APPLIED_AFTER=$((APPLIED_AFTER + 1))
   fi
 done
 
-# ── 4. Load the decrypted dump ────────────────────────────────────────────
+# ── 5. Verify ─────────────────────────────────────────────────────────────
 
-echo "[$RESTORE_ID] Loading decrypted dump into $DB_NAME..."
-# Drop and recreate the public schema for a clean restore, then load.
-compose exec -T "$DB_CONTAINER" \
-  psql -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 \
-  -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;" >/dev/null
-
-zcat "$DECRYPTED" \
-  | compose exec -T "$DB_CONTAINER" \
-    psql -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -f -
-
-# Re-apply schema_migrations tracking (the dump may or may not include it).
-# The migration files are the source of truth for what should be applied.
-
-# ── 5. Verify consistency ─────────────────────────────────────────────────
-
-echo "[$RESTORE_ID] Verifying DB and external-link consistency..."
+T0="$(now_ms)"
+FAILS=0
+fail() { echo "  FAIL: $1" >&2; FAILS=$((FAILS + 1)); }
 
 EXPECTED_TABLES="tenant staff_user case_record case_comment case_evidence
-workflow_instance workflow_task
-workflow_approval operational_request operation idempotency_record outbox_event
-processed_event audit_event profile_config schema_migrations
-notification_template notification_template_version notification_request
-notification_delivery notification_receipt
+workflow_instance workflow_task workflow_approval operational_request operation
+idempotency_record outbox_event processed_event audit_event profile_config
+schema_migrations notification_template notification_template_version
+notification_request notification_delivery notification_receipt
 retention_policy retention_policy_version retention_hold external_link"
-
-MISSING=0
 for table in $EXPECTED_TABLES; do
-  count="$(compose exec -T "$DB_CONTAINER" \
-    psql -U "$DB_USER" -d "$DB_NAME" -tAc \
-    "SELECT count(*) FROM information_schema.tables
-     WHERE table_schema = 'public' AND table_name = '$table';")"
-  if [ "$count" != "1" ]; then
-    echo "  MISSING TABLE: $table" >&2
-    MISSING=1
+  if [ "$(rscalar "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name = '$table';")" != "1" ]; then
+    fail "missing table $table"
   fi
 done
-if [ "$MISSING" -ne 0 ]; then
-  echo "ERROR: expected tables missing after restore." >&2
-  exit 1
+
+EXPECTED_MIGRATIONS="$(manifest schema_migrations_count)"
+if [ "$LOADED_MIGRATIONS" != "$EXPECTED_MIGRATIONS" ]; then
+  fail "schema_migrations $LOADED_MIGRATIONS, manifest $EXPECTED_MIGRATIONS"
 fi
 
-# external_links integrity: every local_entity_id references an existing row
-# in its local table; every source_entity_id is non-blank; uniqueness holds.
-echo "[$RESTORE_ID] Checking external_links integrity..."
-EL_ISSUES="$(compose exec -T "$DB_CONTAINER" \
-  psql -U "$DB_USER" -d "$DB_NAME" -tAc \
-  <<'SQL'
-SELECT count(*) FROM external_link el
-WHERE NOT EXISTS (
-    SELECT 1 FROM operational_request orq
-    WHERE orq.id = el.local_entity_id AND el.local_entity_type = 'operational_request'
-)
-AND el.local_entity_type = 'operational_request'
-   OR NOT EXISTS (
-    SELECT 1 FROM case_record cr
-    WHERE cr.id = el.local_entity_id AND el.local_entity_type = 'case_record'
-)
-AND el.local_entity_type = 'case_record'
-   OR trim(el.source_entity_id) = '';
-SQL
-)"
-if [ -n "$EL_ISSUES" ] && [ "$EL_ISSUES" != "0" ]; then
-  echo "ERROR: external_links integrity check failed ($EL_ISSUES rows with dangling or blank references)." >&2
-  exit 1
-fi
+# Every table's row count must equal what the dump contained.
+TABLES_CHECKED=0
+ROWS_TOTAL=0
+while read -r table expected; do
+  [ -z "$table" ] && continue
+  got="$(rscalar "SELECT count(*) FROM public.\"$table\";")"
+  if [ "$got" != "$expected" ]; then fail "$table has $got rows, dump had $expected"; fi
+  TABLES_CHECKED=$((TABLES_CHECKED + 1))
+  ROWS_TOTAL=$((ROWS_TOTAL + got))
+done < <(python3 -c 'import json,sys
+for t, n in json.load(open(sys.argv[1])).get("table_row_counts", {}).items(): print(t, n)' "$MANIFEST")
+EXPECTED_TABLE_COUNT="$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1])).get("table_row_counts", {})))' "$MANIFEST")"
+if [ "$EXPECTED_TABLE_COUNT" -eq 0 ]; then fail "manifest has no table_row_counts (backup predates issue #144)"; fi
+if [ "$TABLES_CHECKED" -ne "$EXPECTED_TABLE_COUNT" ]; then fail "checked $TABLES_CHECKED of $EXPECTED_TABLE_COUNT tables"; fi
 
-# Row counts vs manifest: schema_migrations must be current.
-MIGRATION_COUNT="$(compose exec -T "$DB_CONTAINER" \
-  psql -U "$DB_USER" -d "$DB_NAME" -tAc \
-  "SELECT count(*) FROM schema_migrations;")"
-MANIFEST_MIG_COUNT="$(grep -o '"schema_migrations_count": *[0-9]*' "$MANIFEST" | head -1 | grep -o '[0-9]*')"
-if [ -n "$MANIFEST_MIG_COUNT" ] && [ "$MIGRATION_COUNT" -lt "$MANIFEST_MIG_COUNT" ]; then
-  echo "ERROR: schema_migrations count ($MIGRATION_COUNT) below manifest ($MANIFEST_MIG_COUNT)." >&2
-  exit 1
-fi
+# External links: every link points at an existing request or case and names
+# a CBA-side id.
+DANGLING="$(rscalar "SELECT count(*) FROM external_link el
+  WHERE (el.local_entity_type = 'operational_request'
+         AND NOT EXISTS (SELECT 1 FROM operational_request r WHERE r.id = el.local_entity_id))
+     OR (el.local_entity_type = 'case_record'
+         AND NOT EXISTS (SELECT 1 FROM case_record c WHERE c.id = el.local_entity_id))
+     OR btrim(el.source_entity_id) = '';")"
+[ "$DANGLING" = "0" ] || fail "$DANGLING external links dangling or blank"
+LINKS="$(rscalar "SELECT count(*) FROM external_link;")"
+VERIFY_MS=$(( $(now_ms) - T0 ))
 
-# ── 6. Record recovery time ───────────────────────────────────────────────
+TOTAL_MS=$(( $(now_ms) - START_MS ))
+TOTAL_S="$(secs "$TOTAL_MS")"
+if [ "$FAILS" -eq 0 ]; then RESULT="passed"; else RESULT="failed"; fi
+LINK_RESULT="failed"; [ "$DANGLING" = "0" ] && LINK_RESULT="passed"
 
-END_MS="$(date +%s%N | cut -c1-13)"
-RECOVERY_MS=$(( END_MS - START_MS ))
-RECOVERY_SEC="$(awk "BEGIN {printf \"%.2f\", $RECOVERY_MS/1000}")"
+# ── 6. Restore manifest ───────────────────────────────────────────────────
 
-RESTORE_MANIFEST="$BACKUP_DIR/$RESTORE_ID.restore.manifest.json"
-cat > "$RESTORE_MANIFEST" <<RESTORE_MANIFEST_EOF
+mkdir -p "$OUT_DIR"
+RESTORE_MANIFEST="$OUT_DIR/$RESTORE_ID.restore.manifest.json"
+cat > "$RESTORE_MANIFEST" <<EOF
 {
   "restore_id": "$RESTORE_ID",
   "timestamp": "$TS",
   "backup_id": "$BACKUP_ID",
   "backup_file": "$(basename "$ENCRYPTED")",
-  "target_container": "$DB_CONTAINER",
-  "target_database": "$DB_NAME",
-  "recovery_time_ms": $RECOVERY_MS,
-  "recovery_time_seconds": $RECOVERY_SEC,
-  "schema_migrations_count": $MIGRATION_COUNT,
-  "external_links_integrity": "passed",
-  "expected_tables_present": "passed",
+  "target": "isolated container ($IMAGE, --network none)",
+  "result": "$RESULT",
+  "recovery_time_ms": $TOTAL_MS,
+  "recovery_time_seconds": $TOTAL_S,
+  "phase_ms": { "decrypt": $DECRYPT_MS, "start_database": $START_DB_MS, "load": $LOAD_MS, "verify": $VERIFY_MS },
+  "schema_migrations_count": $LOADED_MIGRATIONS,
+  "migrations_applied_after_load": $APPLIED_AFTER,
+  "tables_row_checked": $TABLES_CHECKED,
+  "rows_restored": $ROWS_TOTAL,
+  "external_links": $LINKS,
+  "external_links_integrity": "$LINK_RESULT",
   "ticket": "B30"
 }
-RESTORE_MANIFEST_EOF
+EOF
 
-echo "[$RESTORE_ID] Restore complete in ${RECOVERY_SEC}s."
-echo "[$RESTORE_ID] Restore manifest: $RESTORE_MANIFEST"
+echo "[$RESTORE_ID] $TABLES_CHECKED tables, $ROWS_TOTAL rows, $LINKS external links; migrations $LOADED_MIGRATIONS (+$APPLIED_AFTER applied)"
+echo "[$RESTORE_ID] Phases (ms): decrypt $DECRYPT_MS, start $START_DB_MS, load $LOAD_MS, verify $VERIFY_MS"
+python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$RESTORE_MANIFEST" || fail "restore manifest is not valid JSON"
+echo "[$RESTORE_ID] Restore $RESULT in ${TOTAL_S}s. Manifest: $RESTORE_MANIFEST"
+if [ "$FAILS" -gt 0 ]; then
+  echo "ERROR: $FAILS restore check(s) failed." >&2
+  [ "$KEEP" = "1" ] && echo "       Isolated container kept for inspection: $CONTAINER" >&2
+  exit 1
+fi

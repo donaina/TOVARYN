@@ -20,6 +20,8 @@
 # the backup and must never be committed.
 #
 set -euo pipefail
+# Dumps, keys and manifests are readable by the owner only.
+umask 077
 
 cd "$(dirname "$0")/.."
 
@@ -62,7 +64,10 @@ fi
 
 utc_now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 backup_id() { echo "b30-$(date -u +%Y%m%dT%H%M%SZ)"; }
-sha256() { sha256sum "$1" | awk '{print $1}'; }
+sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | awk '{print $1}'
+  else shasum -a 256 "$1" | awk '{print $1}'; fi
+}
 
 # Ensure the off-host backup directory exists.
 mkdir -p "$BACKUP_DIR"
@@ -98,6 +103,14 @@ compose exec -T "$DB_CONTAINER" \
   | gzip > "$PLAINTEXT"
 
 PLAINTEXT_SHA="$(sha256 "$PLAINTEXT")"
+
+# Rows per table, counted from the dump's own COPY blocks (one row per line in
+# COPY text format). The restore must load exactly these counts (issue #144).
+ROW_COUNTS="$(gzip -dc "$PLAINTEXT" | awk '
+  /^COPY public\./ { t = $2; sub(/^public\./, "", t); n = 0; inblock = 1; next }
+  inblock && /^\\\.$/ { printf "%s\"%s\": %d", sep, t, n; sep = ", "; inblock = 0; next }
+  inblock { n++ }
+')"
 PLAINTEXT_SIZE="$(stat -c %s "$PLAINTEXT" 2>/dev/null || stat -f %z "$PLAINTEXT")"
 
 echo "[$ID] Encrypting dump..."
@@ -132,10 +145,10 @@ cat > "$MANIFEST" <<MANIFEST_EOF
   "plaintext_checksum": "sha256:$PLAINTEXT_SHA",
   "encrypted_checksum": "sha256:$ENCRYPTED_SHA",
   "encryption_method": "openssl-aes-256-cbc-pbkdf2",
-  "key_file": "$KEY_FILE",
   "size_bytes": $ENCRYPTED_SIZE,
   "compression": "gzip",
   "schema_migrations_count": $MIGRATION_COUNT,
+  "table_row_counts": { $ROW_COUNTS },
   "retention_expires_at": "$RETENTION_EXPIRES",
   "ticket": "B30"
 }
