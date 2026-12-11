@@ -1,67 +1,45 @@
-// Client-side auth helpers for the staff web app (ticket B11).
+// Client-side session helpers for the staff web app (issue #137).
 //
-// B08b (Keycloak realm and OIDC session) is blocked on a running identity
-// provider, so this slice uses a dev/mock login: the user presents a bearer
-// token, which is held in memory and sent to the API as an Authorization
-// header. The real verifier lands in B08b. This must not be used in production.
+// The browser holds no token. Sign-in, the session cookies and the bearer
+// token live on the Next.js server (lib/server/session.ts); the browser only
+// learns who is signed in from /web/auth/session.
 
-export const TOKEN_STORAGE_KEY = "tovaryn_dev_token";
-export const TENANT_STORAGE_KEY = "tovaryn_dev_tenant";
+export const BASE_PATH = "/web";
 
-export interface DevPrincipal {
-  subject: string;
-  tenantId: string;
-  permissions: string[];
+export interface SessionInfo {
+  authenticated: boolean;
+  mode: "oidc" | "dev";
+  subject?: string;
+  username?: string | null;
+  tenantId?: string | null;
+  roles?: string[];
+  expiresAt?: number;
 }
 
-/** Read the stored dev token, or null if none. */
-export function getDevToken(): string | null {
-  if (typeof window === "undefined") return null;
+export async function fetchSession(): Promise<SessionInfo> {
   try {
-    const raw = window.sessionStorage.getItem(TOKEN_STORAGE_KEY);
-    return raw === null ? null : raw;
+    const res = await fetch(`${BASE_PATH}/auth/session`, { credentials: "same-origin", cache: "no-store" });
+    const body = (await res.json()) as SessionInfo;
+    return { ...body, authenticated: res.ok && body.authenticated === true };
   } catch {
-    return null;
+    return { authenticated: false, mode: "oidc" };
   }
 }
 
-/** Store the dev token in sessionStorage. */
-export function setDevToken(token: string): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
-  } catch {
-    // Storage unavailable; token lives in memory only for this session.
-  }
+/** Full-page navigation: the login route redirects to the identity provider. */
+export function startLogin(returnTo?: string, devUser?: "maker" | "checker"): void {
+  const params = new URLSearchParams();
+  if (returnTo) params.set("returnTo", returnTo);
+  if (devUser) params.set("as", devUser);
+  const query = params.toString();
+  window.location.assign(`${BASE_PATH}/auth/login${query ? `?${query}` : ""}`);
 }
 
-/** Clear the stored dev token. */
-export function clearDevToken(): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.sessionStorage.removeItem(TOKEN_STORAGE_KEY);
-  } catch {
-    // Ignore.
-  }
-}
-
-/** Read the stored dev tenant id, or null. */
-export function getDevTenantId(): string | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = window.sessionStorage.getItem(TENANT_STORAGE_KEY);
-    return raw === null ? null : raw;
-  } catch {
-    return null;
-  }
-}
-
-/** Store the dev tenant id. */
-export function setDevTenantId(tenantId: string): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.sessionStorage.setItem(TENANT_STORAGE_KEY, tenantId);
-  } catch {
-    // Ignore.
-  }
+/** Logout is a same-origin POST (CSRF-checked server-side), submitted as a form. */
+export function submitLogout(): void {
+  const form = document.createElement("form");
+  form.method = "POST";
+  form.action = `${BASE_PATH}/auth/logout`;
+  document.body.appendChild(form);
+  form.submit();
 }

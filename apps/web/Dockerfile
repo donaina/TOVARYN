@@ -1,59 +1,55 @@
-# TOVARYN web container image (ticket B29).
+# TOVARYN web container image (ticket B29; made buildable in issue #137).
 #
-# Next.js staff frontend for ARM64. Builds a standalone Next.js output so
-# the container runs only the production server (no dev dependencies at
-# runtime). Reads TOVARYN APIs through Caddy; never calls Fineract directly.
-#   docker build --platform linux/arm64 -t tovaryn/web:0.14.0-draft apps/web
-#   docker build --platform linux/arm64 --build-arg TOVARYN_VERSION=<git-sha> \
-#     -t tovaryn/web:<git-sha> apps/web
+# Next.js staff frontend for ARM64, built as standalone output so the runtime
+# image holds only the production server and its traced dependencies. The
+# browser reaches the API only through this app's same-origin proxy; the app
+# never calls Fineract. No secrets are baked in: WEB_SESSION_SECRET and the
+# OIDC settings are supplied at container start.
+#
+#   docker build --platform linux/arm64 -f apps/web/Dockerfile -t tovaryn/web:<git-sha> .
 
 FROM node:22-alpine AS builder
 
 ARG TOVARYN_VERSION=0.14.0-draft
 ENV TOVARYN_VERSION=$TOVARYN_VERSION
+ENV NEXT_TELEMETRY_DISABLED=1
 
 WORKDIR /app
 
-# Install workspace dependencies (hoisted at root).
 COPY package.json package-lock.json ./
 COPY tsconfig.base.json turbo.json ./
 COPY apps/web/package.json apps/web/package.json
-
 RUN npm ci --ignore-scripts
 
-# Copy source and build standalone output.
-COPY apps/web/tsconfig.json apps/web/tsconfig.json
-COPY apps/web/next.config.ts apps/web/next.config.ts
-COPY apps/web/src apps/web/src
+COPY apps/web/tsconfig.json apps/web/next.config.ts apps/web/next-env.d.ts apps/web/
 COPY apps/web/app apps/web/app
 COPY apps/web/components apps/web/components
 COPY apps/web/lib apps/web/lib
-COPY apps/web/public apps/web/public
 
-RUN npx next build
+RUN npm run build --workspace @tovaryn/web
 
 FROM node:22-alpine AS runner
 
 ARG TOVARYN_VERSION=0.14.0-draft
 ENV TOVARYN_VERSION=$TOVARYN_VERSION
+ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
+ENV PORT=3000
+# Inside the container; Caddy is the only entry point and no host port is mapped.
+ENV HOSTNAME=0.0.0.0
 
 WORKDIR /app
 
-ENV NODE_ENV=production
-ENV PORT=3000
-
 # Non-root user for least-privilege runtime (SEC-PRN-002).
-RUN addgroup -S tovaryn && adduser -S tovaryn -G tovaryn
+RUN addgroup -S tovaryn -g 10001 && adduser -S tovaryn -G tovaryn -u 10001
 
-# Copy only the standalone build output and production dependencies.
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/apps/web/.next/standalone ./apps/web/.next/standalone
-COPY --from=builder /app/apps/web/.next/static ./apps/web/.next/static
+# Standalone output mirrors the monorepo layout: apps/web/server.js plus the
+# traced node_modules. Static assets are not traced and are copied beside it.
+COPY --from=builder --chown=tovaryn:tovaryn /app/apps/web/.next/standalone ./
+COPY --from=builder --chown=tovaryn:tovaryn /app/apps/web/.next/static ./apps/web/.next/static
 
 USER tovaryn
 
 EXPOSE 3000
 
-# The standalone server binds inside the container; Caddy is the public
-# entry point and proxies /web to this service over the internal network.
-CMD ["node", "apps/web/.next/standalone/server.js"]
+CMD ["node", "apps/web/server.js"]

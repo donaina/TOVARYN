@@ -99,8 +99,22 @@ test("worker Dockerfile uses non-root user and no baked secrets", () => {
 test("web Dockerfile uses non-root user and standalone output", () => {
   assert.ok(WEB_DOCKERFILE.includes("addgroup -S tovaryn"), "Web Dockerfile creates tovaryn group");
   assert.ok(WEB_DOCKERFILE.includes("USER tovaryn"), "Web Dockerfile runs as non-root");
-  assert.ok(WEB_DOCKERFILE.includes("next build"), "Web Dockerfile builds Next.js");
+  assert.ok(WEB_DOCKERFILE.includes("npm run build --workspace @tovaryn/web"), "Web Dockerfile builds Next.js");
   assert.ok(WEB_DOCKERFILE.includes(".next/standalone"), "Web Dockerfile uses standalone output");
+  // Standalone output mirrors the monorepo: the server is apps/web/server.js.
+  assert.ok(WEB_DOCKERFILE.includes('CMD ["node", "apps/web/server.js"]'));
+  const nextConfig = readFromRoot("apps/web/next.config.ts");
+  assert.ok(nextConfig.includes('output: "standalone"') && nextConfig.includes('basePath: "/web"'));
+});
+
+test("the web app signs in with OIDC server-side and Caddy keeps its /web prefix", () => {
+  const web = serviceBlock(COMPOSE, "tovaryn-web");
+  assert.ok(web.includes("WEB_AUTH_MODE: oidc"));
+  assert.ok(web.includes("WEB_SESSION_SECRET: ${WEB_SESSION_SECRET:?"));
+  assert.ok(!web.includes("profiles:"), "the web app runs by default");
+  assert.ok(!web.includes("NEXT_PUBLIC_"), "no API or token setting is shipped to the browser");
+  assert.ok(CADDYFILE.includes("@web path /web /web/*"));
+  assert.ok(!CADDYFILE.includes("handle_path /web"), "the prefix must reach Next.js (basePath)");
 });
 
 test("docker-compose.yml enforces controlled startup order", () => {

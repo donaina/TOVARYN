@@ -28,10 +28,10 @@ on the host.
 ```bash
 scripts/seed-synthetic-identities.sh   # tenant + staff_user rows
 scripts/ci/auth-smoke.sh               # real tokens through Caddy; 14 checks
+scripts/ci/web-login-smoke.sh          # browser-equivalent web sign-in (#137)
 ```
 
 ## Not yet done
 
-- The web app does not run an OIDC session yet (its image also does not build).
 - Production identity federation, MFA and the real role matrix are B34/B35
   decisions with an institution.

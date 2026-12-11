@@ -44,10 +44,9 @@ check "db-tovaryn reachable from API" \
   "compose exec -T db-tovaryn pg_isready -U tovaryn -d tovaryn"
 
 # Stack services are running
-# tovaryn-web and the CBA-write worker are opt-in profiles; they are checked
-# only when enabled (COMPOSE_PROFILES=web / cba-writes).
-SERVICES="caddy db-tovaryn db-keycloak db-fineract keycloak fineract tovaryn-api tovaryn-worker tovaryn-operation-resolution-worker"
-case ",${COMPOSE_PROFILES:-}," in *,web,*) SERVICES="$SERVICES tovaryn-web" ;; esac
+# The CBA-write worker is an opt-in profile; it is checked only when enabled
+# (COMPOSE_PROFILES=cba-writes).
+SERVICES="caddy db-tovaryn db-keycloak db-fineract keycloak fineract tovaryn-api tovaryn-worker tovaryn-operation-resolution-worker tovaryn-web"
 case ",${COMPOSE_PROFILES:-}," in *,cba-writes,*) SERVICES="$SERVICES tovaryn-operation-execution-worker" ;; esac
 for svc in $SERVICES; do
   check "$svc container running" "compose ps --status running --services 2>/dev/null | grep -qx $svc"

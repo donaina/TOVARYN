@@ -34,7 +34,9 @@
     tls /etc/caddy/certs/tls.crt /etc/caddy/certs/tls.key
 
     # Staff web (Next.js). Reads TOVARYN APIs only; never calls the CBA.
-    handle_path /web/* {
+    # The app is built with basePath /web, so the prefix is kept.
+    @web path /web /web/*
+    handle @web {
         reverse_proxy tovaryn-web:3000
     }
 

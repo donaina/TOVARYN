@@ -428,23 +428,31 @@ services:
       context: ../..
       dockerfile: apps/web/Dockerfile
     container_name: tovaryn-web
-    # Opt-in (`--profile web`): the image does not build yet and the app has
-    # no login flow until B08b. Caddy answers 502 on /web until it runs.
-    profiles: ["web"]
     depends_on:
       tovaryn-api:
         condition: service_healthy
+      keycloak:
+        condition: service_healthy
     environment:
-      NEXT_PUBLIC_API_URL: https://localhost/api
       NODE_ENV: production
+      # Server-side OIDC session (issue #137): authorization code + PKCE with
+      # the public `tovaryn-web` client; tokens stay in encrypted httpOnly
+      # cookies and the browser reaches the API only through /web/api.
+      WEB_AUTH_MODE: oidc
+      WEB_PUBLIC_ORIGIN: ${TOVARYN_PUBLIC_ORIGIN:?set TOVARYN_PUBLIC_ORIGIN in .env}
+      WEB_SESSION_SECRET: ${WEB_SESSION_SECRET:?set WEB_SESSION_SECRET in .env}
+      OIDC_ISSUER: ${KEYCLOAK_PUBLIC_URL:?set KEYCLOAK_PUBLIC_URL in .env}/realms/${KEYCLOAK_REALM:-tovaryn}
+      OIDC_INTERNAL_BASE: http://keycloak:8080/auth/realms/${KEYCLOAK_REALM:-tovaryn}
+      OIDC_CLIENT_ID: tovaryn-web
+      API_INTERNAL_URL: http://tovaryn-api:4311
     networks:
+      # App network only: Caddy, the API and Keycloak are all reachable there.
       - tovaryn_app
-      - tovaryn_public
     ports: []
       # Web port is NOT published to the host. Caddy proxies /web over the
       # internal app network only.
     healthcheck:
-      test: ["CMD-SHELL", "test -f /app/apps/web/.next/standalone/server.js || exit 1"]
+      test: ["CMD-SHELL", "wget --quiet --tries=1 -O /dev/null http://127.0.0.1:3000/web/healthz || exit 1"]
       interval: 10s
       timeout: 3s
       retries: 5
