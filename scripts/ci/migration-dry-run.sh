@@ -15,7 +15,8 @@
 #
 set -euo pipefail
 
-cd "$(dirname "$0")/.."
+# Repository root (this script lives in scripts/ci/).
+cd "$(dirname "$0")/../.."
 
 MIGRATIONS_DIR="db/migrations"
 DB_NAME_SUFFIX="_test"

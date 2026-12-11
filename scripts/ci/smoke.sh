@@ -9,7 +9,8 @@
 #
 set -euo pipefail
 
-cd "$(dirname "$0")/.."
+# Repository root (this script lives in scripts/ci/).
+cd "$(dirname "$0")/../.."
 
 COMPOSE_FILE="${TOVARYN_COMPOSE_FILE:-infra/compose/docker-compose.yml}"
 COMPOSE_BIN="docker compose"
@@ -34,9 +35,9 @@ echo "==> Smoke tests"
 
 # API health endpoints
 check "API /health/live responds" \
-  "compose exec -T tovaryn-api wget --quiet --tries=1 --spider http://localhost:4311/health/live"
+  "compose exec -T tovaryn-api wget --quiet --tries=1 --spider http://127.0.0.1:4311/health/live"
 check "API /health/ready responds" \
-  "compose exec -T tovaryn-api wget --quiet --tries=1 --spider http://localhost:4311/health/ready"
+  "compose exec -T tovaryn-api wget --quiet --tries=1 --spider http://127.0.0.1:4311/health/ready"
 
 # Database reachable from API
 check "db-tovaryn reachable from API" \
