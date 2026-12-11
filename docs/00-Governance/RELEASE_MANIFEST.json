@@ -37,7 +37,7 @@
     },
     {
       "path": "BUILD_STATUS.md",
-      "sha256": "73cb1104193097e9ebc679991b3ef5da3acbbd3aaa169ac76d4488c8d2d8b8ef"
+      "sha256": "3a30df43b40001de9b79377a7204fd9e52c13567bc58c647d42a254b3e8e2031"
     },
     {
       "path": "CHANGELOG.md",
@@ -1533,7 +1533,7 @@
     },
     {
       "path": "ops/runbooks/vps-deploy.md",
-      "sha256": "a2a47a6093e0ede89576ae020c312cec718b3a3bdda11627a6445ac8a102fbef"
+      "sha256": "190080bd511cdf9b8ac8b51449b7665afc5271a82d6c882ee6eec703fec5a407"
     },
     {
       "path": "package-lock.json",
@@ -1612,12 +1612,24 @@
       "sha256": "7640706b183f399faa9d1b2ade46001feda140a4aa24b907779ced0bc7bb11ce"
     },
     {
+      "path": "scripts/ci/capacity-run.sh",
+      "sha256": "8bc5694b25f255cdb75120524f6cd179f450da4c796ba819b7b61b2fb8af1729"
+    },
+    {
+      "path": "scripts/ci/capacity-sample.sh",
+      "sha256": "cf2342e333c382c8957f6e97a6764c4fbb510eaf645be4f289c2eb7a905a8683"
+    },
+    {
       "path": "scripts/ci/deploy.sh",
       "sha256": "455a6e3d552edea12f4b6dd2201e58f1b7c4030d168d599e532817df7bd36999"
     },
     {
       "path": "scripts/ci/journeys-smoke.mjs",
       "sha256": "88a6caecdde25de02b3a48ffe1c95d59afb7e2d4d0804e3bfd8196f636f4d836"
+    },
+    {
+      "path": "scripts/ci/load-probe.mjs",
+      "sha256": "ba8136dd434d7252a91f2cfe05895aa4af95df37c269c162ec2618ab0076c48d"
     },
     {
       "path": "scripts/ci/migration-dry-run.sh",
@@ -1826,6 +1838,10 @@
     {
       "path": "tests/api/verifier-from-env.test.mjs",
       "sha256": "ace0d62e6524ccb461fd7789590dd9aba14032af9ebcd63a78b5b3761a4f2b36"
+    },
+    {
+      "path": "tests/ci/capacity-tools.test.mjs",
+      "sha256": "2bcc4ff5005f183945e83c7183f22f925c7e2de26b1b240cdd0bf2ee2309d593"
     },
     {
       "path": "tests/ci/ci-scripts.test.mjs",
