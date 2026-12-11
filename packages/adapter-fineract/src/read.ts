@@ -219,7 +219,10 @@ export function createReadMethods(
     params: CbaSearchCustomersParams
   ): Promise<CbaCustomerSearchPage> {
     const url = buildUrl(baseUrl, "clients");
-    if (params.query) url.searchParams.set("query", params.query);
+    // The deployed build ignores `query` on GET /clients and returns every
+    // client; `displayName` is a case-sensitive substring filter (probed on
+    // bfdc70c, issue #140, docs/11-Build-Packs/onboarding/r1/integrations.md).
+    if (params.query) url.searchParams.set("displayName", params.query);
     if (params.limit !== undefined)
       url.searchParams.set("limit", String(params.limit));
     if (params.cursor !== undefined)

@@ -125,7 +125,10 @@ export async function readCustomer(customerId: string): Promise<CustomerDetail> 
 }
 
 export async function listCustomerAccounts(customerId: string): Promise<AccountSummary[]> {
-  return request<AccountSummary[]>(`/api/v1/customers/${encodeURIComponent(customerId)}/accounts`);
+  // The API wraps the list ({ items }); returning the wrapper made the
+  // accounts page render nothing (issue #140).
+  const page = await request<{ items: AccountSummary[] }>(`/api/v1/customers/${encodeURIComponent(customerId)}/accounts`);
+  return page.items;
 }
 
 // ============================================================================

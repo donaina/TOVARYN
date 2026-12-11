@@ -276,11 +276,24 @@ Fineract's zombie leak (healthcheck children under a Java PID 1) is fixed
 with `init: true`.
 
 Still open:
-- The CBA-write worker is not running. (`tovaryn-web` runs since #137.)
-- J1–J6 run on the VPS without CBA writes (#140: `scripts/ci/journeys-smoke.mjs`,
-  41/41, against synthetic Fineract data from `scripts/seed-synthetic-fineract.mjs`).
-  The `--writes` run needs the `cba-writes` worker. `GET /api/v1/savings-products`
-  and the other product reads are contracted but not implemented (#141).
+- The CBA-write worker runs on the synthetic VPS since 2026-12-11, with the
+  owner's go-ahead for synthetic data only (#140). `tovaryn-web` runs since #137.
+- J1–J6 pass on the VPS against synthetic Fineract data
+  (`scripts/seed-synthetic-fineract.mjs`), **with real CBA writes**:
+  `scripts/ci/journeys-smoke.mjs --writes` 53/53 and without writes 43/43 (#140).
+  J2 created one client, J3 one savings application (left pending approval in the
+  CBA) and J4 changed a phone, each executed by the worker and read back. Across
+  all runs, 12 operations SUCCEEDED; none FAILED or UNKNOWN; no duplicate client.
+- The writes run found two defects, fixed in #140:
+  - the adapter searched clients with `query`, which the deployed build ignores,
+    so customer search returned every client and the pre-create duplicate check
+    saw only the first 100 (now `displayName`, and exact `firstName`/`lastName`/
+    `officeId`, from a read-only probe);
+  - the web accounts page rendered nothing (it treated `{ items }` as the list).
+- `GET /api/v1/savings-products` and the other product reads are contracted but
+  not implemented (#141).
+- Still open for G4: a timed restore on the host, a capacity measurement and a
+  reviewed release record.
 - No restore has been run on the host.
 - The host has 2 vCPUs, already at load ≈5 from other workloads.
 

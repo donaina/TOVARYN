@@ -99,6 +99,9 @@ stored command, customer data or CBA responses.
   `cba-writes` profile: a plain `docker compose up` does not start it. Start it
   only after the deployed-version contract probes are recorded and writes are
   approved: `docker compose --profile cba-writes up -d tovaryn-operation-execution-worker`.
+  On the reference VPS it runs against the synthetic Fineract (approved for
+  synthetic data only, 2026-12-11, #140); that approval does not extend to any
+  other CBA.
 - An operator resolving an onboarding or savings UNKNOWN as SUCCEEDED (B17) does
   not create the external link or set the customer reference.
 - The adapter reads its auth header from `FINERACT_AUTH_HEADER`, or from the

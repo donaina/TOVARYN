@@ -57,7 +57,12 @@ BAD_PW="$("${CURL[@]}" -o /dev/null -w '%{http_code}' -X POST "$BASE/auth/realms
 Q="/api/v1/tenants/$TENANT/operational-requests"
 C="/api/v1/tenants/$TENANT/cases"
 expect "anonymous request queue"            401 GET "$Q"
-expect "tampered token"                     401 GET "$Q" "${MAKER%?}x"
+# Change a character in the middle of the signature. (Replacing the last one
+# is flaky: it carries only 2 bits, so some edits decode to the same bytes.)
+SIG="${MAKER##*.}"; MID=$(( ${#SIG} / 2 ))
+if [ "${SIG:$MID:1}" = A ]; then SWAP=B; else SWAP=A; fi
+TAMPERED="${MAKER%.*}.${SIG:0:$MID}${SWAP}${SIG:$((MID + 1))}"
+expect "tampered token"                     401 GET "$Q" "$TAMPERED"
 expect "maker reads request queue"          200 GET "$Q" "$MAKER"
 expect "checker reads request queue"        200 GET "$Q" "$CHECKER"
 expect "compliance lacks request.view"      403 GET "$Q" "$COMPLIANCE"

@@ -144,7 +144,8 @@ async function makerChecker(label, { maker, checker, createPath, decidePath, bod
     expected_version: version,
     decision_note: "Synthetic journey run with CBA writes"
   });
-  if (!check(`${label}: checker approves`, approved.status === 200 && approved.body?.operation_id, String(approved.status))) return { id };
+  // 202: approval is accepted and the CBA write runs asynchronously (OpenAPI).
+  if (!check(`${label}: checker approves`, approved.status === 202 && approved.body?.operation_id, String(approved.status))) return { id };
   const again = await api(checker, "POST", `${decidePath(id)}/approve`, { expected_version: version, decision_note: "second approval" });
   check(`${label}: second approval refused`, again.status === 409, String(again.status));
   const operation = await waitForOperation(checker, approved.body.operation_id);
@@ -164,6 +165,11 @@ async function main() {
   const search = await api(maker, "GET", `/api/v1/customers?q=${SEED.search}`);
   const items = search.body?.items ?? [];
   check("J1: search finds the synthetic customers", search.status === 200 && items.length >= 3, `${items.length}`);
+  // A search must narrow: a CBA that ignores the filter returns every client.
+  const narrow = (await api(maker, "GET", "/api/v1/customers?q=Bayo")).body?.items ?? [];
+  check("J1: search returns only matching customers", narrow.length === 1 && narrow[0].display_name === "Bayo Synthetic", `${narrow.length}`);
+  const none = (await api(maker, "GET", `/api/v1/customers?q=NoSuchName${RUN}`)).body?.items ?? [];
+  check("J1: search with no match is empty", none.length === 0, `${none.length}`);
   check("J1: every result names its source and freshness", items.every((c) => c.source?.system && c.source?.as_of));
   check("J1: identifiers are masked", items.every((c) => (c.identifiers ?? []).every((i) => /^\*+/.test(i.masked_value))));
   const profile = await api(maker, "GET", `/api/v1/customers/${SEED.savingsClient}`);

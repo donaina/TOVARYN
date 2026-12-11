@@ -324,6 +324,19 @@ test("createClient: duplicate creation — client already exists; read returns S
   assert.equal(postCount(calls), 0);
 });
 
+test("createClient: the duplicate check filters by exact name and office, not the ignored query (issue #140)", async () => {
+  // The deployed build ignores `query` on GET /clients and returns every
+  // client, so a search limited to 100 could miss an existing match.
+  const { impl, calls } = createFakeFetch({ searchBody: { pageItems: [createClientRecord(42)] } });
+  const { createClient } = await createWriteMethodsImpl(impl);
+  await createClient(VALID_CREATE_PARAMS);
+  const search = new URL(calls.find((c) => c.method === "GET" && new URL(c.url).pathname.endsWith("/clients")).url);
+  assert.equal(search.searchParams.get("query"), null);
+  assert.equal(search.searchParams.get("firstName"), VALID_CREATE_PARAMS.firstname);
+  assert.equal(search.searchParams.get("lastName"), VALID_CREATE_PARAMS.lastname);
+  assert.equal(search.searchParams.get("officeId"), String(VALID_CREATE_PARAMS.officeId));
+});
+
 test("createClient: contradictory read-back — POST accepted but read-back shows different values, result is UNKNOWN", async () => {
   const { impl, calls } = createFakeFetch({
     createBody: { clientId: 7, resourceId: 7 },

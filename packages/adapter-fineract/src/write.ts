@@ -152,7 +152,12 @@ async function searchClientsByName(
   officeId: number
 ): Promise<string | undefined> {
   const url = buildUrl(baseUrl, "clients");
-  url.searchParams.set("query", `${firstname} ${lastname}`);
+  // Narrow server-side with the exact-match filters (probed on bfdc70c,
+  // issue #140). `query` is ignored by the deployed build, so the old search
+  // only saw the first 100 clients and could miss an existing one.
+  url.searchParams.set("firstName", firstname);
+  url.searchParams.set("lastName", lastname);
+  url.searchParams.set("officeId", String(officeId));
   url.searchParams.set("limit", "100");
 
   const { ok, body } = await fetchJson(fetchImpl, url, headers, timeoutMs, "GET");
