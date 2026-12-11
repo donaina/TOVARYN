@@ -173,3 +173,42 @@ J1–J6 passed. The probe left 139 synthetic `LOAD_PROBE` cases.
   `docs/09-Implementation/14-Oracle_VPS_Deployment_Plan.md` §Capacity gate,
   move a component (Fineract is the largest) or use a larger shape. Do not
   trim durability or audit.
+
+### Resizing for CPU headroom (owner decision, 2026-12-11)
+
+The owner chose a larger shape over moving a component. The instance is
+`VM.Standard.A1.Flex`, 2 OCPU / 12 GB, in `phx` (AD-3), read from the
+instance metadata service.
+
+**Target:** 4 OCPU / 24 GB. That roughly doubles CPU, with no other change to
+TOVARYN. Oracle's Always Free A1 allowance has been 4 OCPU / 24 GB in total per
+tenancy; check the tenancy's limits and billing before saving, because anything
+above the allowance is billed.
+
+**Before resizing:**
+- Changing a Flex shape's OCPUs or memory **reboots the instance**. Every
+  workload on the host stops for the reboot, not only TOVARYN.
+- Docker starts at boot (`systemctl is-enabled docker` = `enabled`). All
+  `tovaryn-*` containers use `restart: unless-stopped`, so they come back
+  without action. Fineract takes about 5 minutes to become healthy.
+- Some **other workloads' containers have restart policy `no`** and will stay
+  stopped after the reboot: `echo-postgres-1`, `echo-redis-1`, `echo-nats-1`
+  (the other `echo-*` services depend on them), `kobo-insights-web-1`,
+  `kobo-insights-api-1`, `tender_taussig` and `adoring_thompson`. Their owners
+  need to start them again. TOVARYN runs never touch them.
+- Take a fresh backup first: `scripts/backup.sh`.
+
+**Resize (owner, in the Oracle Cloud console):**
+1. Compute → Instances → select the instance.
+2. More actions → Edit → Edit shape.
+3. Keep `VM.Standard.A1.Flex`; set OCPUs to 4 and memory to 24 GB.
+4. Save changes, which reboots the instance.
+
+**After resizing:**
+1. Confirm `nproc` = 4 and `free -g` shows about 23 GB.
+2. Wait until every `tovaryn-*` container is healthy.
+3. Run `scripts/ci/smoke.sh`, `scripts/ci/auth-smoke.sh` and
+   `scripts/ci/journeys-smoke.mjs`.
+4. Re-run `scripts/ci/capacity-run.sh` and record the new results here.
+   The gate passes only if idle CPU leaves headroom and the probe completes
+   every step without slowing the other workloads.
