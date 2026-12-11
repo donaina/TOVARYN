@@ -70,7 +70,13 @@ test("the authorize redirect uses PKCE S256 bound to this flow", () => {
 test("sealed cookies reject tampering, a foreign key and expiry", async () => {
   const sealed = await seal({ t: "token" }, config.sessionKey, 60);
   assert.deepEqual((await unseal(sealed, config.sessionKey)).t, "token");
-  assert.equal(await unseal(sealed.slice(0, -2) + "xx", config.sessionKey), null);
+  // Flip one whole ciphertext byte. (Editing the last base64url characters is
+  // flaky: the final character carries only 2 bits of the tag.)
+  const parts = sealed.split(".");
+  const ciphertext = Buffer.from(parts[3], "base64url");
+  ciphertext[0] ^= 0xff;
+  parts[3] = ciphertext.toString("base64url");
+  assert.equal(await unseal(parts.join("."), config.sessionKey), null);
   const other = webAuthConfigFromEnv({ ...ENV, WEB_SESSION_SECRET: "another-synthetic-secret-with-40-characters" });
   assert.equal(await unseal(sealed, other.sessionKey), null);
   assert.equal(await unseal(undefined, config.sessionKey), null);

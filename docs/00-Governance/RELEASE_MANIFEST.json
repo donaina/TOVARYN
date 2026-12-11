@@ -37,7 +37,7 @@
     },
     {
       "path": "BUILD_STATUS.md",
-      "sha256": "3ae3bad4919a0f4c08d80db9838ce20de105f225ba0f0a5ab0390b3bb386e0eb"
+      "sha256": "3838772f3785460ea097394896063dc541093abd1f6da60eae4f181bd78425fb"
     },
     {
       "path": "CHANGELOG.md",
@@ -237,7 +237,7 @@
     },
     {
       "path": "apps/api/src/http/dashboard-routes.ts",
-      "sha256": "8e839bcb90f0e6f8592fd524d759cd88ca96024eae52495aaa988a8dd57fd43c"
+      "sha256": "2e130a592dc227568a8d77c0af7d4d04ff9b4f9712c79da9215fd06f69b32830"
     },
     {
       "path": "apps/api/src/http/domain-error-mapping.ts",
@@ -1533,7 +1533,7 @@
     },
     {
       "path": "ops/runbooks/vps-deploy.md",
-      "sha256": "4328ea874224aba83087a9f75cbd59161f2836059776da6fea0eb1a2419bbca7"
+      "sha256": "937386dfc0c161f4d6658496cb136c95defc5f7872c5d0b2283204cb2136dac7"
     },
     {
       "path": "package-lock.json",
@@ -1616,6 +1616,10 @@
       "sha256": "455a6e3d552edea12f4b6dd2201e58f1b7c4030d168d599e532817df7bd36999"
     },
     {
+      "path": "scripts/ci/journeys-smoke.mjs",
+      "sha256": "a1ed40e09bbac7f04295cab8aa00b928a574ccc9b3ea86987b57b9887dfa7067"
+    },
+    {
       "path": "scripts/ci/migration-dry-run.sh",
       "sha256": "27194f0aedb6a41217f2f86a4bd3116a4caef9b7fc903b0fc9139b0be51e4a93"
     },
@@ -1658,6 +1662,10 @@
     {
       "path": "scripts/restore.sh",
       "sha256": "219eb343e0604c2fd298a4078685782e16f63b134013d966943801417bc41351"
+    },
+    {
+      "path": "scripts/seed-synthetic-fineract.mjs",
+      "sha256": "b4c865d47b17a2530b7b2a831fedb78f531630cd24b1fae199d6dd09a43d67eb"
     },
     {
       "path": "scripts/seed-synthetic-identities.sh",
@@ -1717,7 +1725,7 @@
     },
     {
       "path": "tests/api/dashboard-route.test.mjs",
-      "sha256": "aca5a726cddda73de0aeaa0e9fc9cbe20004fdc6007adb6ddc098adf51651d3f"
+      "sha256": "32df776dd075386affd25aa68d9f6a66d452d05e08ebffb99cc3c7b57b88b6de"
     },
     {
       "path": "tests/api/errors.test.mjs",
@@ -1822,6 +1830,10 @@
     {
       "path": "tests/ci/ci-scripts.test.mjs",
       "sha256": "4b98a1ffc0656cc7e16dd1653ebacfbfafcfe2b496395373c8b4b12f2860e0b8"
+    },
+    {
+      "path": "tests/ci/journeys-smoke.test.mjs",
+      "sha256": "4d2d3b25fb15b588f2874978da2d698077885b579ab42b5a459a2b499a4cac5b"
     },
     {
       "path": "tests/contract/cba-adapter.test.mjs",
@@ -1977,7 +1989,7 @@
     },
     {
       "path": "tests/web/session.test.mjs",
-      "sha256": "2ac040ccce6fbd085707a8f9e5cf119806c8ec33e48815254288d7a007e332fb"
+      "sha256": "1f1b7a2876534bba864234cf175151d977f243beed2dbad693084b3351f32569"
     },
     {
       "path": "tsconfig.base.json",
