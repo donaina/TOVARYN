@@ -83,6 +83,19 @@ function readSecretFile(path: string): string {
   return value;
 }
 
+/**
+ * Spring actuator health lives at the application root, not under the REST
+ * base: for `https://host/fineract-provider/api/v1/` it is
+ * `https://host/fineract-provider/actuator/health`. Observed on the deployed
+ * reference image (issue #133): the root path answers 200; the same path
+ * under /api/v1 answers 401, which made health report `down` forever.
+ */
+export function fineractHealthUrl(baseUrl: string): URL {
+  const base = baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
+  const root = base.replace(/api\/v1\/$/, "");
+  return new URL("actuator/health", root);
+}
+
 export function resolveFineractConfig(
   options: FineractAdapterOptions = {},
   env: NodeJS.ProcessEnv = process.env
@@ -165,7 +178,7 @@ export function createAdapter(
 
       const { baseUrl, tenantId, timeoutMs, authHeader } = resolved.connection;
       try {
-        const healthUrl = new URL("actuator/health", baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`);
+        const healthUrl = fineractHealthUrl(baseUrl);
         const headers: Record<string, string> = {
           "Fineract-Platform-TenantId": tenantId,
           Accept: "application/json"

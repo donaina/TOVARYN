@@ -50,7 +50,10 @@ ENV NODE_ENV=production
 ENV PORT=4311
 
 # Non-root user for least-privilege runtime (SEC-PRN-002).
-RUN addgroup -S tovaryn && adduser -S tovaryn -G tovaryn
+# Fixed uid/gid 10001: Compose bind-mounts secret files with their host owner
+# and mode, so the host chowns CBA secrets to this uid (0400) instead of making
+# them world-readable. See infra/compose/README.md.
+RUN addgroup -S tovaryn -g 10001 && adduser -S tovaryn -G tovaryn -u 10001
 
 # Copy only build output and production dependencies.
 COPY --from=builder /app/node_modules ./node_modules

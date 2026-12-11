@@ -59,8 +59,8 @@ test("docker-compose.yml defines four isolated networks", () => {
 
 test("only caddy publishes host ports (80/443 on loopback)", () => {
   const caddyBlock = serviceBlock(COMPOSE, "caddy");
-  assert.ok(caddyBlock.includes('- "127.0.0.1:80:80"'), "caddy publishes 80 on loopback");
-  assert.ok(caddyBlock.includes('- "127.0.0.1:443:443"'), "caddy publishes 443 on loopback");
+  assert.ok(caddyBlock.includes('- "127.0.0.1:${TOVARYN_HTTP_PORT:-80}:80"'), "caddy publishes 80 on loopback");
+  assert.ok(caddyBlock.includes('- "127.0.0.1:${TOVARYN_HTTPS_PORT:-443}:443"'), "caddy publishes 443 on loopback");
 
   const internalServices = ["db-tovaryn", "db-keycloak", "db-fineract", "keycloak", "fineract", "tovaryn-api", "tovaryn-worker", "tovaryn-web"];
   for (const svc of internalServices) {
@@ -74,7 +74,7 @@ test("only caddy publishes host ports (80/443 on loopback)", () => {
 test("caddyfile terminates TLS with private certs and exposes no admin publicly", () => {
   assert.ok(CADDYFILE.includes("/etc/caddy/certs/tls.crt"), "Caddyfile references TLS cert path");
   assert.ok(CADDYFILE.includes("/etc/caddy/certs/tls.key"), "Caddyfile references TLS key path");
-  assert.ok(CADDYFILE.includes("admin localhost:2019"), "Caddy admin bound to localhost only");
+  assert.ok(CADDYFILE.includes("admin 127.0.0.1:2019"), "Caddy admin bound to loopback only");
   assert.ok(!CADDYFILE.includes("8443"), "Caddyfile does not expose Fineract HTTPS port");
   assert.ok(!CADDYFILE.includes("5432"), "Caddyfile does not expose PostgreSQL port");
   assert.ok(!CADDYFILE.includes("/admin"), "Caddyfile does not expose Keycloak admin path");
@@ -146,7 +146,7 @@ test("the API runs with signed-token auth and is reachable from Caddy", () => {
   const api = serviceBlock(COMPOSE, "tovaryn-api");
   assert.ok(api.includes("TOVARYN_AUTH_MODE: oidc"), "API uses OIDC, never the dev stub");
   assert.ok(!api.includes("TOVARYN_AUTH_MODE: dev"), "API never selects dev auth");
-  assert.ok(api.includes("OIDC_ISSUER: ${OIDC_ISSUER:?"), "issuer is required, not defaulted");
+  assert.ok(api.includes("OIDC_ISSUER: ${KEYCLOAK_PUBLIC_URL:?"), "issuer is required, not defaulted");
   assert.ok(api.includes("API_HOST: 0.0.0.0"), "API listens inside its container for Caddy");
   // busybox wget resolves localhost to ::1 first; the API listens on IPv4.
   assert.ok(api.includes("http://127.0.0.1:4311/health/live"), "healthcheck probes IPv4");
@@ -171,4 +171,61 @@ test("compose runs real workers and gates CBA writes behind a profile", () => {
 
 test("build platform is set per service, where Compose accepts it", () => {
   assert.ok(!/build:\n(?:      [^\n]*\n)*      platform:/.test(COMPOSE), "platform must not sit inside build:");
+});
+
+test("caddy routes sit inside site blocks and keycloak is allow-listed", () => {
+  // Routes outside a site block made the whole file unloadable (issue #133).
+  assert.ok(CADDYFILE.includes(":443 {"), "TLS site block exists");
+  assert.ok(CADDYFILE.includes("@keycloak path /auth/realms/* /auth/resources/*"), "only realm and resources reach Keycloak");
+  assert.ok(!CADDYFILE.includes("handle /auth/*"), "no catch-all Keycloak route (it would expose the console)");
+  assert.ok(!CADDYFILE.includes("strip_prefix /auth"), "Keycloak serves under /auth itself");
+});
+
+test("Fineract and Keycloak get passwords they can actually read", () => {
+  const fineract = serviceBlock(COMPOSE, "fineract");
+  const keycloak = serviceBlock(COMPOSE, "keycloak");
+  // Neither Spring nor Keycloak implements the *_FILE convention.
+  for (const [name, block] of [["fineract", fineract], ["keycloak", keycloak]]) {
+    const fileVars = block.split("\n").filter((l) => /^\s+(FINERACT|KC|KEYCLOAK)_[A-Z_]*_FILE:/.test(l));
+    assert.deepEqual(fileVars, [], `${name} must not rely on unsupported *_FILE variables`);
+  }
+  assert.ok(fineract.includes("init: true"), "an init process reaps Fineract healthcheck children");
+  assert.ok(keycloak.includes("- start\n"), "Keycloak runs in production mode, not start-dev");
+  assert.ok(keycloak.includes("KC_HTTP_RELATIVE_PATH: /auth"));
+});
+
+test("deploy scripts run from the repository root and create the migration ledger", () => {
+  for (const name of ["deploy", "smoke", "rollback", "run", "migration-dry-run"]) {
+    const script = readFromRoot(`scripts/ci/${name}.sh`);
+    assert.ok(script.includes('cd "$(dirname "$0")/../.."'), `${name}.sh must cd to the repo root`);
+    assert.ok(!script.includes("localhost:4311"), `${name}.sh must probe 127.0.0.1, not localhost`);
+  }
+  assert.ok(readFromRoot("scripts/ci/deploy.sh").includes("CREATE TABLE IF NOT EXISTS schema_migrations"));
+});
+
+test("image builds use the repository root as context", () => {
+  // `context: ..` from infra/compose is infra/, where no Dockerfile path resolves.
+  assert.ok(!/context: \.\.\n/.test(COMPOSE), "no build context points at infra/");
+  assert.equal((COMPOSE.match(/context: \.\.\/\.\.\n/g) ?? []).length, 5);
+});
+
+test("the Fineract default tenant database is created on first start", () => {
+  const db = serviceBlock(COMPOSE, "db-fineract");
+  assert.ok(db.includes("./fineract-init:/docker-entrypoint-initdb.d:ro"));
+  assert.match(readFromRoot("infra/compose/fineract-init/01-default-tenant.sql"), /CREATE DATABASE fineract_default/);
+});
+
+test("internal TLS: Fineract serves a CA-signed certificate the API trusts", () => {
+  const fineract = serviceBlock(COMPOSE, "fineract");
+  assert.ok(fineract.includes("SERVER_SSL_KEY_STORE: /run/secrets/FINERACT_TLS_KEYSTORE"));
+  for (const svc of ["tovaryn-api", "tovaryn-operation-execution-worker"]) {
+    const block = serviceBlock(COMPOSE, svc);
+    assert.ok(block.includes("NODE_EXTRA_CA_CERTS: /run/secrets/INTERNAL_CA"), `${svc} trusts the internal CA`);
+    assert.ok(!/NODE_TLS_REJECT_UNAUTHORIZED/.test(block), `${svc} never disables TLS verification`);
+  }
+  assert.ok(serviceBlock(COMPOSE, "keycloak").includes("- tovaryn_app"), "Caddy can reach Keycloak");
+});
+
+test("the API image runs as a fixed uid so host secrets can be owned by it", () => {
+  assert.ok(API_DOCKERFILE.includes("adduser -S tovaryn -G tovaryn -u 10001"));
 });

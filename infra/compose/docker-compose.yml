@@ -27,8 +27,10 @@ services:
       tovaryn-api:
         condition: service_healthy
     ports:
-      - "127.0.0.1:80:80"
-      - "127.0.0.1:443:443"
+      # Loopback only. TOVARYN_HTTP_PORT / TOVARYN_HTTPS_PORT move them when the
+      # host already uses 80/443 (the shared reference VPS does).
+      - "127.0.0.1:${TOVARYN_HTTP_PORT:-80}:80"
+      - "127.0.0.1:${TOVARYN_HTTPS_PORT:-443}:443"
     networks:
       - tovaryn_public
       - tovaryn_app
@@ -38,7 +40,7 @@ services:
       - caddy-data:/data
       - caddy-config:/config
     healthcheck:
-      test: ["CMD-SHELL", "wget --quiet --tries=1 --spider http://localhost:2019/ || exit 1"]
+      test: ["CMD-SHELL", "wget --quiet --tries=1 -O /dev/null http://127.0.0.1:2019/config/ || exit 1"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -113,6 +115,8 @@ services:
       - tovaryn_data
     volumes:
       - db-fineract-data:/var/lib/postgresql/data
+      # Creates the default tenant database on first initialisation.
+      - ./fineract-init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U fineract -d fineract_tenants"]
       interval: 10s
@@ -136,29 +140,36 @@ services:
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://db-keycloak:5432/keycloak
       KC_DB_USERNAME: keycloak
-      KC_DB_PASSWORD_FILE: /run/secrets/KEYCLOAK_DB_PASSWORD
-      KC_HOSTNAME_STRICT: "false"
-      KC_HOSTNAME_STRICT_NS: "false"
-      KC_FEATURES: "token-exchange"
-      KEYCLOAK_ADMIN: tovaryn-admin
-      KEYCLOAK_ADMIN_PASSWORD_FILE: /run/secrets/KEYCLOAK_ADMIN_PASSWORD
+      # Keycloak has no *_FILE convention, so these come from .env (gitignored),
+      # like DATABASE_URL does for the API.
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD in .env}
+      KC_BOOTSTRAP_ADMIN_USERNAME: tovaryn-admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD in .env}
+      # Served under /auth behind Caddy (TLS ends there). KC_HOSTNAME is the
+      # public URL browsers use; it fixes the token issuer.
+      KC_HTTP_ENABLED: "true"
+      KC_HTTP_RELATIVE_PATH: /auth
+      KC_PROXY_HEADERS: xforwarded
+      KC_HOSTNAME: ${KEYCLOAK_PUBLIC_URL:?set KEYCLOAK_PUBLIC_URL in .env}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HEALTH_ENABLED: "true"
     command:
-      - start-dev
-    secrets:
-      - KEYCLOAK_DB_PASSWORD
-      - KEYCLOAK_ADMIN_PASSWORD
+      - start
     networks:
+      # tovaryn_app: Caddy proxies the realm endpoints from there.
+      - tovaryn_app
       - tovaryn_integration
       - tovaryn_data
     ports: []
-      # Keycloak HTTP port is NOT published to the host. Caddy proxies
-      # /auth over the internal network. Admin console is not exposed.
+      # Keycloak HTTP is NOT published to the host. Caddy proxies only
+      # /auth/realms and /auth/resources. The admin console is not exposed.
     healthcheck:
-      test: ["CMD-SHELL", "kc.sh health --url http://localhost:8080/realms/master"]
+      # The image has no wget or curl; probe the management port with bash.
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /auth/health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
       interval: 10s
       timeout: 5s
       retries: 30
-      start_period: 30s
+      start_period: 60s
     restart: unless-stopped
 
   # ── Fineract adapter (CBA test instance) ──────────────────────────────
@@ -168,24 +179,36 @@ services:
     image: apache/fineract:bfdc70c39d3c6c85927d68f316eb3d565894f729
     platform: linux/arm64
     container_name: tovaryn-fineract
+    # Java as PID 1 never reaps the healthcheck's orphaned ssl_client
+    # processes; on the reference VPS they filled the pids limit in six days
+    # and Fineract could no longer start threads. An init process reaps them.
+    init: true
     depends_on:
       db-fineract:
         condition: service_healthy
     environment:
       FINERACT_HIKARI_JDBC_URL: jdbc:postgresql://db-fineract:5432/fineract_tenants
       FINERACT_HIKARI_USERNAME: fineract
-      FINERACT_HIKARI_PASSWORD_FILE: /run/secrets/FINERACT_DB_PASSWORD
+      # Fineract (Spring) has no *_FILE convention; the value comes from .env.
+      FINERACT_HIKARI_PASSWORD: ${FINERACT_DB_PASSWORD:?set FINERACT_DB_PASSWORD in .env}
       FINERACT_DEFAULT_TENANTDB_HOSTNAME: db-fineract
       FINERACT_DEFAULT_TENANTDB_PORT: 5432
       FINERACT_DEFAULT_TENANTDB_UID: fineract
-      FINERACT_DEFAULT_TENANTDB_PWD_FILE: /run/secrets/FINERACT_DB_PASSWORD
+      FINERACT_DEFAULT_TENANTDB_PWD: ${FINERACT_DB_PASSWORD:?set FINERACT_DB_PASSWORD in .env}
       FINERACT_DEFAULT_TENANTDB_NAME: fineract_default
       FINERACT_DEFAULT_TENANTDB_IDENTIFIER: default
       FINERACT_BASE_URL: https://fineract:8443/fineract-provider/api/v1/
       FINERACT_TENANT: default
       FINERACT_CLIENT_ID: 42
+      # The image's built-in certificate has expired. Serve one signed by the
+      # private internal CA (scripts/gen-internal-tls.sh) instead.
+      SERVER_SSL_KEY_STORE: /run/secrets/FINERACT_TLS_KEYSTORE
+      SERVER_SSL_KEY_STORE_TYPE: PKCS12
+      SERVER_SSL_KEY_STORE_PASSWORD: ${FINERACT_TLS_KEYSTORE_PASSWORD:?set FINERACT_TLS_KEYSTORE_PASSWORD in .env}
+      SERVER_SSL_KEY_ALIAS: fineract
     secrets:
       - FINERACT_DB_PASSWORD
+      - FINERACT_TLS_KEYSTORE
     networks:
       - tovaryn_integration
       - tovaryn_data
@@ -206,7 +229,8 @@ services:
   tovaryn-api:
     platform: linux/arm64
     build:
-      context: ..
+      # Repository root (this file lives in infra/compose/).
+      context: ../..
       dockerfile: apps/api/Dockerfile
     container_name: tovaryn-api
     depends_on:
@@ -223,9 +247,9 @@ services:
       # OIDC_ISSUER is the issuer URL as Keycloak puts it in tokens (its public
       # URL); keys are fetched over the private integration network.
       TOVARYN_AUTH_MODE: oidc
-      OIDC_ISSUER: ${OIDC_ISSUER:?set OIDC_ISSUER in .env}
+      OIDC_ISSUER: ${KEYCLOAK_PUBLIC_URL:?set KEYCLOAK_PUBLIC_URL in .env}/realms/${KEYCLOAK_REALM:-tovaryn}
       OIDC_AUDIENCE: ${OIDC_AUDIENCE:-tovaryn-api}
-      OIDC_JWKS_URL: http://keycloak:8080/realms/${KEYCLOAK_REALM:-tovaryn}/protocol/openid-connect/certs
+      OIDC_JWKS_URL: http://keycloak:8080/auth/realms/${KEYCLOAK_REALM:-tovaryn}/protocol/openid-connect/certs
       OIDC_ALLOW_HTTP_JWKS: "true"
       DATABASE_URL: postgres://tovaryn:${DB_PASSWORD}@db-tovaryn:5432/tovaryn
       CBA_ADAPTER: fineract
@@ -233,10 +257,13 @@ services:
       FINERACT_TENANT: default
       FINERACT_CLIENT_ID: 42
       FINERACT_AUTH_HEADER_FILE: /run/secrets/FINERACT_AUTH_HEADER
+      # Trust the private internal CA that signs Fineract's certificate.
+      NODE_EXTRA_CA_CERTS: /run/secrets/INTERNAL_CA
       NODE_ENV: production
     secrets:
       - DB_PASSWORD
       - FINERACT_AUTH_HEADER
+      - INTERNAL_CA
     networks:
       - tovaryn_app
       - tovaryn_data
@@ -261,7 +288,8 @@ services:
   tovaryn-worker:
     platform: linux/arm64
     build:
-      context: ..
+      # Repository root (this file lives in infra/compose/).
+      context: ../..
       dockerfile: apps/api/Dockerfile
     container_name: tovaryn-worker
     command: ["node", "apps/api/dist/worker/notification-worker-main.js"]
@@ -304,7 +332,8 @@ services:
   tovaryn-operation-resolution-worker:
     platform: linux/arm64
     build:
-      context: ..
+      # Repository root (this file lives in infra/compose/).
+      context: ../..
       dockerfile: apps/api/Dockerfile
     container_name: tovaryn-operation-resolution-worker
     command: ["node", "apps/api/dist/worker/operation-resolution-worker-main.js"]
@@ -341,7 +370,8 @@ services:
     profiles: ["cba-writes"]
     platform: linux/arm64
     build:
-      context: ..
+      # Repository root (this file lives in infra/compose/).
+      context: ../..
       dockerfile: apps/api/Dockerfile
     container_name: tovaryn-operation-execution-worker
     command: ["node", "apps/api/dist/worker/operation-execution-worker-main.js"]
@@ -358,10 +388,13 @@ services:
       FINERACT_BASE_URL: https://fineract:8443/fineract-provider/api/v1/
       FINERACT_TENANT: default
       FINERACT_AUTH_HEADER_FILE: /run/secrets/FINERACT_AUTH_HEADER
+      # Trust the private internal CA that signs Fineract's certificate.
+      NODE_EXTRA_CA_CERTS: /run/secrets/INTERNAL_CA
       NODE_ENV: production
     secrets:
       - DB_PASSWORD
       - FINERACT_AUTH_HEADER
+      - INTERNAL_CA
     networks:
       - tovaryn_data
       - tovaryn_integration
@@ -381,9 +414,13 @@ services:
   tovaryn-web:
     platform: linux/arm64
     build:
-      context: ..
+      # Repository root (this file lives in infra/compose/).
+      context: ../..
       dockerfile: apps/web/Dockerfile
     container_name: tovaryn-web
+    # Opt-in (`--profile web`): the image does not build yet and the app has
+    # no login flow until B08b. Caddy answers 502 on /web until it runs.
+    profiles: ["web"]
     depends_on:
       tovaryn-api:
         condition: service_healthy
@@ -452,3 +489,7 @@ secrets:
     file: ./secrets/FINERACT_DB_PASSWORD
   FINERACT_AUTH_HEADER:
     file: ./secrets/FINERACT_AUTH_HEADER
+  FINERACT_TLS_KEYSTORE:
+    file: ./secrets/FINERACT_TLS.p12
+  INTERNAL_CA:
+    file: ./secrets/INTERNAL_CA.crt

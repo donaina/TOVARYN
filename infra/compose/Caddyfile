@@ -1,76 +1,67 @@
-# Caddy TLS ingress configuration (ticket B29).
+# Caddy TLS ingress configuration (ticket B29; made loadable in issue #133).
 #
 # Terminates TLS with private/internal certificates only. Exposes only the
-# required web/auth/API paths. No database, Fineract, Keycloak administration
-# or container management ports are publicly mapped. All upstream services are
-# reached over Docker's internal networks (no host ports).
+# required web, login and API paths. No database, Fineract, Keycloak
+# administration or container management port is mapped. All upstream services
+# are reached over Docker's internal networks (no host ports).
 #
-#   caddy run --config infra/compose/Caddyfile --adapter caddy
+#   caddy validate --config infra/compose/Caddyfile --adapter caddyfile
+#
+# The certificate and key are mounted at startup (caddy-certs volume), never
+# committed. Replace the self-signed pair with an institution-issued private CA
+# certificate before any institution testing.
 
 {
-    # Quiet, structured logs — no secrets or customer data.
+    # Quiet, structured logs: no secrets or customer data.
     log {
         output stdout
         format json
         level warn
     }
-    # Internal-only admin endpoint, not exposed on any public port.
-    admin localhost:2019
+    # Admin API on IPv4 loopback inside the container only; never published.
+    # (busybox wget resolves `localhost` to ::1 first, so the healthcheck and
+    # this address both use 127.0.0.1.)
+    admin 127.0.0.1:2019
+    auto_https disable_redirects
 }
 
-# HTTP -> HTTPS redirect (public edge, port 80).
-{
-    # Placeholder: this block is intentionally empty; the HTTP redirect is
-    # defined in the :80 server block below.
+# HTTP: redirect everything to HTTPS.
+:80 {
+    redir https://{host}{uri} permanent
 }
 
-# ── Public edge: TLS termination on 443 ──────────────────────────────────
-
-# TODO: Replace `localhost` and the self-signed certificate with the actual
-# deployment domain and a private/internal CA certificate before any
-# institution testing. The certificate and key are provided at startup via
-# Docker secrets or mounted files — never committed to this repository.
-{
-    # Self-signed certificate for internal/test use only. Replace with
-    # institution-issued private CA certs for real deployments.
+:443 {
     tls /etc/caddy/certs/tls.crt /etc/caddy/certs/tls.key
+
+    # Staff web (Next.js). Reads TOVARYN APIs only; never calls the CBA.
+    handle_path /web/* {
+        reverse_proxy tovaryn-web:3000
+    }
+
+    # TOVARYN API. Authenticated with OIDC tokens; authorized server-side on
+    # every request.
+    handle /api/* {
+        reverse_proxy tovaryn-api:4311
+    }
+
+    # Keycloak: allow-list the realm (login, token, certs, userinfo) and its
+    # static resources only. Keycloak serves under /auth (KC_HTTP_RELATIVE_PATH),
+    # so the prefix is kept. Its administration console stays unreachable here;
+    # operators use a controlled path (VPN/bastion) per the security ADR.
+    @keycloak path /auth/realms/* /auth/resources/*
+    handle @keycloak {
+        reverse_proxy keycloak:8080
+    }
+
+    # Ingress health.
+    handle /health/live {
+        reverse_proxy tovaryn-api:4311
+    }
+    handle /health/ready {
+        reverse_proxy tovaryn-api:4311
+    }
+
+    handle {
+        respond 404
+    }
 }
-
-# In production, `tls` would use a managed certificate (e.g. Let's Encrypt)
-# or an internal CA. The reference VPS uses private/internal certificates
-# per the deployment plan and security architecture.
-
-# ── Routes ──────────────────────────────────────────────────────────────
-
-# Public: staff web (Next.js). Reads TOVARYN APIs only; never calls Fineract.
-# Handle web at / — Caddy proxies to the Next.js service on the app network.
-handle /web/* {
-    uri strip_prefix /web
-    reverse_proxy tovaryn-web:3000
-}
-
-# Public: TOVARYN API. Authenticated via Keycloak OIDC tokens; server-side
-# authorization on every request. Reverse proxy over the app network.
-handle /api/* {
-    reverse_proxy tovaryn-api:4311
-}
-
-# Public: Keycloak login/OIDC endpoints (login, token, userinfo, etc.).
-# The Keycloak administration console is not exposed here — operators
-# reach it through a controlled path (VPN/bastion) per the security ADR.
-handle /auth/* {
-    uri strip_prefix /auth
-    reverse_proxy keycloak:8080
-}
-
-# Health endpoints for the ingress itself.
-handle /health/live {
-    reverse_proxy tovaryn-api:4311
-}
-
-handle /health/ready {
-    reverse_proxy tovaryn-api:4311
-}
-
-# ── Internal (non-public) admin port ────────────────────────────────────
-# Caddy admin API on localhost only — not exposed on any Docker port.

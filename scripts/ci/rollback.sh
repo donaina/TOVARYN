@@ -13,7 +13,8 @@
 #
 set -euo pipefail
 
-cd "$(dirname "$0")/.."
+# Repository root (this script lives in scripts/ci/).
+cd "$(dirname "$0")/../.."
 
 COMPOSE_FILE="${TOVARYN_COMPOSE_FILE:-infra/compose/docker-compose.yml}"
 COMPOSE_BIN="docker compose"
@@ -51,7 +52,7 @@ for i in $(seq 1 30); do
     case "$SERVICE" in
       tovaryn-api)
         if compose exec -T "$SERVICE" \
-           wget --quiet --tries=1 --spider http://localhost:4311/health/live >/dev/null 2>&1; then
+           wget --quiet --tries=1 --spider http://127.0.0.1:4311/health/live >/dev/null 2>&1; then
           echo "  $SERVICE healthy (/health/live OK)"
           break
         fi

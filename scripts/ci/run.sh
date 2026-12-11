@@ -11,7 +11,8 @@
 #
 set -euo pipefail
 
-cd "$(dirname "$0")/.."
+# Repository root (this script lives in scripts/ci/).
+cd "$(dirname "$0")/../.."
 
 echo "==> Step 1: npm ci"
 npm ci

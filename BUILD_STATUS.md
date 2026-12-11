@@ -248,6 +248,37 @@ Found by an independent check of `main` at bb75887 (issue #124):
    the API image locally (emulated arm64); the full stack has not run on the
    VPS.
 
+## Reference VPS deployment (issue #133, 2026-12-11)
+
+The full Compose stack runs on the reference VPS: Caddy, the three databases,
+Keycloak, Fineract, the API, the notification worker and the resolution
+worker, all healthy. `deploy.sh` applied migrations 0001–0015 and
+`smoke.sh` passed 12/12. `/health/ready` reports ready through Caddy, and only
+loopback ports 18080/18443 are bound. See `ops/runbooks/vps-deploy.md` for the
+layout and evidence.
+
+Getting there needed fixes to defects already in the repository:
+- the invalid Caddyfile;
+- build contexts pointing at `infra/`;
+- Keycloak's admin exposure, start-dev mode and missing healthcheck;
+- `*_FILE` variables that Keycloak and Fineract ignore;
+- the missing Fineract tenant database;
+- Fineract's expired built-in certificate (replaced by a private internal CA);
+- a wrong adapter health URL;
+- a secret unreadable by the API user;
+- CI scripts running from the wrong directory;
+- deploy never creating `schema_migrations`.
+
+Fineract's zombie leak (healthcheck children under a Java PID 1) is fixed
+with `init: true`.
+
+Still open:
+- `tovaryn-web` (its image does not build) and the CBA-write worker are not
+  running.
+- J1–J6 need B08b users.
+- No restore has been run on the host.
+- The host has 2 vCPUs, already at load ≈5 from other workloads.
+
 ## Approval→execution worker (issue #126)
 
 - Migration `0015_operation_execution.sql`: `operational_request.command_payload`

@@ -15,7 +15,8 @@
 #
 set -euo pipefail
 
-cd "$(dirname "$0")/.."
+# Repository root (this script lives in scripts/ci/).
+cd "$(dirname "$0")/../.."
 
 COMPOSE_FILE="${TOVARYN_COMPOSE_FILE:-infra/compose/docker-compose.yml}"
 COMPOSE_BIN="docker compose"
@@ -48,6 +49,14 @@ fi
 
 echo ""
 echo "==> Step 3: apply pending migrations (migration-first ordering)"
+# A fresh database has no ledger yet; same definition as scripts/db.sh.
+compose exec -T db-tovaryn psql -U tovaryn -d tovaryn -v ON_ERROR_STOP=1 -qc \
+  "CREATE TABLE IF NOT EXISTS schema_migrations (
+     version    text PRIMARY KEY,
+     name       text NOT NULL,
+     checksum   text NOT NULL,
+     applied_at timestamptz NOT NULL DEFAULT now()
+   );"
 for file in $(ls db/migrations/*.sql | sort); do
   version="$(basename "$file" .sql)"
   recorded="$(compose exec -T db-tovaryn \
@@ -72,14 +81,14 @@ echo ""
 echo "==> Step 5: smoke test — API health endpoints"
 for i in $(seq 1 30); do
   if compose exec -T tovaryn-api \
-     wget --quiet --tries=1 --spider http://localhost:4311/health/live >/dev/null 2>&1; then
+     wget --quiet --tries=1 --spider http://127.0.0.1:4311/health/live >/dev/null 2>&1; then
     echo "  /health/live OK"
     break
   fi
   sleep 2
 done
 if ! compose exec -T tovaryn-api \
-   wget --quiet --tries=1 --spider http://localhost:4311/health/live >/dev/null 2>&1; then
+   wget --quiet --tries=1 --spider http://127.0.0.1:4311/health/live >/dev/null 2>&1; then
   echo "ERROR: /health/live did not respond." >&2
   exit 1
 fi
