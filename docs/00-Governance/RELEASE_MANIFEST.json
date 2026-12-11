@@ -284,6 +284,10 @@
       "sha256": "894d2244d688ce3bb58bf03fdae28e299c9bd46c48568432ea1f3f62d5ab7625"
     },
     {
+      "path": "apps/api/src/http/savings-product-routes.ts",
+      "sha256": "75af24bf29909e185a629cc5c09407df64e25132a7e16383c510a4e00e905c84"
+    },
+    {
       "path": "apps/api/src/http/validation.ts",
       "sha256": "485d333fbeb49292804d8f44f9dd3d2b8e7c4efa7f1bf163ff1703a13e47b111"
     },
@@ -1409,7 +1413,7 @@
     },
     {
       "path": "docs/10-Operations/15-Release_Review.md",
-      "sha256": "03210f35a1cfaeb528fde4fcdf0661f7080385932dde0f72a31af2c7dd14374a"
+      "sha256": "4c6e3cdc08a76315f9b16b0622ff2b62f6fca36562dc576abb140cf088a769cc"
     },
     {
       "path": "docs/10-Operations/CHANGELOG.md",
@@ -1824,6 +1828,10 @@
       "sha256": "8c2e53954b94c00213d052e47aed3dd8f2d6d88cd215020577b03d7ce771828f"
     },
     {
+      "path": "tests/api/savings-product-route.test.mjs",
+      "sha256": "ef43d78619713e14619b608f8d892c015f0ec597be6391ac5298a0e5d777fc75"
+    },
+    {
       "path": "tests/api/token-fixture.mjs",
       "sha256": "1163f3e5ec7c9d8a79c38d1a110647352f12406dfea97874d9a750f48481db1c"
     },
@@ -1878,6 +1886,10 @@
     {
       "path": "tests/contract/release-manifest.test.mjs",
       "sha256": "2a3ecd5b879e381e06c998f615b3dd4f849b2aabcb014cba983b35eda5231a72"
+    },
+    {
+      "path": "tests/contract/route-coverage.test.mjs",
+      "sha256": "45eb8e076cec8fe7f2da25b511bf5715faab064a617545fc613420e9ef05ebea"
     },
     {
       "path": "tests/db/audit-route.test.mjs",
