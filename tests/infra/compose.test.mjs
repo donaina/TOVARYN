@@ -202,3 +202,9 @@ test("deploy scripts run from the repository root and create the migration ledge
   }
   assert.ok(readFromRoot("scripts/ci/deploy.sh").includes("CREATE TABLE IF NOT EXISTS schema_migrations"));
 });
+
+test("image builds use the repository root as context", () => {
+  // `context: ..` from infra/compose is infra/, where no Dockerfile path resolves.
+  assert.ok(!/context: \.\.\n/.test(COMPOSE), "no build context points at infra/");
+  assert.equal((COMPOSE.match(/context: \.\.\/\.\.\n/g) ?? []).length, 5);
+});

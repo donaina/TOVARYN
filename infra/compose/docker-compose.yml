@@ -218,7 +218,8 @@ services:
   tovaryn-api:
     platform: linux/arm64
     build:
-      context: ..
+      # Repository root (this file lives in infra/compose/).
+      context: ../..
       dockerfile: apps/api/Dockerfile
     container_name: tovaryn-api
     depends_on:
@@ -273,7 +274,8 @@ services:
   tovaryn-worker:
     platform: linux/arm64
     build:
-      context: ..
+      # Repository root (this file lives in infra/compose/).
+      context: ../..
       dockerfile: apps/api/Dockerfile
     container_name: tovaryn-worker
     command: ["node", "apps/api/dist/worker/notification-worker-main.js"]
@@ -316,7 +318,8 @@ services:
   tovaryn-operation-resolution-worker:
     platform: linux/arm64
     build:
-      context: ..
+      # Repository root (this file lives in infra/compose/).
+      context: ../..
       dockerfile: apps/api/Dockerfile
     container_name: tovaryn-operation-resolution-worker
     command: ["node", "apps/api/dist/worker/operation-resolution-worker-main.js"]
@@ -353,7 +356,8 @@ services:
     profiles: ["cba-writes"]
     platform: linux/arm64
     build:
-      context: ..
+      # Repository root (this file lives in infra/compose/).
+      context: ../..
       dockerfile: apps/api/Dockerfile
     container_name: tovaryn-operation-execution-worker
     command: ["node", "apps/api/dist/worker/operation-execution-worker-main.js"]
@@ -393,7 +397,8 @@ services:
   tovaryn-web:
     platform: linux/arm64
     build:
-      context: ..
+      # Repository root (this file lives in infra/compose/).
+      context: ../..
       dockerfile: apps/web/Dockerfile
     container_name: tovaryn-web
     # Opt-in (`--profile web`): the image does not build yet and the app has
