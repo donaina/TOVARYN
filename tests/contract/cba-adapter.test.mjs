@@ -9,6 +9,7 @@ import {
   FINERACT_DESCRIPTOR,
   createAdapter,
   resolveFineractConfig,
+  fineractHealthUrl,
   validateFineractConnection
 } from "../../packages/adapter-fineract/src/index.ts";
 
@@ -110,7 +111,8 @@ test("createAdapter health() performs health check against configured base URL",
   const health = await adapter.health();
   assert.equal(health.status, "up");
   assert.equal(calls.length, 1);
-  assert.ok(calls[0].url.includes("actuator/health"));
+  assert.ok(String(calls[0].url).endsWith("/actuator/health"));
+  assert.ok(!String(calls[0].url).includes("/api/v1/actuator"), "actuator is at the application root");
   assert.equal(calls[0].init.headers["Fineract-Platform-TenantId"], "default");
   assert.equal(calls[0].init.headers.Authorization, "Basic test");
 });
@@ -582,4 +584,17 @@ test("resolveFineractConfig reads the auth header from a mounted secret file", a
   assert.ok(!missing.error.includes(dir), "error must not leak the secret path");
   writeFileSync(file, "\n");
   assert.match(resolveFineractConfig({}, { ...base, FINERACT_AUTH_HEADER_FILE: file }).error, /empty/);
+});
+
+test("fineractHealthUrl targets the actuator at the application root", () => {
+  assert.equal(
+    fineractHealthUrl("https://fineract:8443/fineract-provider/api/v1/").href,
+    "https://fineract:8443/fineract-provider/actuator/health"
+  );
+  assert.equal(
+    fineractHealthUrl("https://fineract:8443/fineract-provider/api/v1").href,
+    "https://fineract:8443/fineract-provider/actuator/health"
+  );
+  // A base without the REST suffix is used as the root.
+  assert.equal(fineractHealthUrl("https://cba.example.test/app/").href, "https://cba.example.test/app/actuator/health");
 });
