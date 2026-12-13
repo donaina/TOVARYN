@@ -1333,7 +1333,7 @@
     },
     {
       "path": "docs/09-Implementation/20-Full_Build_Decision_Register.md",
-      "sha256": "5f821ab5d3050f85223c6a5e795fc29cf79a696f5539efe81024156d8c3d83c6"
+      "sha256": "a74dc765f55acb9657d14a9b356aaa9c0255db98a4fcc0e1265c34ceb803d011"
     },
     {
       "path": "docs/09-Implementation/21-GitHub_Delivery_Workflow.md",
@@ -1345,15 +1345,15 @@
     },
     {
       "path": "docs/09-Implementation/23-Audit_Retention_Deletion_Design.md",
-      "sha256": "cf858afdb5e81d6d3e9093b0c34b941b8f6ad60cab71396bcab73814d2107425"
+      "sha256": "b1e235240b74fdd3a91a920b88328fb0dab408eefe777e81c4a7f3c871d08c43"
     },
     {
       "path": "docs/09-Implementation/24-D15_Retention_Proposal.md",
-      "sha256": "09511cd8d39be2c41b5c2ca8b10cf480099077324b6946f81d58f16aa22a5ed9"
+      "sha256": "a617a3e13edf62d108f73e74692a4abd83ca3d727eb2c3c00d650f33830e281f"
     },
     {
       "path": "docs/09-Implementation/CHANGELOG.md",
-      "sha256": "edea5384682d556fc5afeda42a94699a62301a7a4b1b8af38666e7b4e0ce545d"
+      "sha256": "85850363cca34c1bc51e59e8714a1a41ea2d788e47a8e3a6e5cf9777a3b7fcb3"
     },
     {
       "path": "docs/09-Implementation/README.md",

@@ -1,7 +1,7 @@
 ---
 id: BOS-IMPL-DECISIONS-001
 title: TOVARYN Full Build Decision Register
-version: 0.2.1
+version: 0.2.2
 status: Draft
 owner: Product and Architecture
 category: Implementation
@@ -63,5 +63,8 @@ ship with **no seeded durations** (`docs/07-Database/11-Audit_Data_Model.md`
 cutoff and time-scoped holds to `recorded_at`; ADR-0013 must still accept that
 clock for deletion. No deletion path exists.
 
-A [draft retention proposal](24-D15_Retention_Proposal.md) is ready for the
-bank's DPO, compliance and security owners. It approves nothing: D15 stays Open.
+A [draft retention proposal](24-D15_Retention_Proposal.md) is ready for review.
+TOVARYN must work in any country (product owner direction, 2026-12-13), so it
+proposes global categories and safety rules, with periods supplied by each
+institution's approved country profile. It approves nothing: D15 stays Open, and
+D01 and D29 still apply to each institution.

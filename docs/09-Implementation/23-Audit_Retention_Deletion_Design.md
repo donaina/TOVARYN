@@ -1,7 +1,7 @@
 ---
 id: BOS-IMPL-RETENTION-DELETION-001
 title: Audit Retention Deletion Design (B12.2b)
-version: 0.1.2
+version: 0.1.3
 status: Draft
 owner: Architecture, Data & Security
 category: Implementation
@@ -341,8 +341,10 @@ No test uses real customer data. Fixtures are synthetic.
 - D15 durations, classification, residency and keys. Durations are proposed, not
   approved, in the [D15 retention proposal](24-D15_Retention_Proposal.md).
 - The relationship-end clock: `recorded_at` alone could delete evidence about a
-  customer who is still active (proposal §5.1). This blocks deletion of
+  customer who is still active (proposal §8.1). This blocks deletion of
   customer-linked events.
+- Where a country profile's start event, legal maximum, source and approval are
+  stored (proposal §8.2). The current policy holds lengths in days only.
 
 Until these are answered, the only supported behavior is read-only status and
 indefinite retention.
