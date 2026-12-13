@@ -118,7 +118,7 @@ explicitly accepted, before any institution pilot.
 | **B27b.2** | Business-event notification triggers: blocked on recipient/consent policy D16. |
 | **B28b** | Full metrics, dashboards and alert routing: B28a snapshot only. |
 | **Synthetic residue** | 139 `LOAD_PROBE` cases from the capacity run, journey-created clients and applications, and one pending probe client (id 8) in Fineract. All synthetic. |
-| **Issue tracker** | Issues for completed tickets are still open (for example #77, #78, #80, #83, #85, #93, #101–#111). They need closing with PR links. |
+| **Issue tracker** | Cleaned up on 2026-12-13: 13 issues for finished tickets closed with PR links (#77, #78, #80, #83, #85, #93, #101, #103, #105, #107, #109, #111, #146). #34 stays open: its deletion job is blocked on D15. |
 
 ## 7. Contract status
 
