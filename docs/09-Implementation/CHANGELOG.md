@@ -1,7 +1,7 @@
 ---
 id: BOS-IMPL-CHANGELOG-001
 title: Implementation Documentation Changelog
-version: 1.24.0
+version: 1.25.0
 status: Active
 owner: Engineering Architecture
 category: Implementation
@@ -532,6 +532,14 @@ worker backlog/failure snapshot with optional threshold exits. It is the
 buildable B28 subset and does not claim dashboards, alert routing,
 unknown-outcome, auth-denial or Fineract health metrics. Full B28 remains blocked
 on B17/B26 and a CBA health source.
+
+## 1.25.0 — 2026-12-13
+
+Made the D15 retention proposal country-neutral (issue #159). TOVARYN defines
+record categories, start events and safety rules; each institution's approved
+country profile supplies the periods. Nigeria is now an unapproved worked example.
+Recorded that the policy table cannot yet hold a profile and that no record
+carries a country. D15 stays Open and B12.2b (#34) stays blocked.
 
 ## 1.24.0 — 2026-12-13
 
