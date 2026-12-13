@@ -200,7 +200,7 @@ Recorded from the merged commits; local verification only.
 - **B33** (PR #123) Stage 4 release review
   (`docs/10-Operations/15-Release_Review.md`). It recorded GO with 640/640, but
   the merged tree failed the manifest test and several evidence items were
-  overstated; corrected under issue #124. Gate G4 is **not met**.
+  overstated; corrected under issue #124. Gate G4 was **not met** then; the owner recorded GO for synthetic use on 2026-12-13 (#151).
 
 ## Known gaps (2026-12-10)
 
@@ -310,8 +310,9 @@ Still open:
   and co-tenants kept their CPU under load (106% against 94% at idle; it fell
   to 78% uncapped). TOVARYN is slower: p95 770 ms at concurrency 4, and
   Fineract starts in 339 s. Gate met for synthetic use only, not for a pilot.
-- Still open for G4: a reviewed release record; a larger or dedicated host
-  before any pilot.
+- **Gate G4: GO for synthetic reference use only**, recorded by the owner (Ayoola Aina) on
+  2026-12-13 with all four conditions (`docs/10-Operations/15-Release_Review.md` §11).
+  A pilot still needs a larger or dedicated host and the §6 items resolved.
 - Savings product reads (#141): the four contracted routes
   (`/savings-products`, `/{productId}`, `/{productId}/eligibility`,
   `/offices/{officeId}/savings-products`) are now served, through a new
