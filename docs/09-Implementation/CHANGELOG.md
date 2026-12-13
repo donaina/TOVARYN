@@ -1,12 +1,12 @@
 ---
 id: BOS-IMPL-CHANGELOG-001
 title: Implementation Documentation Changelog
-version: 1.23.0
+version: 1.24.0
 status: Active
 owner: Engineering Architecture
 category: Implementation
 parent: TOVARYN Implementation Documentation
-last_updated: 2026-11-18
+last_updated: 2026-12-13
 ---
 
 # TOVARYN Implementation Documentation Changelog
@@ -722,3 +722,11 @@ in the same transaction as each `assign`, `approve`, `reject` or `withdraw`. A
 failed evidence write rolls the transition back. The missing HTTP command path,
 the operation lifecycle (B15) and **D16** recipient/consent policy still block
 B27b.2; the producer gap no longer does.
+
+## 1.24.0 — 2026-12-13
+
+Added a draft retention proposal for decision D15 (issue #157) for the
+institution's DPO, compliance and security owners. No period is approved, seeded
+or enforced; D15 stays Open and B12.2b (#34) stays blocked. Recorded that the
+`recorded_at` clock cannot see when a customer relationship ended, which blocks
+deletion of customer-linked audit events.

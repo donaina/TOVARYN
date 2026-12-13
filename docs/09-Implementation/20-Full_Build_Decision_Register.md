@@ -1,12 +1,12 @@
 ---
 id: BOS-IMPL-DECISIONS-001
 title: TOVARYN Full Build Decision Register
-version: 0.2.0
+version: 0.2.1
 status: Draft
 owner: Product and Architecture
 category: Implementation
 parent: TOVARYN Full Platform Build Program
-last_updated: 2026-10-23
+last_updated: 2026-12-13
 ---
 
 # Full build decision register
@@ -62,3 +62,6 @@ ship with **no seeded durations** (`docs/07-Database/11-Audit_Data_Model.md`
 `recorded_at` as the deletion clock. B12.2a.1 has switched the read-only status
 cutoff and time-scoped holds to `recorded_at`; ADR-0013 must still accept that
 clock for deletion. No deletion path exists.
+
+A [draft retention proposal](24-D15_Retention_Proposal.md) is ready for the
+bank's DPO, compliance and security owners. It approves nothing: D15 stays Open.
