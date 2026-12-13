@@ -1,8 +1,8 @@
 ---
 id: BOS-OPS-REL-001
 title: Stage 4 Release Review
-version: 2.1.0
-status: Draft — awaiting owner sign-off
+version: 2.2.0
+status: Approved — synthetic reference use only
 owner: Engineering Lead, SRE, Product & Security
 category: Operations
 parent: TOVARYN Operations Documentation
@@ -19,7 +19,7 @@ release (B00–B33). It covers:
 - what remains open;
 - an agent recommendation.
 
-The go/no-go decision belongs to the owner (section 11).
+The owner recorded the go/no-go decision in section 11.
 
 The release is for **synthetic reference use only**. It is not a production
 release, does not authorize real customer data, and certifies no institution
@@ -33,6 +33,7 @@ for live banking.
 | 1.0.1 | 2026-12-10 | Corrected (#124). G4 not met: no VPS run, no restore, no CBA write path, and the dev verifier was in the production entry point. |
 | 2.0.0 | 2026-12-11 | Re-review on the deployed release, after the fixes listed in section 4. Recommendation recorded. Sign-off pending (#151). |
 | 2.1.0 | 2026-12-13 | Worker authorization re-check fixed before sign-off (#153). |
+| 2.2.0 | 2026-12-13 | Owner decision recorded: GO for synthetic reference use only, all four conditions accepted (Ayoola Aina, Owner). |
 
 ## 3. Release identity
 
@@ -64,7 +65,7 @@ Results re-run on the deployed release on 2026-12-11 unless noted.
 | Measured headroom | **Met for synthetic use, with a deviation** | See section 9. Memory fits. CPU is capped so TOVARYN cannot starve co-tenants (#149). The gate's "resize or split" was not done: resizing is blocked while the account is on the free tier, and the owner chose caps instead (2026-12-11). |
 | Restart and failure | **Met** | Capacity run restarted Keycloak, Fineract and the API one at a time; each returned healthy and J1–J6 passed afterwards. UNKNOWN handling: B17 enquiry and resolution, fixed in #128 and tested on a real database (`npm run test:db` 272/272 at that time). |
 | Health after the run | **Met** | All `tovaryn-*` containers healthy; `scripts/ci/smoke.sh` passed. |
-| Reviewed release record | **This document** | Awaiting owner sign-off (section 11). |
+| Reviewed release record | **Met** | This document. The owner recorded GO for synthetic use on 2026-12-13 (section 11). |
 
 ### Fixes since version 1.0.1
 
@@ -168,9 +169,10 @@ grants no approval.
 
 ## 11. Go/no-go decision (owner)
 
-**Decision:** _not yet recorded_
+**Decision: GO for synthetic reference use only**, recorded by the owner on 2026-12-13.
 
-Conditions proposed with a GO:
+Conditions (all four accepted as proposed):
+
 1. Synthetic data only. No real customer or institution data, and no
    production deployment from this release.
 2. Accept the capacity deviation: CPU caps on the shared VPS instead of a resize
@@ -183,11 +185,11 @@ Conditions proposed with a GO:
 
 | Field | Value |
 |---|---|
-| Decision (GO / NO-GO) | |
-| Conditions accepted or changed | |
-| Decided by (name, role) | |
-| Date | |
-| Recorded via | Comment or review on the PR for #151 |
+| Decision (GO / NO-GO) | GO, for synthetic reference use only |
+| Conditions accepted or changed | All four accepted as proposed |
+| Decided by (name, role) | Ayoola Aina, Owner |
+| Date | 2026-12-13 |
+| Recorded via | Owner's instruction in the agent session, recorded in the PR that closes #151 |
 
 ## 12. Acceptance criteria
 
