@@ -533,6 +533,14 @@ buildable B28 subset and does not claim dashboards, alert routing,
 unknown-outcome, auth-denial or Fineract health metrics. Full B28 remains blocked
 on B17/B26 and a CBA health source.
 
+## 1.24.0 — 2026-12-13
+
+Added a draft retention proposal for decision D15 (issue #157) for the
+institution's DPO, compliance and security owners. No period is approved, seeded
+or enforced; D15 stays Open and B12.2b (#34) stays blocked. Recorded that the
+`recorded_at` clock cannot see when a customer relationship ended, which blocks
+deletion of customer-linked audit events.
+
 ## 1.23.0 — 2026-11-18
 
 Implemented **#71**: read-only operation status route (`GET /api/v1/operations/{operationId}`).
@@ -722,11 +730,3 @@ in the same transaction as each `assign`, `approve`, `reject` or `withdraw`. A
 failed evidence write rolls the transition back. The missing HTTP command path,
 the operation lifecycle (B15) and **D16** recipient/consent policy still block
 B27b.2; the producer gap no longer does.
-
-## 1.24.0 — 2026-12-13
-
-Added a draft retention proposal for decision D15 (issue #157) for the
-institution's DPO, compliance and security owners. No period is approved, seeded
-or enforced; D15 stays Open and B12.2b (#34) stays blocked. Recorded that the
-`recorded_at` clock cannot see when a customer relationship ended, which blocks
-deletion of customer-linked audit events.
