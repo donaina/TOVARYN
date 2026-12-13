@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import {
   classifyAdapterError,
   classifyAdapterStatus,
+  evaluateExecutionAuthorization,
   OPERATION_TYPE,
   onboardingClientPayload,
   parseStoredCommand,
@@ -138,5 +139,55 @@ test("worker config refuses to start without a tenant, adapter or database", () 
   ];
   for (const env of cases) {
     assert.throws(() => parseOperationExecutionWorkerConfig(env), OperationExecutionWorkerConfigError, JSON.stringify(env));
+  }
+});
+
+// ── Execution-time authorization re-check (issue #153) ──────────────────────
+
+const authorizedFacts = (overrides = {}) => ({
+  requestType: "PHONE_CHANGE",
+  operationType: "cba.client.change_phone",
+  makerStaffId: "staff-maker",
+  makerSubject: "user:maker",
+  makerStatus: "ACTIVE",
+  checkerStaffId: "staff-checker",
+  checkerSubject: "user:checker",
+  checkerStatus: "ACTIVE",
+  decidedAt: "2026-12-13T09:00:00.000Z",
+  approvalAudited: true,
+  operationAudited: true,
+  ...overrides
+});
+
+test("a recorded, audited approval by a different active checker passes", () => {
+  assert.deepEqual(evaluateExecutionAuthorization(authorizedFacts()), { ok: true });
+  for (const [requestType, operationType] of Object.entries(OPERATION_TYPE)) {
+    assert.deepEqual(evaluateExecutionAuthorization(authorizedFacts({ requestType, operationType })), { ok: true });
+  }
+});
+
+test("each broken approval fact fails with its own neutral code", () => {
+  const cases = [
+    [{ operationType: "cba.client.create" }, "authorization_operation_type_mismatch"],
+    [{ requestType: "UNKNOWN_TYPE" }, "authorization_operation_type_mismatch"],
+    [{ checkerStaffId: null }, "authorization_approval_missing"],
+    [{ checkerSubject: null }, "authorization_approval_missing"],
+    [{ decidedAt: null }, "authorization_approval_missing"],
+    [{ checkerStaffId: "staff-maker" }, "authorization_self_approval"],
+    [{ checkerSubject: "user:maker" }, "authorization_self_approval"],
+    [{ makerStaffId: null }, "authorization_self_approval"],
+    [{ checkerStatus: "DISABLED" }, "authorization_actor_inactive"],
+    [{ makerStatus: "DISABLED" }, "authorization_actor_inactive"],
+    [{ makerStatus: null }, "authorization_actor_inactive"],
+    [{ approvalAudited: false }, "authorization_evidence_missing"],
+    [{ operationAudited: false }, "authorization_evidence_missing"]
+  ];
+  for (const [overrides, failureType] of cases) {
+    assert.deepEqual(
+      evaluateExecutionAuthorization(authorizedFacts(overrides)),
+      { ok: false, failureType },
+      JSON.stringify(overrides)
+    );
+    assert.match(failureType, /^[a-z][a-z0-9_]{0,63}$/, "fits the operation.failure_type check");
   }
 });

@@ -324,6 +324,21 @@ Still open:
 - A restore drill has run on the host and off-host (#144).
 - The host has 2 vCPUs, already at load ≈5 from other workloads.
 
+## Worker authorization re-check (issue #153, 2026-12-13)
+
+- Before any CBA call, the worker re-checks the recorded approval:
+  - a recorded checker and decision time;
+  - checker ≠ maker, by staff record and by subject;
+  - both `ACTIVE` staff in the request's tenant;
+  - a `request.approved` and an `operation.execution.created` audit event by that checker;
+  - an operation type that matches the request type.
+
+  If any check fails, the operation is `FAILED` with an `authorization_*` type and nothing is sent.
+- Tests: unit tests for each rule, plus 7 PostgreSQL tests (forged approval, self-approval,
+  disabled maker or checker, cross-tenant checker, type mismatch).
+- Limit: the checker's current identity-provider roles and branch scope are not
+  re-queried. Revocation works through `staff_user.status`, which has no admin route yet.
+
 ## Approval→execution worker (issue #126)
 
 - Migration `0015_operation_execution.sql`: `operational_request.command_payload`

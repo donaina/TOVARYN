@@ -1,12 +1,12 @@
 ---
 id: BOS-OPS-REL-001
 title: Stage 4 Release Review
-version: 2.0.0
+version: 2.1.0
 status: Draft — awaiting owner sign-off
 owner: Engineering Lead, SRE, Product & Security
 category: Operations
 parent: TOVARYN Operations Documentation
-last_updated: 2026-12-11
+last_updated: 2026-12-13
 ---
 
 # TOVARYN Stage 4 Release Review
@@ -32,6 +32,7 @@ for live banking.
 | 1.0.0 | 2026-12-08 | Recorded GO in an agent run without a named reviewer. The evidence was in-process tests with faked services. |
 | 1.0.1 | 2026-12-10 | Corrected (#124). G4 not met: no VPS run, no restore, no CBA write path, and the dev verifier was in the production entry point. |
 | 2.0.0 | 2026-12-11 | Re-review on the deployed release, after the fixes listed in section 4. Recommendation recorded. Sign-off pending (#151). |
+| 2.1.0 | 2026-12-13 | Worker authorization re-check fixed before sign-off (#153). |
 
 ## 3. Release identity
 
@@ -57,7 +58,7 @@ Results re-run on the deployed release on 2026-12-11 unless noted.
 | Criterion | Status | Evidence |
 |---|---|---|
 | J1–J6 on the VPS, with real CBA writes | **Met** | `node scripts/ci/journeys-smoke.mjs --writes`: **56/56**. Without writes: 46/46. J2 created a client, J3 created a savings application (left pending, not activated), J4 changed a phone. Each was executed by the worker and read back. |
-| Executed operations | **Met** | Across every run on the VPS, 15 operations: 5 client create, 5 savings application, 5 phone change. All `SUCCEEDED`; none `FAILED` or `UNKNOWN`; no duplicate client. |
+| Executed operations | **Met** | Across every run on the VPS, 18 operations: 6 client create, 6 savings application, 6 phone change. All `SUCCEEDED`; none `FAILED` or `UNKNOWN`; no duplicate client. The last three ran after the #153 re-check was deployed (`8aca653`), in a `--writes` run that passed 56/56. |
 | Access denial | **Met** | `scripts/ci/auth-smoke.sh` passed with real Keycloak tokens: anonymous, tampered token, missing permission, other tenant and wrong password are all refused. `scripts/ci/web-login-smoke.sh` passed: server-side sign-in. J6 covers audit permissions and cross-tenant refusal. |
 | Independent restore | **Met** | Fresh backup `b30-20261211T204309Z` restored by `scripts/restore.sh` into an isolated `--network none` container in **10.50 s**. 25 tables and 1,464 rows matched the backup manifest; 10 external links passed integrity checks; 15 migrations. An earlier drill also ran off-host (about 12 s; #145). |
 | Measured headroom | **Met for synthetic use, with a deviation** | See section 9. Memory fits. CPU is capped so TOVARYN cannot starve co-tenants (#149). The gate's "resize or split" was not done: resizing is blocked while the account is on the free tier, and the owner chose caps instead (2026-12-11). |
@@ -108,7 +109,7 @@ explicitly accepted, before any institution pilot.
 | **Host** | Single shared VPS with no spare CPU. TOVARYN is capped (Fineract 0.6, Keycloak 0.5, API 0.4 CPU, others ≤ 0.25). At 4 concurrent users p95 is 770 ms, and CBA reads about 1.1 s. A pilot needs a larger or dedicated host. |
 | **Host reboot** | Several co-tenant containers have restart policy `no` and stay down after a reboot. They are outside TOVARYN, which does not touch them. |
 | **Backup scope** | Only `db-tovaryn` is backed up. Keycloak and Fineract databases are vendor- or CBA-owned and not covered. |
-| **Worker authorization re-check** | The worker checks tenant and `APPROVED` status, but not the approver's permissions at execution time. AGENTS.md asks for a re-check in the worker. Fix before a pilot. |
+| **Worker authorization re-check** | Fixed (#153). The worker re-checks the recorded approval: a distinct checker, both staff `ACTIVE` in the tenant, audited approval by that checker, and a matching operation type. If any check fails, nothing is sent. Limit: it cannot see the checker's current identity-provider roles or branch scope. Revocation works through `staff_user.status`, which has no admin route yet. |
 | **Eligibility not re-checked on create** | The web form checks savings eligibility; the create route does not. The core still refuses an inactive client at execution, as a clean `FAILED`. |
 | **Office/product rules** | The reference core has none, so every office is offered every product. Restricting needs a bank rule and a decision. |
 | **Error codes** | A missing resource returns `BANKOS_ROUTE_NOT_FOUND`, the same code as an unknown route. |
@@ -136,7 +137,7 @@ compliance conclusion.
 
 - **Append-only audit (B12):** the database resists mutation, redaction happens at write time, and the query is authorized and bounded. There were 509 events on the VPS after the runs.
 - **One transaction per state change:** each change writes the change itself, an audit event and an outbox event together (B13c).
-- **Execution trail:** operations record external references. The worker executes only operations whose request is `APPROVED` in the same tenant. It does not re-evaluate the approver's permissions at execution time (section 6).
+- **Execution trail:** operations record external references. Before any CBA call, the worker re-checks the recorded approval against staff status and the audit trail (#153). A failed re-check is `FAILED` with an `authorization_*` type, and nothing is sent.
 - **Logs:** they carry correlation and outcome metadata only, with no secrets or full sensitive fields. The capacity and journey scripts read secrets from the VPS `.env` and print none.
 
 ## 9. Capacity (#146, #148)
