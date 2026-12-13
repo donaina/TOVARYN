@@ -1,12 +1,12 @@
 ---
 id: BOS-IMPL-RETENTION-DELETION-001
 title: Audit Retention Deletion Design (B12.2b)
-version: 0.1.1
+version: 0.1.2
 status: Draft
 owner: Architecture, Data & Security
 category: Implementation
 parent: TOVARYN Implementation Documentation
-last_updated: 2026-10-23
+last_updated: 2026-12-13
 ---
 
 # Audit Retention Deletion Design (B12.2b)
@@ -338,7 +338,11 @@ No test uses real customer data. Fixtures are synthetic.
 - Backup/replica/export purge scope.
 - Record-time versus business-time holds.
 - Who authorizes manual runs and what evidence is required.
-- D15 durations, classification, residency and keys.
+- D15 durations, classification, residency and keys. Durations are proposed, not
+  approved, in the [D15 retention proposal](24-D15_Retention_Proposal.md).
+- The relationship-end clock: `recorded_at` alone could delete evidence about a
+  customer who is still active (proposal §5.1). This blocks deletion of
+  customer-linked events.
 
 Until these are answered, the only supported behavior is read-only status and
 indefinite retention.
