@@ -257,3 +257,68 @@ export function classifyAdapterStatus(
       return { status: "UNKNOWN", failureType: "unconfirmed" };
   }
 }
+
+// ── Execution-time authorization re-check (issue #153) ─────────────────────
+//
+// The API authorizes the maker and checker from their tokens when they act.
+// The worker holds no token, so before it calls the CBA it re-checks what the
+// database recorded at approval. Any failure means nothing is sent: the
+// operation is FAILED, never retried.
+//
+// Not re-checked here: the checker's current identity-provider roles and branch
+// scope. That needs the identity provider to be queried; until then, disabling
+// a staff user (`staff_user.status = 'DISABLED'`) stops their pending work.
+
+export interface ExecutionAuthorizationFacts {
+  requestType: string;
+  operationType: string;
+  makerStaffId: string | null;
+  makerSubject: string | null;
+  makerStatus: string | null;
+  checkerStaffId: string | null;
+  checkerSubject: string | null;
+  checkerStatus: string | null;
+  decidedAt: string | null;
+  /** A `request.approved` audit event by the checker for this request. */
+  approvalAudited: boolean;
+  /** An `operation.execution.created` audit event by the checker for this operation. */
+  operationAudited: boolean;
+}
+
+export type ExecutionAuthorizationFailure =
+  | "authorization_operation_type_mismatch"
+  | "authorization_approval_missing"
+  | "authorization_self_approval"
+  | "authorization_actor_inactive"
+  | "authorization_evidence_missing";
+
+export type ExecutionAuthorizationResult =
+  | { ok: true }
+  | { ok: false; failureType: ExecutionAuthorizationFailure };
+
+export function evaluateExecutionAuthorization(
+  facts: ExecutionAuthorizationFacts
+): ExecutionAuthorizationResult {
+  const expected = (OPERATION_TYPE as Record<string, string | undefined>)[facts.requestType];
+  if (expected === undefined || expected !== facts.operationType) {
+    return { ok: false, failureType: "authorization_operation_type_mismatch" };
+  }
+  if (facts.checkerStaffId === null || facts.checkerSubject === null || facts.decidedAt === null) {
+    return { ok: false, failureType: "authorization_approval_missing" };
+  }
+  if (
+    facts.makerStaffId === null ||
+    facts.makerSubject === null ||
+    facts.makerStaffId === facts.checkerStaffId ||
+    facts.makerSubject === facts.checkerSubject
+  ) {
+    return { ok: false, failureType: "authorization_self_approval" };
+  }
+  if (facts.makerStatus !== "ACTIVE" || facts.checkerStatus !== "ACTIVE") {
+    return { ok: false, failureType: "authorization_actor_inactive" };
+  }
+  if (!facts.approvalAudited || !facts.operationAudited) {
+    return { ok: false, failureType: "authorization_evidence_missing" };
+  }
+  return { ok: true };
+}

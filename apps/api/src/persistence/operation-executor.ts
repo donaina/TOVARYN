@@ -17,6 +17,11 @@
 // moves RUNNING rows whose lease expired to UNKNOWN (`lease_expired`) for the
 // B17 operator path. Nothing is ever executed twice and nothing is retried.
 //
+// Before the adapter call, the worker re-checks the recorded approval
+// (evaluateExecutionAuthorization, issue #153): a checker distinct from the
+// maker, both active staff in this tenant, audited approval by that checker,
+// and a matching operation type. If it fails, nothing is sent.
+//
 // The stored command can contain personal data. It is read here and handed to
 // the adapter; it is never written to audit, outbox or logs.
 
@@ -27,6 +32,8 @@ import type { Pool, PoolClient } from "pg";
 import type { CbaAdapter } from "@tovaryn/contracts";
 
 import {
+  type ExecutionAuthorizationFacts,
+  evaluateExecutionAuthorization,
   classifyAdapterError,
   classifyAdapterStatus,
   type ExecutionClassification,
@@ -68,6 +75,7 @@ interface ClaimedOperation {
   requestType: string;
   customerReference: string | null;
   commandPayload: unknown;
+  authorization: ExecutionAuthorizationFacts;
 }
 
 interface Outcome extends ExecutionClassification {
@@ -97,6 +105,35 @@ UPDATE operation
    SET status = 'RUNNING', attempt_count = attempt_count + 1,
        claimed_by = $3, claimed_at = $4, started_at = $4, updated_at = $4
  WHERE id = $1 AND tenant_id = $2 AND status = 'PENDING' AND attempt_count = 0`;
+
+// Facts for the execution-time authorization re-check (issue #153), read in the
+// claim transaction. Staff rows are matched in the request's own tenant, and
+// the approval evidence must come from the recorded checker.
+const AUTHORIZATION_FACTS_SQL = `
+SELECT r.request_type,
+       maker.id::text           AS maker_staff_id,
+       maker.external_subject   AS maker_subject,
+       maker.status             AS maker_status,
+       checker.id::text         AS checker_staff_id,
+       checker.external_subject AS checker_subject,
+       checker.status           AS checker_status,
+       r.decided_at,
+       EXISTS (SELECT 1 FROM audit_event a
+                WHERE a.tenant_id = r.tenant_id AND a.action = 'request.approved'
+                  AND a.outcome = 'SUCCEEDED' AND a.actor_type = 'USER'
+                  AND a.actor_id = checker.external_subject
+                  AND a.resource_type = 'OPERATIONAL_REQUEST' AND a.resource_id = r.id::text)
+         AS approval_audited,
+       EXISTS (SELECT 1 FROM audit_event a
+                WHERE a.tenant_id = r.tenant_id AND a.action = 'operation.execution.created'
+                  AND a.outcome = 'SUCCEEDED' AND a.actor_type = 'USER'
+                  AND a.actor_id = checker.external_subject
+                  AND a.resource_type = 'OPERATION' AND a.resource_id = $3)
+         AS operation_audited
+  FROM operational_request r
+  LEFT JOIN staff_user maker   ON maker.id = r.created_by AND maker.tenant_id = r.tenant_id
+  LEFT JOIN staff_user checker ON checker.id = r.decided_by AND checker.tenant_id = r.tenant_id
+ WHERE r.id = $1 AND r.tenant_id = $2`;
 
 const RECOVER_SQL = `
 UPDATE operation
@@ -242,6 +279,32 @@ async function claimNext(
     const updated = await client.query(MARK_RUNNING_SQL, [row.id, options.tenantId, options.workerId, at]);
     if (updated.rowCount !== 1) return null;
 
+    const facts = await client.query<{
+      maker_staff_id: string | null;
+      maker_subject: string | null;
+      maker_status: string | null;
+      checker_staff_id: string | null;
+      checker_subject: string | null;
+      checker_status: string | null;
+      decided_at: Date | string | null;
+      approval_audited: boolean;
+      operation_audited: boolean;
+    }>(AUTHORIZATION_FACTS_SQL, [row.request_id, options.tenantId, row.id]);
+    const f = facts.rows[0];
+    const authorization: ExecutionAuthorizationFacts = {
+      requestType: row.request_type,
+      operationType: row.operation_type,
+      makerStaffId: f?.maker_staff_id ?? null,
+      makerSubject: f?.maker_subject ?? null,
+      makerStatus: f?.maker_status ?? null,
+      checkerStaffId: f?.checker_staff_id ?? null,
+      checkerSubject: f?.checker_subject ?? null,
+      checkerStatus: f?.checker_status ?? null,
+      decidedAt: f?.decided_at == null ? null : new Date(f.decided_at).toISOString(),
+      approvalAudited: f?.approval_audited === true,
+      operationAudited: f?.operation_audited === true
+    };
+
     await writeEvidence(
       client,
       options.tenantId,
@@ -260,7 +323,8 @@ async function claimNext(
       operationType: row.operation_type,
       requestType: row.request_type,
       customerReference: row.customer_reference,
-      commandPayload: row.command_payload
+      commandPayload: row.command_payload,
+      authorization
     };
   });
 }
@@ -451,15 +515,20 @@ export async function executePendingOperations(
     if (operation === null) break;
     summary.claimed += 1;
 
+    // Re-check the approval before anything is sent (issue #153).
+    const authorized = evaluateExecutionAuthorization(operation.authorization);
     const parsed = parseStoredCommand(
       operation.requestType,
       operation.customerReference,
       operation.commandPayload
     );
-    const outcome: Outcome = parsed.ok
-      ? await callAdapter(adapter, options.tenantId, parsed.command)
-      : // Nothing was sent: a request that cannot be executed is a definite failure.
-        { status: "FAILED", failureType: parsed.failureType, externalReference: null, link: null };
+    const outcome: Outcome = !authorized.ok
+      ? // Nothing was sent: an approval that no longer holds is a definite failure.
+        { status: "FAILED", failureType: authorized.failureType, externalReference: null, link: null }
+      : parsed.ok
+        ? await callAdapter(adapter, options.tenantId, parsed.command)
+        : // Nothing was sent: a request that cannot be executed is a definite failure.
+          { status: "FAILED", failureType: parsed.failureType, externalReference: null, link: null };
 
     const recorded = await recordOutcome(pool, options, sourceSystem, operation, outcome, now());
     if (recorded === "lost") summary.lostClaims += 1;

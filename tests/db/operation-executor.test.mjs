@@ -490,4 +490,103 @@ describe("operation executor (PostgreSQL)", { skip: !hasDatabase }, () => {
     assert.ok(!evidence.includes(SURNAME), "name leaked into evidence");
     assert.ok(!evidence.includes("mobile_no"), "command payload leaked into evidence");
   });
+
+  // ── Execution-time authorization re-check (issue #153) ────────────────────
+
+  const succeedingPhone = () =>
+    fakeAdapter({
+      changePhone: async (p) => ({ clientId: p.clientId, mobileNo: p.mobileNo, status: "SUCCEEDED", source })
+    });
+
+  async function expectRefused(operationId, requestId, adapterCalls, failureType) {
+    const op = await operationRow(operationId);
+    assert.equal(op.status, "FAILED");
+    assert.equal(op.failure_type, failureType);
+    assert.equal(op.attempt_count, 1, "claimed once, never retried");
+    assert.equal(adapterCalls.length, 0, "nothing was sent to the CBA");
+    assert.equal((await requestRow(requestId)).outcome_status, "FAILED");
+    const audit = await pool.query(
+      `SELECT after_state FROM audit_event WHERE resource_id = $1 AND action = 'operation.execution.failed'`,
+      [operationId]
+    );
+    assert.equal(audit.rows[0]?.after_state?.failure_type, failureType);
+  }
+
+  /** An approval written straight to the tables, bypassing the API and its audit. */
+  async function forgeApproval(deciderStaffId) {
+    const created = await service.create(
+      principal(MAKER, ["request.create"]),
+      TENANT,
+      { reasonCode: "SYNTHETIC", evidenceReference: "EVID-SYN-1", correlationId: null, customerId: "1001", newPhone: PHONE, requestType: "PHONE_CHANGE" },
+      idem("request.create", T_CREATE)
+    );
+    assert.equal(created.ok, true);
+    const requestId = created.state.requestId;
+    await pool.query(
+      `UPDATE operational_request SET status = 'APPROVED', decided_by = $2, decided_at = $3 WHERE id = $1`,
+      [requestId, deciderStaffId, T_APPROVE]
+    );
+    const operationId = "33333333-0000-0000-0000-000000000001";
+    await pool.query(
+      `INSERT INTO operation (id, tenant_id, request_id, operation_type, status, attempt_count, created_at, updated_at)
+       VALUES ($1, $2, $3, 'cba.client.change_phone', 'PENDING', 0, $4, $4)`,
+      [operationId, TENANT, requestId, T_APPROVE]
+    );
+    return { requestId, operationId };
+  }
+
+  it("a checker disabled after approving stops the execution before any CBA call", async () => {
+    const { requestId, operationId } = await phoneChange();
+    await pool.query(`UPDATE staff_user SET status = 'DISABLED' WHERE external_subject = $1`, [CHECKER]);
+    const { adapter, calls } = succeedingPhone();
+    const summary = await run(adapter);
+    assert.equal(summary.failed, 1);
+    await expectRefused(operationId, requestId, calls, "authorization_actor_inactive");
+  });
+
+  it("a disabled maker stops the execution too", async () => {
+    const { requestId, operationId } = await phoneChange();
+    await pool.query(`UPDATE staff_user SET status = 'DISABLED' WHERE external_subject = $1`, [MAKER]);
+    const { adapter, calls } = succeedingPhone();
+    await run(adapter);
+    await expectRefused(operationId, requestId, calls, "authorization_actor_inactive");
+  });
+
+  it("an approval written without the API's audit evidence is not executed", async () => {
+    const { requestId, operationId } = await forgeApproval("22222222-0000-0000-0000-000000000002");
+    const { adapter, calls } = succeedingPhone();
+    await run(adapter);
+    await expectRefused(operationId, requestId, calls, "authorization_evidence_missing");
+  });
+
+  it("a forged self-approval is not executed", async () => {
+    const { requestId, operationId } = await forgeApproval("22222222-0000-0000-0000-000000000001");
+    const { adapter, calls } = succeedingPhone();
+    await run(adapter);
+    await expectRefused(operationId, requestId, calls, "authorization_self_approval");
+  });
+
+  it("an approval with no recorded checker is not executed", async () => {
+    const { requestId, operationId } = await forgeApproval(null);
+    const { adapter, calls } = succeedingPhone();
+    await run(adapter);
+    await expectRefused(operationId, requestId, calls, "authorization_approval_missing");
+  });
+
+  it("an operation whose type no longer matches its request is not executed", async () => {
+    const { requestId, operationId } = await phoneChange();
+    await pool.query(`UPDATE operation SET operation_type = 'cba.client.create' WHERE id = $1`, [operationId]);
+    const { adapter, calls } = fakeAdapter({});
+    await run(adapter);
+    await expectRefused(operationId, requestId, calls, "authorization_operation_type_mismatch");
+  });
+
+  it("a checker in another tenant with the same staff id does not count", async () => {
+    const { requestId, operationId } = await phoneChange();
+    // Move the checker row to the other tenant: the request's tenant no longer has it.
+    await pool.query(`UPDATE staff_user SET tenant_id = $2 WHERE external_subject = $1`, [CHECKER, OTHER_TENANT]);
+    const { adapter, calls } = succeedingPhone();
+    await run(adapter);
+    await expectRefused(operationId, requestId, calls, "authorization_approval_missing");
+  });
 });
