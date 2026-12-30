@@ -418,3 +418,34 @@ export interface DocumentStoreError extends Error {
   name: "DocumentStoreError";
   type: DocumentStoreErrorType;
 }
+
+// ── Virus scanning (W4) ──────────────────────────────────────────────────────
+
+export type DocumentScanResult =
+  /** Nothing known was found. Not proof that the file is safe. */
+  | { verdict: "clean" }
+  | { verdict: "malware"; name: string }
+  /** Password-protected, or beyond the scanner's limits. */
+  | { verdict: "uncheckable"; name: string };
+
+export interface DocumentScannerStatus {
+  engine: string;
+  signatures: string;
+  signaturesAt: Date;
+}
+
+export interface DocumentScanner {
+  /** Rejects unless the scanner gave a definite answer. */
+  scan(_bytes: Uint8Array): Promise<DocumentScanResult>;
+  status(): Promise<DocumentScannerStatus>;
+  /** Rejects unless the scanner recognises known samples. */
+  selfCheck(): Promise<void>;
+}
+
+export type DocumentScannerErrorType = "unavailable" | "invalid_response" | "configuration";
+
+/** Told apart by `name`, like DocumentStoreError. */
+export interface DocumentScannerError extends Error {
+  name: "DocumentScannerError";
+  type: DocumentScannerErrorType;
+}

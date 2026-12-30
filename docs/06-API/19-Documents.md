@@ -11,12 +11,12 @@ last_updated: 2026-12-30
 
 # TOVARYN Documents API
 
-Step 1 of [document management r1](../11-Build-Packs/document-management/r1/README.md):
-create a document and send its file. The API answers 404 to all of it unless the
+Steps 1 and 2 of [document management r1](../11-Build-Packs/document-management/r1/README.md):
+create a document, send its file and have it scanned for viruses. The API answers 404 to all of it unless the
 deployment sets `TOVARYN_DOCUMENTS=on`.
 
-**Nobody can open an uploaded file yet.** It stays `SCANNING` until step 2 adds the
-virus scanner. Use made-up files only.
+**Nobody can open an uploaded file yet**, not even a clean one; that is step 3. Use
+made-up files only.
 
 ## Sending a document
 
@@ -26,6 +26,11 @@ virus scanner. Use made-up files only.
    customer or request it belongs to. The version starts as `AWAITING_CONTENT`.
 3. `PUT /documents/{documentId}/versions/{versionId}/content` with the raw file:
    PDF, JPEG or PNG, at most 10 MB. It answers 202 and the version becomes `SCANNING`.
+
+A separate worker then scans it. The version becomes `AVAILABLE`, `QUARANTINED` (a virus
+was found) or `REFUSED` (it could not be checked, usually because it has a password). It
+stays `SCANNING` for as long as there is no definite answer. A version with no file after
+24 hours becomes `ABANDONED`.
 
 After a 503 or a lost connection, send the same file again. If it had been saved, the
 answer is 200.
@@ -60,4 +65,7 @@ answer is 200.
 - Records `apps/api/src/persistence/document-service.ts`; routes `apps/api/src/http/document-routes.ts`.
 - Storage client `packages/document-store-s3`. `npm run test:documents` runs it against
   a real storage service and needs Docker.
+- Scanning `apps/api/src/persistence/document-scan.ts`; scanner client `packages/document-scanner`.
+  `npm run test:scanner` runs it against a real scanner and needs Docker.
+- Running it: `ops/runbooks/document-scan-worker.md`.
 - Settings: `.env.example`.
