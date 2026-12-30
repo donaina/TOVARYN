@@ -124,6 +124,11 @@ Migrations after the baseline:
   triggers unchanged (ticket B12.2a). B12.2b owns deletion/archival and still
   waits for the operator-role design and D15.
 
+- `0019_document.sql` — document types, documents, versions and links, and an
+  optional exact version on case evidence (W4.1). Holds no file contents. Seeds no
+  types. The database refuses deletion, replacing a stored file, skipping a state,
+  and an uploader checking their own file.
+
 `external_links` and CBA-owned field mapping are deliberately **absent** — they are
 CBA-derived (B05b) and wait for the B03 contract probes. See
 `docs/09-Implementation/22-CBA_Independent_Build_Sequence.md`.

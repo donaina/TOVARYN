@@ -44,7 +44,7 @@ New permissions are marked *new*. Grants are provisional, like the existing role
 - Linking needs permission to open both the document and the target record.
 - Attaching to a case as evidence needs `case.evidence`, and a closed case refuses it.
   `document.link` is needed too, unless the document is already linked to that case.
-- Only the person who created a version may send its file.
+- Only the person who created a version may send its file. To anyone else it answers 404.
 
 ## Services
 

@@ -10,8 +10,11 @@ import type { Pool } from "pg";
 
 import type { AppOptions } from "./app.js";
 import type { TokenVerifier } from "./auth/verify.js";
+import { dependencyFailureError } from "./http/errors.js";
+import type { DocumentsConfig } from "./documents-config.js";
 import { queryAuditEvents, recordAuditEvent } from "./persistence/audit-store.js";
 import { createCaseService } from "./persistence/case-store.js";
+import { createDocumentService } from "./persistence/document-service.js";
 import { createNotificationService } from "./persistence/notification-store.js";
 import { createOperationReadStore } from "./persistence/operation-read-store.js";
 import { createOperationResolutionService } from "./persistence/operation-resolution-service.js";
@@ -24,8 +27,9 @@ export function buildAppOptions(input: {
   verifier: TokenVerifier;
   pool?: Pool;
   cbaAdapter?: CbaAdapter;
+  documents?: DocumentsConfig;
 }): AppOptions {
-  const { verifier, pool, cbaAdapter } = input;
+  const { verifier, pool, cbaAdapter, documents } = input;
   const options: AppOptions = { cbaAdapter };
 
   if (cbaAdapter !== undefined) {
@@ -67,7 +71,28 @@ export function buildAppOptions(input: {
   options.staff = { verifier, store: createStaffStore(pool) };
   options.requestReasons = { verifier, store: createRequestReasonStore(pool) };
   options.metrics = { verifier, pool };
+  if (documents !== undefined) {
+    options.documents = {
+      verifier,
+      service: createDocumentService({ pool, ...documents, customerExists: customerLookup(cbaAdapter) })
+    };
+  }
   return options;
+}
+
+/** Says no only when the core banking system says no; any other failure is an error. */
+function customerLookup(cbaAdapter: CbaAdapter | undefined): (_tenantId: string, _customerId: string) => Promise<boolean> {
+  return async (tenantId, customerId) => {
+    if (cbaAdapter === undefined) throw dependencyFailureError();
+    try {
+      await cbaAdapter.readCustomer({ tenantId, customerId });
+      return true;
+    } catch (error) {
+      const type = (error as { type?: unknown } | null)?.type;
+      if (type === "not_found" || type === "validation") return false;
+      throw dependencyFailureError();
+    }
+  };
 }
 
 /** Loopback by default; a container sets API_HOST=0.0.0.0 behind its private network. */

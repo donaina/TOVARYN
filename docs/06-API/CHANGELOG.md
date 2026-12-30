@@ -1,5 +1,21 @@
 # TOVARYN API Changelog
 
+## mvp-read-and-status 0.16.0-draft — 2026-12-30
+
+Documents, step 1 (issue #191). Off unless `TOVARYN_DOCUMENTS=on`.
+
+Added:
+
+- `GET /api/v1/tenants/{tenantId}/document-types`, behind `document.view`.
+- `POST /api/v1/tenants/{tenantId}/documents` and
+  `PUT .../documents/{documentId}/versions/{versionId}/content`, behind
+  `document.upload`. See `19-Documents.md`.
+
+Changed:
+
+- Any request body over its limit now answers `413 BANKOS_PAYLOAD_TOO_LARGE`. It
+  used to answer `500`.
+
 ## mvp-read-and-status 0.15.0-draft — 2026-12-30
 
 Forms choose from lists instead of asking for codes (issue #185).

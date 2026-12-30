@@ -362,6 +362,15 @@ export function isApiError(value: unknown): value is ApiError {
   return value instanceof ApiError;
 }
 
+/** The body is larger than this route accepts. */
+export function payloadTooLargeError(): ApiError {
+  return new ApiError("BANKOS_PAYLOAD_TOO_LARGE", "validation", 413, "The request is larger than this service accepts.");
+}
+
+function bodyErrorType(value: unknown): unknown {
+  return typeof value === "object" && value !== null ? (value as { type?: unknown }).type : undefined;
+}
+
 /** True for body-parser/express JSON syntax failures. */
 export function isBodyParseError(value: unknown): boolean {
   return (
@@ -379,6 +388,7 @@ export function isBodyParseError(value: unknown): boolean {
 export function normalizeError(error: unknown): ApiError {
   if (isApiError(error)) return error;
   if (isBodyParseError(error)) return invalidJsonError();
+  if (bodyErrorType(error) === "entity.too.large") return payloadTooLargeError();
   return internalError();
 }
 

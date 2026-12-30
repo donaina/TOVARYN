@@ -1,64 +1,100 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://tovaryn.example.invalid/schemas/events/document-version-state.v0.1.schema.json",
-  "title": "Document version state changed (draft)",
-  "description": "Proposed internal event. Carries IDs and states only: never a title, file name, hash or content.",
+  "title": "Document version changed",
+  "description": "Internal event, in the platform's event envelope. Carries IDs and states only: never a title, file name, hash or content.",
   "type": "object",
   "additionalProperties": false,
-  "required": [
-    "event_id",
-    "event_type",
-    "version",
-    "occurred_at",
-    "tenant_id",
-    "document_id",
-    "document_version_id",
-    "content_state",
-    "check_state",
-    "correlation_id"
-  ],
   "properties": {
     "event_id": {
-      "type": "string"
+      "type": "string",
+      "format": "uuid"
     },
     "event_type": {
-      "const": "tovaryn.document.version_state_changed"
+      "const": "document.version.changed"
     },
-    "version": {
+    "event_version": {
       "const": "0.1"
     },
     "occurred_at": {
       "type": "string",
       "format": "date-time"
     },
-    "tenant_id": {
+    "producer": {
       "type": "string"
-    },
-    "document_id": {
-      "type": "string"
-    },
-    "document_version_id": {
-      "type": "string"
-    },
-    "content_state": {
-      "enum": [
-        "AWAITING_CONTENT",
-        "SCANNING",
-        "AVAILABLE",
-        "QUARANTINED",
-        "REFUSED",
-        "ABANDONED"
-      ]
-    },
-    "check_state": {
-      "enum": [
-        "UNVERIFIED",
-        "VERIFIED",
-        "REJECTED"
-      ]
     },
     "correlation_id": {
-      "type": "string"
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "causation_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "tenant_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "aggregate_type": {
+      "const": "DOCUMENT"
+    },
+    "aggregate_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "document_id",
+        "document_version_id",
+        "content_state",
+        "check_state"
+      ],
+      "properties": {
+        "document_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "document_version_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "content_state": {
+          "enum": [
+            "AWAITING_CONTENT",
+            "SCANNING",
+            "AVAILABLE",
+            "QUARANTINED",
+            "REFUSED",
+            "ABANDONED"
+          ]
+        },
+        "check_state": {
+          "enum": [
+            "UNVERIFIED",
+            "VERIFIED",
+            "REJECTED"
+          ]
+        }
+      }
     }
-  }
+  },
+  "required": [
+    "event_id",
+    "event_type",
+    "event_version",
+    "occurred_at",
+    "producer",
+    "correlation_id",
+    "causation_id",
+    "tenant_id",
+    "aggregate_type",
+    "aggregate_id",
+    "data"
+  ]
 }

@@ -17,6 +17,8 @@ import { mountCaseRoutes } from "./http/case-routes.js";
 import type { CaseRoutesOptions } from "./http/case-routes.js";
 import { mountDashboardRoutes } from "./http/dashboard-routes.js";
 import type { DashboardRoutesOptions } from "./http/dashboard-routes.js";
+import { mountDocumentRoutes } from "./http/document-routes.js";
+import type { DocumentRoutesOptions } from "./http/document-routes.js";
 import { mountCustomerRoutes } from "./http/customer-routes.js";
 import type { CustomerRoutesOptions } from "./http/customer-routes.js";
 import { mountStaffRoutes } from "./http/staff-routes.js";
@@ -88,6 +90,8 @@ export interface AppOptions {
    * authorize; leaving them unmounted is the honest default.
    */
   customers?: CustomerRoutesOptions;
+  /** W4.1. Documents, mounted only when TOVARYN_DOCUMENTS=on. */
+  documents?: DocumentRoutesOptions;
   /** Issue #179. The signed-in person and the staff directory. */
   staff?: StaffRoutesOptions;
   /**
@@ -232,6 +236,10 @@ export function createApp(options: AppOptions = {}): Express {
 
   if (options.customers !== undefined) {
     mountCustomerRoutes(app, { ...options.customers, onAuthDenied });
+  }
+
+  if (options.documents !== undefined) {
+    mountDocumentRoutes(app, { logger, ...options.documents, onAuthDenied });
   }
 
   if (options.staff !== undefined) {

@@ -168,6 +168,8 @@ test("the request creation endpoint returns the PENDING_APPROVAL status (ticket 
 test("operations that create or change state require an Idempotency-Key (governance §27)", () => {
   for (const { path, method, op } of operations()) {
     if (method === "get") continue;
+    // The file itself is the key: the same bytes replay, different bytes conflict.
+    if (op.operationId === "putDocumentContent") continue;
     const names = (op.parameters ?? []).map((p) => p.name);
     assert.ok(names.includes("Idempotency-Key"), `${method} ${path} does not require an Idempotency-Key`);
   }

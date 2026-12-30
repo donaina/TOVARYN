@@ -45,6 +45,8 @@ export const PERMISSIONS = [
   "staff.view",
   "audit.view",
   "audit.export",
+  "document.view",
+  "document.upload",
   "document.verify",
   "metrics.view",
   "partner.suspend",
@@ -64,9 +66,9 @@ export type Permission = (typeof PERMISSIONS)[number];
  * Enforcement reads `Principal.permissions`. Roles are only a way to derive them.
  */
 export const PROVISIONAL_ROLES = {
-  "staff.operations_officer": ["case.view", "case.create", "case.update", "case.comment", "case.evidence", "request.view", "request.create", "notification.view", "notification.send", "customer.read", "staff.view", "metrics.view"],
-  "staff.operations_manager": ["case.view", "case.assign", "case.update", "case.comment", "case.evidence", "case.close", "workflow.approve", "request.view", "request.assign", "customer.read", "operation.view", "operation.enquire", "operation.resolve", "notification.view", "notification.send", "staff.view", "metrics.view"],
-  "staff.compliance_officer": ["case.view", "case.comment", "case.evidence", "document.verify", "audit.view", "notification.view", "staff.view", "metrics.view"],
+  "staff.operations_officer": ["case.view", "case.create", "case.update", "case.comment", "case.evidence", "request.view", "request.create", "notification.view", "notification.send", "customer.read", "staff.view", "metrics.view", "document.view", "document.upload"],
+  "staff.operations_manager": ["case.view", "case.assign", "case.update", "case.comment", "case.evidence", "case.close", "workflow.approve", "request.view", "request.assign", "customer.read", "operation.view", "operation.enquire", "operation.resolve", "notification.view", "notification.send", "staff.view", "metrics.view", "document.view", "document.upload"],
+  "staff.compliance_officer": ["case.view", "case.comment", "case.evidence", "document.view", "document.verify", "audit.view", "notification.view", "staff.view", "metrics.view"],
   "staff.platform_administrator": PERMISSIONS
 } as const;
 
