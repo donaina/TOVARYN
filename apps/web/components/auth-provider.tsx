@@ -9,6 +9,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 
+import { getMe } from "../lib/api";
 import { fetchSession, startLogin, submitLogout } from "../lib/auth";
 import type { SessionInfo } from "../lib/auth";
 
@@ -22,6 +23,12 @@ interface AuthContextValue {
   subject: string | null;
   username: string | null;
   roles: string[];
+  /**
+   * May this person do it? Decides what is offered, never what is allowed: the
+   * API checks every call. False until known; true when it could not be read, so
+   * a failed check never hides someone's work.
+   */
+  can: (_permission: string) => boolean;
   login: (_returnTo?: string, _devUser?: "maker" | "checker") => void;
   logout: () => void;
   refresh: () => Promise<void>;
@@ -42,6 +49,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.clearInterval(timer);
   }, [refresh]);
 
+  const subject = session?.authenticated ? (session.subject ?? null) : null;
+  const [allowed, setAllowed] = useState<{ subject: string; permissions: readonly string[] | null } | null>(null);
+  useEffect(() => {
+    if (subject === null) return;
+    let current = true;
+    getMe().then(
+      (me) => { if (current) setAllowed({ subject, permissions: me.permissions }); },
+      () => { if (current) setAllowed({ subject, permissions: null }); }
+    );
+    return () => { current = false; };
+  }, [subject]);
+  const can = useCallback(
+    (permission: string) => allowed !== null && allowed.subject === subject && (allowed.permissions?.includes(permission) ?? true),
+    [allowed, subject]
+  );
+
   const value: AuthContextValue = {
     loading: session === null,
     isAuthenticated: session?.authenticated === true,
@@ -50,6 +73,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     subject: session?.subject ?? null,
     username: session?.username ?? null,
     roles: session?.roles ?? [],
+    can,
     login: startLogin,
     logout: submitLogout,
     refresh

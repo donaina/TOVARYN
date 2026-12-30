@@ -13,7 +13,7 @@ import { searchCustomers, type CustomerSearchResponse } from "@/lib/api";
 let last: { query: string; results: CustomerSearchResponse } | null = null;
 
 export default function CustomersPage() {
-  const { tenantId } = useStaff();
+  const { tenantId, can } = useStaff();
   const router = useRouter();
   const [query, setQuery] = useState(last?.query ?? "");
   const [found, setFound] = useState(last);
@@ -56,7 +56,7 @@ export default function CustomersPage() {
     <div className="page">
       <div className="head">
         <h1>Find a customer</h1>
-        <Link href="/onboarding/clients/create" className="btn">New customer</Link>
+        {can("request.create") && <Link href="/onboarding/clients/create" className="btn">New customer</Link>}
       </div>
       <form
         className="search"

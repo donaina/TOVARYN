@@ -84,6 +84,31 @@ export function generateIdempotencyKey(): string {
   return `pc-${hex}`;
 }
 
+// ============================================================================
+// The signed-in person and their colleagues (issue #179)
+// ============================================================================
+
+export interface Me {
+  subject: string;
+  tenant_id: string | null;
+  display_name: string | null;
+  permissions: string[];
+}
+
+export interface StaffMember {
+  subject: string;
+  display_name: string;
+}
+
+export async function getMe(): Promise<Me> {
+  return request<Me>("/api/v1/me");
+}
+
+export async function listStaff(tenantId: string): Promise<StaffMember[]> {
+  const body = await request<{ items: StaffMember[] }>(`/api/v1/tenants/${encodeURIComponent(tenantId)}/staff`);
+  return body.items;
+}
+
 export interface CustomerSummary {
   id: string;
   display_name: string;
@@ -342,6 +367,9 @@ export interface OperationalRequestDetail extends OperationalRequest {
   request_type: string;
   version: number;
   maker: { subject: string; display_name: string };
+  /** Why the maker asked. Null when it was never recorded. */
+  reason_code: string | null;
+  assignee_subject: string | null;
   /** Absent when the caller may not read customers. */
   customer_reference?: string | null;
   /** Absent when the caller may not read customers; null when nothing can be executed. */
@@ -442,31 +470,6 @@ export interface SavingsApplicationRejectionReceipt {
   correlation_id?: string;
 }
 
-export interface SavingsApplicationAssignment {
-  expected_version: number;
-  assignee_subject: string;
-}
-
-export interface SavingsApplicationAssignmentReceipt {
-  request_id: string;
-  status: "PENDING_APPROVAL";
-  request_version: number;
-  assignee_subject: string;
-  correlation_id?: string;
-}
-
-export interface SavingsApplicationWithdrawal {
-  expected_version: number;
-  reason?: string;
-}
-
-export interface SavingsApplicationWithdrawalReceipt {
-  request_id: string;
-  status: "CANCELLED";
-  request_version: number;
-  correlation_id?: string;
-}
-
 export async function createSavingsApplication(
   body: SavingsApplicationCreate,
   idempotencyKey: string
@@ -509,42 +512,6 @@ export async function rejectSavingsApplication(
 ): Promise<SavingsApplicationRejectionReceipt> {
   return request<SavingsApplicationRejectionReceipt>(
     `/api/v1/savings-applications/${encodeURIComponent(requestId)}/reject`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Idempotency-Key": idempotencyKey,
-      },
-      body: JSON.stringify(body),
-    }
-  );
-}
-
-export async function assignSavingsApplication(
-  requestId: string,
-  body: SavingsApplicationAssignment,
-  idempotencyKey: string
-): Promise<SavingsApplicationAssignmentReceipt> {
-  return request<SavingsApplicationAssignmentReceipt>(
-    `/api/v1/savings-applications/${encodeURIComponent(requestId)}/assign`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Idempotency-Key": idempotencyKey,
-      },
-      body: JSON.stringify(body),
-    }
-  );
-}
-
-export async function withdrawSavingsApplication(
-  requestId: string,
-  body: SavingsApplicationWithdrawal,
-  idempotencyKey: string
-): Promise<SavingsApplicationWithdrawalReceipt> {
-  return request<SavingsApplicationWithdrawalReceipt>(
-    `/api/v1/savings-applications/${encodeURIComponent(requestId)}/withdraw`,
     {
       method: "POST",
       headers: {
@@ -614,12 +581,13 @@ export interface DashboardCounts {
 
 export async function listCases(
   tenantId: string,
-  query: { status?: string; case_type?: string; assignee_subject?: string; limit?: number; cursor?: string } = {}
+  query: { status?: string; case_type?: string; assignee_subject?: string; customer_reference?: string; limit?: number; cursor?: string } = {}
 ): Promise<CasePage> {
   const params = new URLSearchParams();
   if (query.status) params.set("status", query.status);
   if (query.case_type) params.set("case_type", query.case_type);
   if (query.assignee_subject) params.set("assignee_subject", query.assignee_subject);
+  if (query.customer_reference) params.set("customer_reference", query.customer_reference);
   if (query.limit !== undefined) params.set("limit", String(query.limit));
   if (query.cursor) params.set("cursor", query.cursor);
   // Cases use the { data, page } envelope, unlike the request queue's { items }.
@@ -785,31 +753,6 @@ export interface OnboardingRejectionReceipt {
   correlation_id?: string;
 }
 
-export interface OnboardingAssignment {
-  expected_version: number;
-  assignee_subject: string;
-}
-
-export interface OnboardingAssignmentReceipt {
-  request_id: string;
-  status: "PENDING_APPROVAL";
-  request_version: number;
-  assignee_subject: string;
-  correlation_id?: string;
-}
-
-export interface OnboardingWithdrawal {
-  expected_version: number;
-  reason?: string;
-}
-
-export interface OnboardingWithdrawalReceipt {
-  request_id: string;
-  status: "CANCELLED";
-  request_version: number;
-  correlation_id?: string;
-}
-
 export async function createOnboardingClient(
   body: ClientOnboardingCreate,
   idempotencyKey: string
@@ -863,42 +806,6 @@ export async function rejectOnboardingClient(
   );
 }
 
-export async function assignOnboardingClient(
-  requestId: string,
-  body: OnboardingAssignment,
-  idempotencyKey: string
-): Promise<OnboardingAssignmentReceipt> {
-  return request<OnboardingAssignmentReceipt>(
-    `/api/v1/onboarding/clients/${encodeURIComponent(requestId)}/assign`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Idempotency-Key": idempotencyKey,
-      },
-      body: JSON.stringify(body),
-    }
-  );
-}
-
-export async function withdrawOnboardingClient(
-  requestId: string,
-  body: OnboardingWithdrawal,
-  idempotencyKey: string
-): Promise<OnboardingWithdrawalReceipt> {
-  return request<OnboardingWithdrawalReceipt>(
-    `/api/v1/onboarding/clients/${encodeURIComponent(requestId)}/withdraw`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Idempotency-Key": idempotencyKey,
-      },
-      body: JSON.stringify(body),
-    }
-  );
-}
-
 // ============================================================================
 // Decisions by request type
 // ============================================================================
@@ -914,14 +821,36 @@ export const REQUEST_TYPES: Record<
   string,
   {
     label: string;
+    /** Where this type's own assign and withdraw routes live. */
+    path: string;
     approve: (_id: string, _body: { expected_version: number; decision_note: string }, _key: string) => Promise<DecisionReceipt>;
     reject: (_id: string, _body: { expected_version: number; decision_note: string }, _key: string) => Promise<DecisionReceipt>;
   }
 > = {
-  PHONE_CHANGE: { label: "Phone number change", approve: approvePhoneChangeRequest, reject: rejectPhoneChangeRequest },
-  ONBOARDING_CLIENT: { label: "New customer", approve: approveOnboardingClient, reject: rejectOnboardingClient },
-  SAVINGS_APPLICATION: { label: "Savings application", approve: approveSavingsApplication, reject: rejectSavingsApplication }
+  PHONE_CHANGE: { label: "Phone number change", path: "phone-change-requests", approve: approvePhoneChangeRequest, reject: rejectPhoneChangeRequest },
+  ONBOARDING_CLIENT: { label: "New customer", path: "onboarding/clients", approve: approveOnboardingClient, reject: rejectOnboardingClient },
+  SAVINGS_APPLICATION: { label: "Savings application", path: "savings-applications", approve: approveSavingsApplication, reject: rejectSavingsApplication }
 };
+
+export interface RequestMoves {
+  assign: { expected_version: number; assignee_subject: string };
+  withdraw: { expected_version: number; reason?: string };
+}
+
+/** Assign or withdraw on the request's own type of route. */
+export async function moveRequest<A extends keyof RequestMoves>(
+  type: string,
+  requestId: string,
+  action: A,
+  body: RequestMoves[A],
+  idempotencyKey: string
+): Promise<{ request_id: string; status: string; request_version: number }> {
+  return request(`/api/v1/${REQUEST_TYPES[type].path}/${encodeURIComponent(requestId)}/${action}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+    body: JSON.stringify(body)
+  });
+}
 
 export function requestTypeLabel(type: string): string {
   return REQUEST_TYPES[type]?.label ?? type;

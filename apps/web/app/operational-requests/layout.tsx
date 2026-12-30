@@ -20,11 +20,11 @@ import { ApprovalsContext, type Approvals } from "./approvals";
 const WAITING = { status: "PENDING_APPROVAL" };
 
 export default function ApprovalsLayout({ children }: { children: ReactNode }) {
-  const { tenantId, subject } = useStaff();
+  const { tenantId, subject, can } = useStaff();
   const open = useParams().requestId as string | undefined;
 
   const { data, loading, error, setData } = useLoad<OperationalRequestPage>(
-    tenantId,
+    can("request.view") ? tenantId : null,
     () => listOperationalRequests(tenantId as string, WAITING),
     "The waiting requests could not be loaded."
   );

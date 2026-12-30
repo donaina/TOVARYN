@@ -92,7 +92,7 @@ export interface WorkflowError {
  * live here rather than widening `WorkflowErrorCode`, so the pure state machine
  * keeps its narrow contract.
  */
-export type WorkflowServiceErrorCode = WorkflowErrorCode | "not_found" | "unknown_actor";
+export type WorkflowServiceErrorCode = WorkflowErrorCode | "not_found" | "unknown_actor" | "unknown_assignee";
 
 export interface WorkflowServiceError {
   code: WorkflowServiceErrorCode;

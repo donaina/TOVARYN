@@ -58,6 +58,9 @@ export interface RequestDetail {
   updatedAt: string;
   resolvedAt: string | null;
   evidenceReference: string | null;
+  /** Why the maker asked. Null when it was never recorded. */
+  reasonCode: string | null;
+  assigneeSubject: string | null;
   /** Latest operation, when one exists. Never a CBA payload. */
   operationId: string | null;
   externalReference: string | null;

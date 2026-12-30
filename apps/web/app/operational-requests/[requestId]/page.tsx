@@ -6,15 +6,18 @@ import { useEffect, useState } from "react";
 
 import { useCustomerNames } from "@/components/customer-names";
 import { useAttempt, useLoad, useStaff } from "@/components/hooks";
+import { AssignTo, useColleagues } from "@/components/staff";
 import { Alert, Field, Pair, Sign, Tile, errorText, isSignedOut, requestState } from "@/components/ui";
 import {
   REQUEST_TYPES,
   getOperationalRequest,
   listSavingsProducts,
+  moveRequest,
   requestTypeLabel,
   type OperationalRequestDetail,
+  type RequestMoves,
 } from "@/lib/api";
-import { day, masked, when, words } from "@/lib/format";
+import { day, masked, reason, when, words } from "@/lib/format";
 import { useApprovals } from "../approvals";
 
 /** What the maker asks for, as one sentence. */
@@ -60,7 +63,8 @@ function Outcome({ request }: { request: OperationalRequestDetail }) {
 }
 
 export default function OperationalRequestDetailPage() {
-  const { tenantId, subject } = useStaff();
+  const { tenantId, subject, can } = useStaff();
+  const colleagues = useColleagues();
   const router = useRouter();
   const requestId = useParams().requestId as string | undefined;
   const approvals = useApprovals();
@@ -79,11 +83,16 @@ export default function OperationalRequestDetailPage() {
   const [deciding, setDeciding] = useState<"approve" | "reject" | null>(null);
   const [decision, setDecision] = useState<"approve" | "reject" | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [why, setWhy] = useState("");
+  const [moving, setMoving] = useState(false);
+  const [moveProblem, setMoveProblem] = useState<string | null>(null);
 
   useEffect(() => {
     setNote("");
     setDecision(null);
     setProblem(null);
+    setWhy("");
+    setMoveProblem(null);
   }, [requestId]);
 
   // The name helps the checker, but the product number alone is enough to go on.
@@ -128,6 +137,7 @@ export default function OperationalRequestDetailPage() {
   // Why this person cannot decide, or null when they can.
   let blocked: string | null = null;
   if (mine) blocked = "You submitted this request, so someone else must decide it.";
+  else if (!can("workflow.approve")) blocked = "You can read this request, but your role does not decide requests.";
   else if (type === undefined) blocked = "This type of request cannot be decided here.";
   else if (command === undefined) blocked = "You do not have access to the customer details, so you cannot decide this request.";
 
@@ -162,6 +172,33 @@ export default function OperationalRequestDetailPage() {
           return;
         }
         setProblem(errorText(err, "Your decision was not saved. Try again."));
+      }
+    );
+  };
+
+  /** Hand the request to a colleague, or take it back before anyone decides. */
+  const move = <A extends keyof RequestMoves>(action: A, body: RequestMoves[A]) => {
+    setMoveProblem(null);
+    setMoving(true);
+    moveRequest(request.request_type, request.id, action, body, attempt.keyFor([request.id, action, body])).then(
+      async () => {
+        attempt.done();
+        if (action === "withdraw") approvals?.markDecided(request.id, "CANCELLED");
+        await reload();
+        setMoving(false);
+      },
+      (err) => {
+        setMoving(false);
+        if (isSignedOut(err)) {
+          router.push("/login");
+          return;
+        }
+        if ((err as { code?: string }).code === "BANKOS_RESOURCE_VERSION_CONFLICT") {
+          setMoveProblem("Someone else changed this request. It has been reloaded; check it and try again.");
+          void reload();
+          return;
+        }
+        setMoveProblem(errorText(err, "This was not saved. Try again."));
       }
     );
   };
@@ -210,7 +247,9 @@ export default function OperationalRequestDetailPage() {
             </Link>
           </Tile>
         )}
+        <Tile label="Reason">{request.reason_code ? reason(request.reason_code) : "Not recorded"}</Tile>
         <Tile label="Evidence">{request.evidence_reference ?? "None"}</Tile>
+        {request.assignee_subject !== null && <Tile label="Assigned to">{colleagues.nameOf(request.assignee_subject)}</Tile>}
       </dl>
 
       {(waiting || decision !== null) && (
@@ -270,6 +309,38 @@ export default function OperationalRequestDetailPage() {
             )}
           </div>
         </section>
+      )}
+
+      {waiting && decision === null && type !== undefined && (mine || can("request.assign")) && (
+        <div style={{ marginTop: 20 }}>
+          {moveProblem && <Alert>{moveProblem}</Alert>}
+          {can("request.assign") && (
+            <details>
+              <summary>{request.assignee_subject === null ? "Assign to a colleague" : "Assign to someone else"}</summary>
+              <AssignTo
+                key={`${request.id}/${request.assignee_subject}`}
+                colleagues={colleagues}
+                except={[request.maker.subject, request.assignee_subject]}
+                busy={moving || deciding !== null}
+                onAssign={(assignee_subject) => move("assign", { expected_version: request.version, assignee_subject })}
+              />
+            </details>
+          )}
+          {mine && (
+            <details>
+              <summary>Withdraw this request</summary>
+              <div className="stack">
+                <p>Nobody will be able to approve it afterwards. If it is needed again, submit a new one.</p>
+                <Field id="withdraw_reason" label="Why? (optional)" value={why} onChange={setWhy} disabled={moving}
+                  hint="Leave out customer details. This is kept in the audit record." />
+                <button type="button" className="btn" disabled={moving}
+                  onClick={() => move("withdraw", { expected_version: request.version, ...(why.trim() ? { reason: why.trim() } : {}) })}>
+                  {moving ? "Withdrawing…" : "Withdraw request"}
+                </button>
+              </div>
+            </details>
+          )}
+        </div>
       )}
 
       <details style={{ marginTop: 20 }}>

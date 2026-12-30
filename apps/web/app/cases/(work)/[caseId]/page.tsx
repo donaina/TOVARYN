@@ -5,6 +5,7 @@ import { useCallback, useContext, useEffect, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { useCustomerNames } from "@/components/customer-names";
 import { useAttempt, useStaff } from "@/components/hooks";
+import { AssignTo, useColleagues } from "@/components/staff";
 import { Alert, Field, Pair, Tile, errorText, isSignedOut } from "@/components/ui";
 import {
   getCase,
@@ -29,7 +30,8 @@ const NEXT_STEPS: Record<string, { status: string; label: string }[]> = {
 };
 
 export default function CaseDetailPage() {
-  const { tenantId, subject } = useStaff();
+  const { tenantId, subject, can } = useStaff();
+  const colleagues = useColleagues();
   const list = useContext(CasesContext);
   const router = useRouter();
   const params = useParams();
@@ -44,7 +46,6 @@ export default function CaseDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const [assignee, setAssignee] = useState("");
   const [resolution, setResolution] = useState("");
   const [comment, setComment] = useState("");
   const [reference, setReference] = useState("");
@@ -78,7 +79,6 @@ export default function CaseDetailPage() {
     setLoading(true);
     setError(null);
     setItem(null);
-    setAssignee("");
     setResolution("");
     setComment("");
     setReference("");
@@ -117,7 +117,7 @@ export default function CaseDetailPage() {
   if (loading) return <article>{back}<p className="muted">Loading case…</p></article>;
   if (!item || tenantId === null) return <article>{back}{errorBox}</article>;
 
-  const person = (id: string) => (id === subject ? "You" : id);
+  const person = colleagues.nameOf;
 
   async function run<A extends keyof CaseActionBodies>(action: A, body: CaseActionBodies[A]) {
     if (item === null || tenantId === null) return null;
@@ -144,7 +144,6 @@ export default function CaseDetailPage() {
     if (updated === null) return;
     setItem(updated as CaseWire);
     list?.update(updated as CaseWire);
-    setAssignee("");
     setResolution("");
   };
 
@@ -189,8 +188,8 @@ export default function CaseDetailPage() {
   const open = !closed && item.status !== "RESOLVED";
   const version = { expected_version: item.version };
 
-  const button = (label: string, onClick: () => void, primary = false, disabled = false) => (
-    <button type="button" className={primary ? "btn primary" : "btn"} disabled={busy || disabled} onClick={onClick}>{label}</button>
+  const button = (label: string, onClick: () => void, primary = false) => (
+    <button type="button" className={primary ? "btn primary" : "btn"} disabled={busy} onClick={onClick}>{label}</button>
   );
   const moreEntries = (kind: "comments" | "evidence") => {
     const cursor = kind === "comments" ? commentCursor : evidenceCursor;
@@ -217,14 +216,14 @@ export default function CaseDetailPage() {
       {errorBox}
 
       <section aria-label="Actions" className="row" style={{ marginTop: 22 }}>
-        {(NEXT_STEPS[item.status] ?? []).map((step, i) => (
+        {can("case.update") && (NEXT_STEPS[item.status] ?? []).map((step, i) => (
           <span key={step.status}>
             {button(step.label, () => void change("status", { status: step.status, ...version }), i === 0 && item.status !== "RESOLVED" && item.status !== "IN_PROGRESS")}
           </span>
         ))}
-        {item.status === "RESOLVED" && button("Close case", () => void change("close", version), true)}
-        {closed && button("Reopen case", () => void change("reopen", version))}
-        {open && subject !== null && item.assignee_subject !== subject &&
+        {item.status === "RESOLVED" && can("case.close") && button("Close case", () => void change("close", version), true)}
+        {closed && can("case.close") && button("Reopen case", () => void change("reopen", version))}
+        {open && can("case.assign") && subject !== null && item.assignee_subject !== subject &&
           button("Assign to me", () => void change("assign", { assignee_subject: subject, ...version }))}
       </section>
 
@@ -246,20 +245,27 @@ export default function CaseDetailPage() {
 
       {open && (
         <div style={{ marginTop: 20 }}>
-          <details>
-            <summary>Resolve this case</summary>
-            <div className="stack">
-              <Field id="resolution" label="How was it resolved?" value={resolution} onChange={setResolution} rows={3} />
-              {button("Resolve case", resolve, true)}
-            </div>
-          </details>
-          <details>
-            <summary>Assign to someone else</summary>
-            <div className="stack">
-              <Field id="assignee" label="Their staff ID" value={assignee} onChange={setAssignee} />
-              {button("Assign", () => void change("assign", { assignee_subject: assignee.trim(), ...version }), false, !assignee.trim())}
-            </div>
-          </details>
+          {can("case.update") && (
+            <details>
+              <summary>Resolve this case</summary>
+              <div className="stack">
+                <Field id="resolution" label="How was it resolved?" value={resolution} onChange={setResolution} rows={3} />
+                {button("Resolve case", resolve, true)}
+              </div>
+            </details>
+          )}
+          {can("case.assign") && (
+            <details>
+              <summary>Assign to someone else</summary>
+              <AssignTo
+                key={`${item.id}/${item.assignee_subject}`}
+                colleagues={colleagues}
+                except={[item.assignee_subject, subject]}
+                busy={busy}
+                onAssign={(assignee_subject) => void change("assign", { assignee_subject, ...version })}
+              />
+            </details>
+          )}
         </div>
       )}
 
@@ -273,7 +279,7 @@ export default function CaseDetailPage() {
           </div>
         ))}
         {commentCursor !== null && <div style={{ marginTop: 14 }}>{button("Load more comments", () => moreEntries("comments"))}</div>}
-        {!closed && (
+        {!closed && can("case.comment") && (
           <div className="stack" style={{ marginTop: 20 }}>
             <Field id="comment" label="Add a comment" value={comment} onChange={setComment} rows={3} />
             {button("Add comment", () => void addComment())}
@@ -292,7 +298,7 @@ export default function CaseDetailPage() {
           </div>
         ))}
         {evidenceCursor !== null && <div style={{ marginTop: 14 }}>{button("Load more evidence", () => moreEntries("evidence"))}</div>}
-        {!closed && (
+        {!closed && can("case.evidence") && (
           <details style={{ marginTop: 10 }}>
             <summary>Add evidence to this case</summary>
             <div className="stack">

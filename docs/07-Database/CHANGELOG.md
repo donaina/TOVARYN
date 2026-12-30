@@ -1,5 +1,13 @@
 # TOVARYN Database Changelog
 
+## 0016_request_reason — 2026-12-30
+
+Issue #179.
+
+- `operational_request.reason_code`: why the maker asked. Older rows take it from
+  their own `request.created` audit event; rows without one stay NULL.
+- `case_record_customer_idx` for a customer's cases, newest first.
+
 ## v1.8.1-draft — 2026-10-23
 
 Corrected retention eligibility to use ingestion time (ticket B12.2a.1, issue

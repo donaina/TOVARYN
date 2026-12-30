@@ -40,6 +40,8 @@ export function workflowErrorToApiError(error: WorkflowServiceError): ApiError {
       return notTheMakerError();
     case "unknown_actor":
       return unprovisionedActorError();
+    case "unknown_assignee":
+      return validationError([{ field: "assignee_subject", code: "unknown_staff", message: error.message }]);
     // Storage failures raised while loading or committing.
     case "not_found":
       return requestNotFoundError();

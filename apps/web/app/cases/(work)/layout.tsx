@@ -26,7 +26,7 @@ function deadline(item: CaseWire): { text: string; late: boolean } {
 }
 
 export default function CasesLayout({ children }: { children: ReactNode }) {
-  const { tenantId } = useStaff();
+  const { tenantId, can } = useStaff();
   const open = useParams().caseId as string | undefined;
   const [status, setStatus] = useState("");
   const [more, setMore] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
@@ -66,7 +66,7 @@ export default function CasesLayout({ children }: { children: ReactNode }) {
         <section className="split-list" aria-label="Cases">
           <div className="list-head">
             <h1>Cases</h1>
-            <Link href="/cases/create" className="btn primary" style={{ width: "100%", margin: "16px 0" }}>Open a case</Link>
+            {can("case.create") && <Link href="/cases/create" className="btn primary" style={{ width: "100%", margin: "16px 0" }}>Open a case</Link>}
             <Field id="status" label="Show" value={status} onChange={setStatus} options={CHOICES} />
           </div>
           {loading && <p className="list-foot muted">Loading cases…</p>}

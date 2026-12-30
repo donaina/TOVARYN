@@ -56,6 +56,8 @@ import {
   type CaseQueryable
 } from "./case-support.js";
 import { withIdempotency } from "./idempotency-store.js";
+import { UNKNOWN_ASSIGNEE_MESSAGE } from "../domain/staff.js";
+import { findActiveStaff } from "./staff-store.js";
 
 const CASE_COLUMNS = `
   c.id, c.tenant_id, c.case_type, c.status, c.priority, c.summary,
@@ -311,6 +313,11 @@ async function commandInClient(
   }
   const next = decided.state;
 
+  // After the rules, so a refused caller learns nothing about staff.
+  if (cmd.type === "assign" && (await findActiveStaff(client, tenantId, cmd.assigneeSubject)) === null) {
+    throw new CaseRuleError({ code: "unknown_assignee", message: UNKNOWN_ASSIGNEE_MESSAGE });
+  }
+
   const { rowCount } = await client.query(COMMIT_SQL, [
     next.caseId,
     next.tenantId,
@@ -474,6 +481,7 @@ export function createCaseService(pool: Pool): CaseService {
       add("c.status", query.status);
       add("c.case_type", query.caseType);
       add("c.assignee_subject", query.assigneeSubject);
+      add("c.customer_reference", query.customerReference);
 
       if (query.cursor !== undefined && query.cursor !== null) {
         const at = values.length + 1;

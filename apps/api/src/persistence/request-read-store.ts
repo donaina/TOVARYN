@@ -40,6 +40,8 @@ interface DetailRow {
   updated_at: Date;
   resolved_at: Date | null;
   evidence_reference: string | null;
+  reason_code: string | null;
+  assignee_subject: string | null;
   operation_id: string | null;
   external_reference: string | null;
 }
@@ -76,6 +78,8 @@ SELECT r.id,
        r.updated_at,
        r.resolved_at,
        r.evidence_reference,
+       r.reason_code,
+       r.assignee_subject,
        op.id AS operation_id,
        op.external_reference
   FROM operational_request r
@@ -130,6 +134,8 @@ function toDetail(row: DetailRow): RequestDetail {
     updatedAt: row.updated_at.toISOString(),
     resolvedAt: iso(row.resolved_at),
     evidenceReference: row.evidence_reference,
+    reasonCode: row.reason_code,
+    assigneeSubject: row.assignee_subject,
     operationId: row.operation_id,
     externalReference: row.external_reference
   };

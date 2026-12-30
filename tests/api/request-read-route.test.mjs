@@ -50,6 +50,8 @@ function detail(overrides = {}) {
     updatedAt: UPDATED,
     resolvedAt: null,
     evidenceReference: null,
+    reasonCode: "customer_request",
+    assigneeSubject: null,
     operationId: null,
     externalReference: null,
     ...overrides
@@ -209,6 +211,8 @@ test("detail returns only the documented request fields and latest operation ref
       maker: { subject: "staff-9", display_name: "Synthetic Maker" },
       status: "PENDING_APPROVAL",
       outcome_status: "UNKNOWN",
+      reason_code: "customer_request",
+      assignee_subject: null,
       created_at: AT,
       updated_at: UPDATED,
       evidence_reference: "doc-ref-synthetic-1",
@@ -224,7 +228,6 @@ test("detail returns only the documented request fields and latest operation ref
       "branch_reference",
       "account_reference",
       "decision_note",
-      "assignee_subject",
       "sla_due_at"
     ]) {
       assert.equal(forbidden in body, false, `${forbidden} leaked into the detail response`);

@@ -8,13 +8,13 @@ import { errorText, isSignedOut } from "@/components/ui";
 import { generateIdempotencyKey } from "@/lib/api";
 
 /** The signed-in person, sending anyone else to sign in. */
-export function useStaff(): { tenantId: string | null; subject: string | null } {
-  const { isAuthenticated, tenantId, subject } = useAuth();
+export function useStaff(): { tenantId: string | null; subject: string | null; can: (_permission: string) => boolean } {
+  const { isAuthenticated, tenantId, subject, can } = useAuth();
   const router = useRouter();
   useEffect(() => {
     if (!isAuthenticated) router.push("/login");
   }, [isAuthenticated, router]);
-  return isAuthenticated ? { tenantId, subject } : { tenantId: null, subject: null };
+  return isAuthenticated ? { tenantId, subject, can } : { tenantId: null, subject: null, can };
 }
 
 export interface Loaded<T> {

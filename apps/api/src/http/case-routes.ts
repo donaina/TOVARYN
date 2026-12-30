@@ -83,7 +83,7 @@ export interface CaseRoutesOptions {
   onAuthDenied?: (_reason: string) => void;
 }
 
-const QUERY_FIELDS = new Set(["limit", "cursor", "status", "case_type", "assignee_subject"]);
+const QUERY_FIELDS = new Set(["limit", "cursor", "status", "case_type", "assignee_subject", "customer_reference"]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
 
@@ -170,6 +170,15 @@ function parseListQuery(req: Request): ParsedList | ErrorDetail[] {
     });
   }
 
+  const customerReference = singleValue(source, "customer_reference", details);
+  if (customerReference !== undefined && (customerReference === "" || customerReference.length > 200)) {
+    details.push({
+      field: "customer_reference",
+      code: "invalid",
+      message: "customer_reference must be 1-200 characters."
+    });
+  }
+
   const cursorRaw = singleValue(source, "cursor", details);
   let cursor: CaseCursor | null = null;
   if (cursorRaw !== undefined) {
@@ -188,12 +197,14 @@ function parseListQuery(req: Request): ParsedList | ErrorDetail[] {
       cursor,
       ...(status === undefined ? {} : { status }),
       ...(caseType === undefined ? {} : { caseType }),
-      ...(assigneeSubject === undefined ? {} : { assigneeSubject })
+      ...(assigneeSubject === undefined ? {} : { assigneeSubject }),
+      ...(customerReference === undefined ? {} : { customerReference })
     },
     filters: {
       ...(status === undefined ? {} : { status }),
       ...(caseType === undefined ? {} : { case_type: caseType }),
-      ...(assigneeSubject === undefined ? {} : { assignee_subject: assigneeSubject })
+      ...(assigneeSubject === undefined ? {} : { assignee_subject: assigneeSubject }),
+      ...(customerReference === undefined ? {} : { customer_reference: customerReference })
     }
   };
 }
@@ -492,6 +503,8 @@ function toApiError(error: CaseServiceError): ApiError {
       return validationError([{ field: "assignee_subject", code: "required", message: error.message }]);
     case "unknown_actor":
       return unprovisionedActorError();
+    case "unknown_assignee":
+      return validationError([{ field: "assignee_subject", code: "unknown_staff", message: error.message }]);
     case "link_target_not_found":
       return requestNotFoundError();
     case "case_closed":

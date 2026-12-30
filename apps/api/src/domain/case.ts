@@ -238,6 +238,7 @@ export type CaseServiceErrorCode =
   | CaseErrorCode
   | "not_found"
   | "unknown_actor"
+  | "unknown_assignee"
   | "link_target_not_found"
   // B25b annotations (internal comments and evidence references)
   | "case_closed"
@@ -477,6 +478,7 @@ export interface CaseQuery {
   status?: CaseStatus;
   caseType?: string;
   assigneeSubject?: string;
+  customerReference?: string;
   limit: number;
   cursor?: CaseCursor | null;
 }

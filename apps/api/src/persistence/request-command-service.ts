@@ -39,6 +39,8 @@ import {
   RequestWorkflowRuleError,
   UnknownActorError
 } from "./request-workflow-store.js";
+import { UNKNOWN_ASSIGNEE_MESSAGE } from "../domain/staff.js";
+import { findActiveStaff } from "./staff-store.js";
 
 export interface CreateRequestInput {
   /** CBA client reference. Null when the request creates the client (onboarding). */
@@ -321,10 +323,10 @@ export function createRequestCommandService(pool: Pool): RequestCommandService {
               `INSERT INTO operational_request (
                  id, tenant_id, request_type, customer_reference, status, outcome_status,
                  priority, created_by, created_at, updated_at, evidence_reference, version,
-                 branch_reference, command_payload
+                 branch_reference, command_payload, reason_code
                ) VALUES (
                  $1, $2, $3, $4, 'PENDING_APPROVAL', 'NOT_ATTEMPTED',
-                 'NORMAL', $5, $6, $6, $7, 0, $8, $9
+                 'NORMAL', $5, $6, $6, $7, 0, $8, $9, $10
                )`,
               [
                 requestId,
@@ -335,7 +337,8 @@ export function createRequestCommandService(pool: Pool): RequestCommandService {
                 occurredAt,
                 input.evidenceReference,
                 branchReference,
-                commandPayload === null ? null : JSON.stringify(commandPayload)
+                commandPayload === null ? null : JSON.stringify(commandPayload),
+                input.reasonCode
               ]
             );
 
@@ -483,6 +486,11 @@ export function createRequestCommandService(pool: Pool): RequestCommandService {
             );
 
             if (!result.ok) throw new RequestWorkflowRuleError(result.error);
+            // After the rules, so a refused caller learns nothing about staff.
+            // Throwing rolls the assignment back.
+            if ((await findActiveStaff(client, tenantId, input.assigneeSubject)) === null) {
+              throw new RequestWorkflowRuleError({ code: "unknown_assignee", message: UNKNOWN_ASSIGNEE_MESSAGE });
+            }
 
             applied = result.state;
             return { requestId, responseReference: requestId };
