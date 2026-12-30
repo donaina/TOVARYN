@@ -13,13 +13,11 @@ Recorded 2026-12-30 with issue #173. This is a list, not an approval: each item
 needs its own issue, and later-phase items their contract pack
 (`19-Module_Contract_Pack.md`) before code.
 
-## 1. To put the redesign live
+## 1. To finish the redesign
 
-1. Merge in order: PR #170, PR #172 (request list data), the redesign (#173),
-   the password page (#174).
-2. Deploy to the reference VPS with `ops/runbooks/vps-deploy.md`, including the
-   one-time theme step, then repeat the smoke tests and a live savings
-   application from the web form (it could not be sent before #173).
+Merged and deployed on 2026-12-30 (`c7b826b`). Still to check on the VPS: a
+savings application and a new customer sent from the web forms and approved
+through to the core. The savings form could not be sent before #173.
 
 ## 2. Staff screens still missing
 

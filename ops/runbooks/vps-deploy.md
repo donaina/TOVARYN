@@ -53,7 +53,17 @@ The sign-in theme (issue #174) needs two steps the first time only:
 until Keycloak is healthy again (about a minute), then
 `scripts/apply-login-theme.sh`, because an existing realm ignores changes to the
 realm file. To undo it, run the same `kcadm.sh update` with `loginTheme=`.
-Not yet run on the VPS.
+Done on the VPS on 2026-12-30.
+
+`tar` never removes a file that a release deleted, and a leftover can break the
+build: on 2026-12-30 two old case pages clashed with their replacements. The build
+failed before anything was restarted. After unpacking and before building, list
+what the release deleted (on the workstation, `<old>` from `.release`) and move
+those files out of `~/tovaryn/stack`:
+
+```bash
+git diff --no-renames --diff-filter=D --name-only <old> <new>
+```
 
 `tar` overwrites tracked files only; `infra/compose/.env` and
 `infra/compose/secrets/` persist between releases.
