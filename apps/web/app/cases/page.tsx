@@ -158,22 +158,22 @@ export default function CaseListPage() {
           <table style={{ width: "100%", borderCollapse: "collapse", marginBottom: "1.5rem" }}>
             <thead>
               <tr style={{ textAlign: "left", borderBottom: "2px solid #e5e7eb" }}>
-                <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>Case ID</th>
+                <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>Case</th>
                 <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>Type</th>
                 <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>Status</th>
                 <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>Priority</th>
                 <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>Assignee</th>
                 <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>SLA</th>
-                <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>Age</th>
-                <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>Created</th>
-                <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>Action</th>
+                <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>Opened</th>
               </tr>
             </thead>
             <tbody>
               {items.map((item) => (
                 <tr key={item.id} style={{ borderBottom: "1px solid #e5e7eb" }}>
-                  <td style={{ padding: "0.5rem", fontFamily: "ui-monospace, SFMono-Regular, monospace", fontSize: "0.9rem" }}>
-                    {item.id}
+                  <td style={{ padding: "0.5rem", fontSize: "0.9rem" }}>
+                    <Link href={`/cases/${item.id}`} style={{ color: "#2563eb", textDecoration: "none" }}>
+                      {item.summary ?? item.id}
+                    </Link>
                   </td>
                   <td style={{ padding: "0.5rem", fontSize: "0.9rem" }}>{item.case_type}</td>
                   <td style={{ padding: "0.5rem", fontSize: "0.9rem" }}>
@@ -194,16 +194,7 @@ export default function CaseListPage() {
                   <td style={{ padding: "0.5rem", fontSize: "0.9rem" }}>{item.priority}</td>
                   <td style={{ padding: "0.5rem", fontSize: "0.9rem" }}>{item.assignee_subject ?? "—"}</td>
                   <td style={{ padding: "0.5rem", fontSize: "0.9rem" }}>{item.sla_state ?? "—"}</td>
-                  <td style={{ padding: "0.5rem", fontSize: "0.9rem" }}>{Math.round(item.age_ms / 1000 / 60)} min</td>
-                  <td style={{ padding: "0.5rem", fontSize: "0.9rem" }}>{item.opened_at}</td>
-                  <td style={{ padding: "0.5rem" }}>
-                    <Link
-                      href={`/cases/${item.id}`}
-                      style={{ color: "#2563eb", textDecoration: "none", fontSize: "0.9rem" }}
-                    >
-                      View
-                    </Link>
-                  </td>
+                  <td style={{ padding: "0.5rem", fontSize: "0.9rem" }}>{new Date(item.opened_at).toLocaleString()}</td>
                 </tr>
               ))}
             </tbody>

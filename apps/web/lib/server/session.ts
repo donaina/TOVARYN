@@ -423,7 +423,8 @@ export async function devSessionCookies(config: DevConfig, who: string | null): 
 export function devSessionView(token: string, expiresAt: number): SessionView {
   return {
     authenticated: true,
-    subject: token === DEV_USERS.checker ? "staff.checker" : "staff.maker",
+    // The same ids the API dev verifier uses, so "assign to me" is consistent.
+    subject: token === DEV_USERS.checker ? "dev-staff-checker" : "dev-staff-maker",
     username: token === DEV_USERS.checker ? "dev checker" : "dev maker",
     tenantId: "11111111-1111-1111-1111-111111111111",
     roles: [],

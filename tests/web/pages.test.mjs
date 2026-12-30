@@ -6,6 +6,7 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { applyCaseCommand, CASE_STATUSES, canTransition } from "../../apps/api/src/domain/case.ts";
 import { SESSION, verifierFor, withPage } from "./support/page-harness.mjs";
 
 const AT = "2026-12-13T10:00:00.000Z";
@@ -59,13 +60,13 @@ test("the case list loads the next page", async () => {
   const second = "44444444-0000-0000-0000-000000000004";
   const { api } = caseApi({
     list: (q) => q.cursor
-      ? { cases: [caseView({ caseId: second })], nextCursor: null }
+      ? { cases: [caseView({ caseId: second, summary: "Second page case" })], nextCursor: null }
       : { cases: [caseView()], nextCursor: { openedAt: AT, id: CASE_ID } }
   });
-  await withPage({ page: "cases", api }, async ({ click, see, button }) => {
+  await withPage({ page: "cases", api }, async ({ click, see, button, el }) => {
     await click("Load more");
-    await see(second);
-    await see(CASE_ID);
+    await see("Second page case");
+    for (const id of [CASE_ID, second]) assert.ok(el.querySelector(`a[href="/cases/${id}"]`), id);
     assert.equal(button("Load more"), undefined);
   });
 });
@@ -228,10 +229,168 @@ test("the queue names each type and loads past the first page", async () => {
   setup.api.requests.store.list = async (q) => q.cursor
     ? { items: [row("22222222-0000-0000-0000-000000000009", "SAVINGS_APPLICATION")], nextCursor: null }
     : { items: [row(REQUEST_ID, "ONBOARDING_CLIENT")], nextCursor: { createdAt: AT, id: REQUEST_ID } };
-  await withPage({ ...setup, page: "operational-requests", params: {} }, async ({ see, click, button }) => {
+  await withPage({ ...setup, page: "operational-requests", params: {} }, async ({ see, click, button, el }) => {
     await see("New customer");
+    assert.equal(el.querySelector(`a[href="/operational-requests/${REQUEST_ID}"]`).textContent, "New customer");
     await click("Load more");
     await see("Savings application");
     assert.equal(button("Load more"), undefined);
   });
+});
+
+// ── Working a case (issue #165) ──────────────────────────────────────────────
+
+const CASE_PERMISSIONS = ["case.view", "case.assign", "case.update", "case.close", "case.comment", "case.evidence"];
+
+/** A case held in memory and changed by the real lifecycle rules. */
+function liveCase(initial = {}, permissions = CASE_PERMISSIONS) {
+  const live = { state: caseView(initial).state, comments: [], evidence: [], keys: [], failNext: null };
+  const view = () => ({ state: live.state, linkedRequestIds: [] });
+  const add = (list, record) => async (_p, _t, caseId, input, idempotency) => {
+    live.keys.push(idempotency.key);
+    if (live.failNext) {
+      const error = live.failNext;
+      live.failNext = null;
+      throw error;
+    }
+    const entry = record(input, caseId, list.length);
+    list.push(entry.comment ?? entry.evidence);
+    return { ok: true, ...entry };
+  };
+  const base = (caseId, n) => ({ tenantId: SESSION.tenantId, caseId, n });
+  return {
+    live,
+    page: "cases/[caseId]",
+    params: { caseId: CASE_ID },
+    api: {
+      cases: {
+        verifier: verifierFor(permissions),
+        service: {
+          get: async () => view(),
+          command: async (_p, _t, _id, command) => {
+            const result = applyCaseCommand(live.state, command);
+            if (!result.ok) return result;
+            live.state = result.state;
+            return { ok: true, view: view() };
+          },
+          listComments: async () => ({ comments: [...live.comments], nextCursor: null }),
+          listEvidence: async () => ({ evidence: [...live.evidence], nextCursor: null }),
+          addComment: add(live.comments, (input, caseId, n) => ({
+            comment: { ...base(caseId, n), commentId: `c${n}`, visibility: "INTERNAL", body: input.body, authorSubject: "staff-1", createdAt: AT }
+          })),
+          addEvidence: add(live.evidence, (input, caseId, n) => ({
+            evidence: { ...base(caseId, n), evidenceId: `e${n}`, note: null, ...input, addedBySubject: "staff-1", addedAt: AT }
+          }))
+        }
+      }
+    }
+  };
+}
+
+test("a case can be worked from new to closed and reopened", async () => {
+  const setup = liveCase();
+  const { live } = setup;
+  await withPage(setup, async ({ see, click, fill, button }) => {
+    await click("Assign to me");
+    await see("ASSIGNED");
+    assert.equal(live.state.assigneeSubject, "staff-1");
+    await click("Start work");
+    await see("IN_PROGRESS");
+    await click("Wait for outside input");
+    await see("PENDING_EXTERNAL_INPUT");
+    await click("Resume work");
+    await see("IN_PROGRESS");
+
+    await fill("#assignee", "staff-7");
+    await click("Assign");
+    await see("staff-7");
+
+    await click("Resolve case");
+    await see("Say how the case was resolved.");
+    assert.equal(live.state.status, "IN_PROGRESS");
+    await fill("#resolution", "Duplicate debit reversed by the bank");
+    await click("Resolve case");
+    await see("RESOLVED");
+    await click("Close case");
+    await see("CLOSED");
+    assert.equal(button("Add comment"), undefined, "a closed case takes no comments");
+    await click("Reopen case");
+    await see("IN_PROGRESS");
+  });
+  assert.equal(live.state.version, 8);
+});
+
+test("comments and evidence appear once added", async () => {
+  const setup = liveCase();
+  await withPage(setup, async ({ see, click, fill, el }) => {
+    await see("No comments yet.");
+    await fill("#comment", "Called the branch");
+    await click("Add comment");
+    await see("You ·");
+    assert.equal(el.querySelector("#comment").value, "");
+    await click("Add evidence");
+    await see("Evidence needs a document reference and a title.");
+    await fill("#reference", "DOC-1");
+    await fill("#title", "Statement");
+    await click("Add evidence");
+    await see("Statement (DOC-1)");
+  });
+  assert.equal(setup.live.comments.length, 1);
+  assert.equal(setup.live.evidence.length, 1);
+});
+
+test("retrying a failed comment keeps the text and reuses its key", async () => {
+  const setup = liveCase();
+  setup.live.failNext = new Error("synthetic failure");
+  await withPage(setup, async ({ see, click, fill, el }) => {
+    await see("No comments yet.");
+    await fill("#comment", "Called the branch");
+    await click("Add comment");
+    await see("internal error");
+    assert.equal(el.querySelector("#comment").value, "Called the branch");
+    await click("Add comment");
+    await see("You ·");
+  });
+  assert.equal(setup.live.keys.length, 2);
+  assert.equal(setup.live.keys[0], setup.live.keys[1]);
+});
+
+test("a case changed by someone else is reloaded, not overwritten", async () => {
+  const setup = liveCase();
+  await withPage(setup, async ({ see, click }) => {
+    await see("Start work");
+    setup.live.state = { ...setup.live.state, priority: "HIGH", version: 5 };
+    await click("Start work");
+    await see("Someone else changed this case");
+    await see("HIGH");
+    assert.equal(setup.live.state.status, "NEW");
+    await click("Start work");
+    await see("IN_PROGRESS");
+  });
+});
+
+test("a refused case action says so and keeps the case on screen", async () => {
+  const setup = liveCase({}, ["case.view"]);
+  await withPage(setup, async ({ see, click }) => {
+    await click("Start work");
+    await see("permission");
+    await see("Duplicate debit reported");
+  });
+  assert.equal(setup.live.state.version, 0);
+});
+
+test("every step the case page offers is one the lifecycle allows", async () => {
+  for (const status of CASE_STATUSES) {
+    const setup = liveCase({ status });
+    await withPage(setup, async ({ see, el }) => {
+      await see("Actions");
+      const labels = [...el.querySelectorAll("button")].map((b) => b.textContent);
+      const offers = (to, ...names) =>
+        assert.equal(names.some((n) => labels.includes(n)), canTransition(status, to), `${status} to ${to}`);
+      offers("IN_PROGRESS", "Start work", "Resume work", "Reopen case");
+      offers("PENDING_EXTERNAL_INPUT", "Wait for outside input");
+      offers("RESOLVED", "Resolve case");
+      offers("CLOSED", "Close case");
+    });
+  }
 });

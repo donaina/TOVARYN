@@ -37,7 +37,7 @@
     },
     {
       "path": "BUILD_STATUS.md",
-      "sha256": "b0deee84437a7b923143b85951fa320af9dd5b6752b9dab6fa3b0fe547e0e8ea"
+      "sha256": "5119a38540fad19b83c634fbc65d747be7e65c0b75d82a806d3ed34d52eb7c36"
     },
     {
       "path": "CHANGELOG.md",
@@ -457,7 +457,7 @@
     },
     {
       "path": "apps/web/app/cases/[caseId]/page.tsx",
-      "sha256": "8493c7f8b19df915aa435e2da53aad46fd58b4d84fdacf1b64a44880050106f3"
+      "sha256": "acf17472283b06fdae004eb92314e47f8ae0cbccdb5bc53e53587be6df7018d9"
     },
     {
       "path": "apps/web/app/cases/create/page.tsx",
@@ -465,7 +465,7 @@
     },
     {
       "path": "apps/web/app/cases/page.tsx",
-      "sha256": "8df1ed55921521922d28d8e47c8be0c55d24114bae5b110ae364a59ae537412a"
+      "sha256": "f1e417047c667ffc19f5f3afbf3c9deccaeb5d489c6eea0361aa4e7a05c876d3"
     },
     {
       "path": "apps/web/app/customers/[customerId]/accounts/page.tsx",
@@ -525,7 +525,7 @@
     },
     {
       "path": "apps/web/app/operational-requests/page.tsx",
-      "sha256": "b263001c063e5d08f67acd2ee27e5c0da83793c836e95fab57af8d65459f691a"
+      "sha256": "f450ddd049299c9dc1b8685a249f12f864ade83e006d5c1c072b341c65100aa8"
     },
     {
       "path": "apps/web/app/page.tsx",
@@ -541,7 +541,7 @@
     },
     {
       "path": "apps/web/lib/api.ts",
-      "sha256": "20f76d19ad1319d405cdba366e25379664d60e103c3b639e1b018ae7e0ebf442"
+      "sha256": "6c72522f98e7a08450b43d3786ac8008fefef9cf5091ceb46194847f86036aea"
     },
     {
       "path": "apps/web/lib/auth.ts",
@@ -553,7 +553,7 @@
     },
     {
       "path": "apps/web/lib/server/session.ts",
-      "sha256": "6486299228818441b87911e8fc05195fb7473f7b581c3d632125c20dc94598ba"
+      "sha256": "cc2990b5196cdfa034b659cdd4c2a75cc11be75c29cf47cb5357910fa3c21451"
     },
     {
       "path": "apps/web/next-env.d.ts",
@@ -1417,7 +1417,7 @@
     },
     {
       "path": "docs/10-Operations/15-Release_Review.md",
-      "sha256": "ce4cf918eb96cca9576c00d04ef7c23dd09d62c721b873d4db08cf8ce4d7fa5b"
+      "sha256": "56c36a9a6c271749e54df596671d983c963f765fdeeac3eb6d374df5b5f7ba14"
     },
     {
       "path": "docs/10-Operations/CHANGELOG.md",
@@ -2029,7 +2029,7 @@
     },
     {
       "path": "tests/web/pages.test.mjs",
-      "sha256": "53a3dc82027c00be0e5474c5b8141042e6309205e20d2dcd97b50f9a67bb54da"
+      "sha256": "dd188c7e867797bba3ef9a70e4bc6966ead8c7804db47ecc2bbd1cddac421f17"
     },
     {
       "path": "tests/web/session.test.mjs",
