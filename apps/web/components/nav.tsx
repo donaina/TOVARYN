@@ -65,6 +65,7 @@ export function Nav() {
     { label: "Approvals", href: "/operational-requests", count: counts?.approvals, needs: "request.view" },
     { label: "Customers", href: "/customers", also: "/onboarding", needs: "customer.read" },
     { label: "Cases", href: "/cases", count: counts?.cases, needs: "case.view" },
+    { label: "Notifications", href: "/notifications", needs: "notification.view" },
     { label: "Audit trail", href: "/audit", needs: "audit.view" }
   ].filter((item) => item.needs === undefined || can(item.needs));
 

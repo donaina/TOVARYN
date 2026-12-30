@@ -30,6 +30,7 @@ import { actorTypeForIdentityKind } from "../domain/audit.js";
 import {
   authorizeNotificationSend,
   createNotificationError,
+  NOTIFICATION_PAGE_LIMIT_MAX,
   maskRecipient,
   renderNotificationTemplate,
   type CreateNotificationRequest,
@@ -39,6 +40,7 @@ import {
   type NotificationIdempotency,
   type NotificationOutcome,
   type NotificationPriority,
+  type NotificationQuery,
   type NotificationReceipt,
   type NotificationReceiptOutcome,
   type NotificationReceiptStatus,
@@ -47,6 +49,7 @@ import {
   type NotificationStatus,
   type NotificationTemplateDefinition,
   type NotificationView,
+  type NotificationViewPage,
   type RecordNotificationReceiptRequest
 } from "../domain/notification.js";
 import { appendAuditEvent } from "./audit-store.js";
@@ -275,51 +278,60 @@ function toReceipt(row: ReceiptRow): NotificationReceipt {
   };
 }
 
+const VIEW_SELECT = `
+SELECT n.id, n.tenant_id, n.channel, n.audience, n.outcome_basis,
+       n.recipient_reference, n.template_key, n.status, n.priority,
+       n.business_reference_type, n.business_reference_id, n.expires_at,
+       n.attempt_count, n.last_error, n.correlation_id, n.created_at,
+       n.updated_at, n.accepted_at, n.delivered_at, n.failed_at,
+       n.expired_at, n.cancelled_at,
+       v.version AS template_version,
+       creator.external_subject AS created_by_subject
+  FROM notification_request n
+  JOIN notification_template_version v ON v.id = n.template_version_id
+  JOIN staff_user creator ON creator.id = n.created_by`;
+
 async function loadView(
   db: Queryable,
   tenantId: string,
   notificationId: string
 ): Promise<NotificationView | null> {
-  const { rows } = await db.query(
-    `SELECT n.id, n.tenant_id, n.channel, n.audience, n.outcome_basis,
-            n.recipient_reference, n.template_key, n.status, n.priority,
-            n.business_reference_type, n.business_reference_id, n.expires_at,
-            n.attempt_count, n.last_error, n.correlation_id, n.created_at,
-            n.updated_at, n.accepted_at, n.delivered_at, n.failed_at,
-            n.expired_at, n.cancelled_at,
-            v.version AS template_version,
-            creator.external_subject AS created_by_subject
-       FROM notification_request n
-       JOIN notification_template_version v ON v.id = n.template_version_id
-       JOIN staff_user creator ON creator.id = n.created_by
-      WHERE n.id = $1 AND n.tenant_id = $2`,
-    [notificationId, tenantId]
-  );
+  const { rows } = await db.query(`${VIEW_SELECT} WHERE n.id = $1 AND n.tenant_id = $2`, [notificationId, tenantId]);
+  return (await toViews(db, rows as NotificationRow[]))[0] ?? null;
+}
 
-  const row = rows[0] as NotificationRow | undefined;
-  if (row === undefined) return null;
+/** Adds each notification's attempts and latest receipt, keeping the order. */
+async function toViews(db: Queryable, rows: NotificationRow[]): Promise<NotificationView[]> {
+  if (rows.length === 0) return [];
+  const ids = rows.map((row) => row.id);
 
   const deliveries = await db.query(
     `SELECT id, notification_id, attempt_number, provider, status,
             provider_reference, error_code, error_message, accepted_at,
             failed_at, created_at
        FROM notification_delivery
-      WHERE notification_id = $1
+      WHERE notification_id = ANY($1::uuid[])
       ORDER BY attempt_number`,
-    [notificationId]
+    [ids]
   );
 
   const receipts = await db.query(
-    `SELECT id, notification_id, provider_reference, status, received_at, recorded_at
+    `SELECT DISTINCT ON (notification_id)
+            id, notification_id, provider_reference, status, received_at, recorded_at
        FROM notification_receipt
-      WHERE notification_id = $1
-      ORDER BY recorded_at DESC, id DESC
-      LIMIT 1`,
-    [notificationId]
+      WHERE notification_id = ANY($1::uuid[])
+      ORDER BY notification_id, recorded_at DESC, id DESC`,
+    [ids]
   );
 
-  const receiptRow = receipts.rows[0] as ReceiptRow | undefined;
+  return rows.map((row) => toView(
+    row,
+    (deliveries.rows as DeliveryRow[]).filter((d) => d.notification_id === row.id),
+    (receipts.rows as ReceiptRow[]).find((r) => r.notification_id === row.id)
+  ));
+}
 
+function toView(row: NotificationRow, deliveries: DeliveryRow[], receiptRow: ReceiptRow | undefined): NotificationView {
   return {
     notificationId: row.id,
     tenantId: row.tenant_id,
@@ -345,7 +357,7 @@ async function loadView(
     failedAt: row.failed_at === null ? null : row.failed_at.toISOString(),
     expiredAt: row.expired_at === null ? null : row.expired_at.toISOString(),
     cancelledAt: row.cancelled_at === null ? null : row.cancelled_at.toISOString(),
-    deliveries: (deliveries.rows as DeliveryRow[]).map(toDelivery),
+    deliveries: deliveries.map(toDelivery),
     receipt: receiptRow === undefined ? null : toReceipt(receiptRow)
   };
 }
@@ -682,6 +694,36 @@ export function createNotificationService(pool: Pool): NotificationService {
     return loadView(pool, tenantId, notificationId);
   }
 
+  async function list(query: NotificationQuery): Promise<NotificationViewPage> {
+    if (!Number.isInteger(query.limit) || query.limit < 1 || query.limit > NOTIFICATION_PAGE_LIMIT_MAX) {
+      throw new RangeError(`notification limit must be between 1 and ${NOTIFICATION_PAGE_LIMIT_MAX}`);
+    }
+    // One row more than asked for says whether there is another page.
+    const { rows } = await pool.query(
+      `${VIEW_SELECT}
+        WHERE n.tenant_id = $1
+          AND ($2::text IS NULL OR n.status = $2)
+          AND ($3::uuid IS NULL OR n.business_reference_id = $3)
+          AND ($4::timestamptz IS NULL OR (n.created_at, n.id) < ($4, $5::uuid))
+        ORDER BY n.created_at DESC, n.id DESC
+        LIMIT $6`,
+      [
+        query.tenantId,
+        query.status ?? null,
+        query.businessReferenceId ?? null,
+        query.cursor?.createdAt ?? null,
+        query.cursor?.id ?? null,
+        query.limit + 1
+      ]
+    );
+    const views = await toViews(pool, (rows as NotificationRow[]).slice(0, query.limit));
+    const last = views.at(-1);
+    return {
+      views,
+      nextCursor: rows.length > query.limit && last !== undefined ? { createdAt: last.createdAt, id: last.notificationId } : null
+    };
+  }
+
   async function recordReceipt(
     tenantId: string,
     notificationId: string,
@@ -698,5 +740,5 @@ export function createNotificationService(pool: Pool): NotificationService {
     }
   }
 
-  return { create, get, recordReceipt };
+  return { create, get, list, recordReceipt };
 }

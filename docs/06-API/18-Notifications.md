@@ -113,6 +113,7 @@ token, a tenant match and one capability:
 | --- | --- |
 | submit a notification | `notification.send` |
 | read a notification | `notification.view` |
+| list notifications | `notification.view` |
 
 Provisional role grants (subject to the institutional role-matrix review):
 
@@ -240,6 +241,13 @@ error, and the attempt timestamps. `receipt` is the latest provider statement, o
 The wording is reference content, not institution-approved copy. No amount,
 balance, phone number, credential or free-form narrative is a template variable.
 A production template set needs **D16**.
+
+### List
+
+`GET /api/v1/tenants/{tenantId}/notifications?status=&business_reference_id=&limit=&cursor=`
+returns `{data, page}`, newest first, with the same body as above for each item.
+`limit` is 1–200, 50 when omitted. The staff screen reads this list and cannot
+send; recipient and consent policy stays with D16.
 
 ---
 

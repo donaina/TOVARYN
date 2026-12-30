@@ -19,6 +19,7 @@
 // This module is pure and deterministic: no I/O, no clock. The store supplies
 // timestamps and resolves the template row.
 
+import type { RequestCursor } from "./request-read.js";
 import { authorize } from "../auth/authorize.js";
 import type { AuthorizationDecision } from "../auth/authorize.js";
 import type { Principal } from "../auth/model.js";
@@ -226,6 +227,24 @@ export type NotificationIdempotency = {
   at: string;
 };
 
+export const NOTIFICATION_PAGE_LIMIT_DEFAULT = 50;
+export const NOTIFICATION_PAGE_LIMIT_MAX = 200;
+
+export interface NotificationQuery {
+  tenantId: string;
+  status?: NotificationStatus;
+  /** The record the message is about. */
+  businessReferenceId?: string;
+  limit: number;
+  cursor?: RequestCursor | null;
+}
+
+/** Newest first. */
+export interface NotificationViewPage {
+  views: NotificationView[];
+  nextCursor: RequestCursor | null;
+}
+
 export interface NotificationService {
   create(
     _principal: Principal,
@@ -234,6 +253,7 @@ export interface NotificationService {
     _idempotency?: NotificationIdempotency
   ): Promise<NotificationOutcome>;
   get(_tenantId: string, _notificationId: string): Promise<NotificationView | null>;
+  list(_query: NotificationQuery): Promise<NotificationViewPage>;
   /**
    * Internal receipt path. B27a does not expose a public provider callback;
    * D16 must settle that contract first. Tests use this seam to prove that

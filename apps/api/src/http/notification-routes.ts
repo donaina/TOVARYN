@@ -22,10 +22,14 @@ import {
   NOTIFICATION_AUDIENCES,
   NOTIFICATION_CHANNELS,
   NOTIFICATION_OUTCOME_BASES,
+  NOTIFICATION_PAGE_LIMIT_DEFAULT,
+  NOTIFICATION_PAGE_LIMIT_MAX,
   NOTIFICATION_PRIORITIES,
+  NOTIFICATION_STATUSES,
   TEMPLATE_KEY_PATTERN,
   TEMPLATE_VARIABLE_MAX,
   type CreateNotificationRequest,
+  type NotificationQuery,
   type NotificationService,
   type NotificationServiceError,
   type NotificationView
@@ -49,6 +53,7 @@ import {
 } from "./errors.js";
 import type { ApiError, ErrorDetail } from "./errors.js";
 import { correlationIdOf } from "./correlation.js";
+import { decodeRequestCursor, encodeRequestCursor, type RequestCursor } from "../domain/request-read.js";
 import { requestFingerprint, validateIdempotencyKey } from "../domain/idempotency.js";
 import { validateObject } from "./validation.js";
 import type { FieldRule } from "./validation.js";
@@ -338,6 +343,46 @@ const NOTIFICATION_ID_INVALID: readonly ErrorDetail[] = [
   { field: "notificationId", code: "invalid_format", message: "notificationId must be a UUID." }
 ];
 
+const LIST_FIELDS = ["status", "business_reference_id", "limit", "cursor"];
+
+function parseListQuery(req: Request): Omit<NotificationQuery, "tenantId"> | ErrorDetail[] {
+  const q = req.query as Record<string, unknown>;
+  const errors = unknownKeys(q, LIST_FIELDS);
+  const invalid = (field: string, message: string) => errors.push({ field, code: "invalid", message });
+  const text = (field: string): string | undefined => {
+    const value = q[field];
+    if (value === undefined || typeof value === "string") return value;
+    invalid(field, `${field} may be given once.`);
+    return undefined;
+  };
+
+  const status = text("status");
+  if (status !== undefined && !(NOTIFICATION_STATUSES as readonly string[]).includes(status)) {
+    invalid("status", `status must be one of ${NOTIFICATION_STATUSES.join(", ")}.`);
+  }
+  const reference = text("business_reference_id");
+  if (reference !== undefined && !UUID.test(reference)) invalid("business_reference_id", "business_reference_id must be a UUID.");
+
+  const limitRaw = text("limit");
+  const limit = limitRaw === undefined ? NOTIFICATION_PAGE_LIMIT_DEFAULT : /^\d{1,4}$/.test(limitRaw) ? Number(limitRaw) : 0;
+  if (limit < 1 || limit > NOTIFICATION_PAGE_LIMIT_MAX) invalid("limit", `limit must be between 1 and ${NOTIFICATION_PAGE_LIMIT_MAX}.`);
+
+  const cursorRaw = text("cursor");
+  let cursor: RequestCursor | null = null;
+  if (cursorRaw !== undefined) {
+    cursor = decodeRequestCursor(cursorRaw);
+    if (cursor === null) invalid("cursor", "cursor is not valid.");
+  }
+
+  if (errors.length > 0) return errors;
+  return {
+    limit,
+    cursor,
+    ...(status === undefined ? {} : { status: status as NotificationQuery["status"] }),
+    ...(reference === undefined ? {} : { businessReferenceId: reference })
+  };
+}
+
 // ── Routes ───────────────────────────────────────────────────────────────────
 
 export function mountNotificationRoutes(app: Express, options: NotificationRoutesOptions): void {
@@ -395,6 +440,26 @@ export function mountNotificationRoutes(app: Express, options: NotificationRoute
     })().catch(next);
   };
 
+  const readList: RequestHandler = (req, res, next) => {
+    void (async () => {
+      const parsed = parseListQuery(req);
+      if (Array.isArray(parsed)) {
+        next(validationError(parsed));
+        return;
+      }
+      const page = await service.list({ tenantId: req.params.tenantId as string, ...parsed });
+      res.json({
+        data: page.views.map(toWire),
+        page: {
+          limit: parsed.limit,
+          next_cursor: page.nextCursor === null ? null : encodeRequestCursor(page.nextCursor),
+          has_more: page.nextCursor !== null
+        }
+      });
+    })().catch(next);
+  };
+
+  app.get(base, ...protect(verifier, "notification.view", { tenantParam: "tenantId", onDenied: onAuthDenied }), readList);
   app.post(base, ...protect(verifier, "notification.send", { tenantParam: "tenantId", onDenied: onAuthDenied }), create);
   app.get(
     `${base}/:notificationId`,

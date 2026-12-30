@@ -1,5 +1,10 @@
 # TOVARYN Database Changelog
 
+## 0017_notification_list_index — 2026-12-30
+
+Issue #183. `notification_request_recent_idx` for an institution's notifications,
+newest first.
+
 ## 0016_request_reason — 2026-12-30
 
 Issue #179.

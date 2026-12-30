@@ -771,6 +771,42 @@ export async function listAuditEvents(tenantId: string, query: AuditQuery = {}):
 }
 
 // ============================================================================
+// Notifications (issue #183)
+// ============================================================================
+
+export interface NotificationWire {
+  id: string;
+  audience: string;
+  recipient_masked: string;
+  template_key: string;
+  template_version: number;
+  status: string;
+  business_reference: { type: string; id: string };
+  expires_at: string | null;
+  attempt_count: number;
+  correlation_id: string;
+  created_by_subject: string;
+  created_at: string;
+  deliveries: { attempt: number; status: string; error_code: string | null; error_message: string | null; created_at: string }[];
+  receipt: { status: string; received_at: string } | null;
+}
+
+export interface NotificationPage {
+  data: NotificationWire[];
+  page: { limit: number; next_cursor: string | null; has_more: boolean };
+}
+
+export async function listNotifications(
+  tenantId: string,
+  query: { status?: string; cursor?: string } = {}
+): Promise<NotificationPage> {
+  const params = new URLSearchParams();
+  if (query.status) params.set("status", query.status);
+  if (query.cursor) params.set("cursor", query.cursor);
+  return request<NotificationPage>(`/api/v1/tenants/${encodeURIComponent(tenantId)}/notifications?${params}`);
+}
+
+// ============================================================================
 // Onboarding client request client (ticket B20)
 // ============================================================================
 
