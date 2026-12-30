@@ -64,6 +64,8 @@ export interface RequestDetail {
   /** Latest operation, when one exists. Never a CBA payload. */
   operationId: string | null;
   externalReference: string | null;
+  /** True when a colleague recorded the outcome because the core never confirmed it. */
+  settledByStaff: boolean;
 }
 
 /** The stored command as a checker may see it: snake_case, phone masked. */

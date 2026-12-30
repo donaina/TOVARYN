@@ -1,5 +1,18 @@
 # TOVARYN API Changelog
 
+## mvp-read-and-status 0.13.0-draft — 2026-12-30
+
+Staff can settle a change the core banking system never confirmed (issue #181).
+
+Added:
+
+- The contract for `POST /api/v1/operations/{operationId}/enquire` and
+  `/resolve`. Both were served since B17 but never declared.
+- `maker_subject`, `initiated_by_subject`, `resolution` and `enquiries` on
+  `GET /api/v1/operations/{operationId}`. The first two may not settle it.
+- `settled_by_staff` on `GET /api/v1/operational-requests/{requestId}`: true when
+  a colleague recorded the outcome, so it is never shown as confirmed by the core.
+
 ## mvp-read-and-status 0.12.0-draft — 2026-12-30
 
 Staff can see why a request was made, and are offered only what they may do

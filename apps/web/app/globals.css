@@ -240,6 +240,17 @@ details[open] > summary::before { content: "−"; }
 .search { display: flex; gap: 10px; margin-top: 24px; max-width: 640px; align-items: flex-end; }
 .search .field { flex: 1; min-width: 0; }
 
+/* ── Audit trail and other long lists ────────────────────────────────────── */
+
+.filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; align-items: end; margin-top: 28px; }
+.filters .btn { min-height: 46px; }
+.trail { list-style: none; margin: 28px 0 0; padding: 0; }
+.trail li { border-bottom: 1px solid var(--line); }
+.trail summary { display: grid; grid-template-columns: 1.1em 170px minmax(0, 1fr) minmax(0, 190px) auto; gap: 2px 14px; align-items: center; padding: 12px 0; color: var(--ink); font-weight: 400; }
+.trail summary strong { font-weight: 600; }
+.trail .pairs { margin: 4px 0 20px; padding-left: calc(1.1em + 14px); }
+.trail-when, .trail-who { color: var(--muted); }
+
 .entry { padding: 14px 0; border-bottom: 1px solid var(--line); }
 
 /* ── Sign in ─────────────────────────────────────────────────────────────── */
@@ -277,6 +288,8 @@ details[open] > summary::before { content: "−"; }
   .phone-only { display: inline-flex; }
   .pairs { grid-template-columns: 1fr; gap: 2px; }
   .pairs dd { margin-bottom: 10px; }
+  .trail summary { grid-template-columns: 1.1em minmax(0, 1fr); }
+  .trail summary > :not(:first-child) { grid-column: 2; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }

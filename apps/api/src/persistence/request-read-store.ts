@@ -44,6 +44,7 @@ interface DetailRow {
   assignee_subject: string | null;
   operation_id: string | null;
   external_reference: string | null;
+  settled_by_staff: boolean | null;
 }
 
 interface QueueRow {
@@ -81,11 +82,12 @@ SELECT r.id,
        r.reason_code,
        r.assignee_subject,
        op.id AS operation_id,
-       op.external_reference
+       op.external_reference,
+       op.resolved_at IS NOT NULL AS settled_by_staff
   FROM operational_request r
   JOIN staff_user maker ON maker.id = r.created_by
   LEFT JOIN LATERAL (
-       SELECT o.id, o.external_reference
+       SELECT o.id, o.external_reference, o.resolved_at
          FROM operation o
         WHERE o.tenant_id = r.tenant_id
           AND o.request_id = r.id
@@ -137,7 +139,8 @@ function toDetail(row: DetailRow): RequestDetail {
     reasonCode: row.reason_code,
     assigneeSubject: row.assignee_subject,
     operationId: row.operation_id,
-    externalReference: row.external_reference
+    externalReference: row.external_reference,
+    settledByStaff: row.settled_by_staff === true
   };
 }
 

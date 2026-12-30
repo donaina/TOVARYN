@@ -54,6 +54,7 @@ function detail(overrides = {}) {
     assigneeSubject: null,
     operationId: null,
     externalReference: null,
+    settledByStaff: false,
     ...overrides
   };
 }
@@ -213,6 +214,7 @@ test("detail returns only the documented request fields and latest operation ref
       outcome_status: "UNKNOWN",
       reason_code: "customer_request",
       assignee_subject: null,
+      settled_by_staff: false,
       created_at: AT,
       updated_at: UPDATED,
       evidence_reference: "doc-ref-synthetic-1",

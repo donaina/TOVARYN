@@ -8,14 +8,16 @@ import Link from "next/link";
 import { useAuth } from "@/components/auth-provider";
 import { useCustomerNames } from "@/components/customer-names";
 import { useLoad } from "@/components/hooks";
+import { useCountsRevision } from "@/components/nav";
 import { requestName } from "@/components/ui";
 import { listOperationalRequests, requestTypeLabel, type OperationalRequestPage } from "@/lib/api";
 import { when } from "@/lib/format";
 
 export function useUnconfirmed(tenantId: string | null) {
   const { can } = useAuth();
+  const revision = useCountsRevision();
   const { data } = useLoad<OperationalRequestPage>(
-    can("request.view") ? tenantId : null,
+    can("request.view") && tenantId !== null ? `${tenantId}/${revision}` : null,
     () => listOperationalRequests(tenantId as string, { outcome_status: "UNKNOWN", limit: 25 }),
     ""
   );

@@ -17,6 +17,17 @@ export function countsChanged(): void {
   window.dispatchEvent(new Event(COUNTS_CHANGED));
 }
 
+/** Goes up each time `countsChanged` is called, so a list can load again. */
+export function useCountsRevision(): number {
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    const bump = () => setRevision((r) => r + 1);
+    window.addEventListener(COUNTS_CHANGED, bump);
+    return () => window.removeEventListener(COUNTS_CHANGED, bump);
+  }, []);
+  return revision;
+}
+
 export function Nav() {
   const { username, roles, isAuthenticated, tenantId, can, logout } = useAuth();
   const path = usePathname();
@@ -53,7 +64,8 @@ export function Nav() {
     { label: "Home", href: "/dashboard" },
     { label: "Approvals", href: "/operational-requests", count: counts?.approvals, needs: "request.view" },
     { label: "Customers", href: "/customers", also: "/onboarding", needs: "customer.read" },
-    { label: "Cases", href: "/cases", count: counts?.cases, needs: "case.view" }
+    { label: "Cases", href: "/cases", count: counts?.cases, needs: "case.view" },
+    { label: "Audit trail", href: "/audit", needs: "audit.view" }
   ].filter((item) => item.needs === undefined || can(item.needs));
 
   const isHere = (item: { href: string; also?: string }) =>

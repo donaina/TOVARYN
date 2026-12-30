@@ -44,6 +44,10 @@ function operationDetail(overrides = {}) {
     attemptCount: 1,
     createdAt: AT,
     updatedAt: UPDATED,
+    makerSubject: "staff-8",
+    initiatedBySubject: "staff-9",
+    resolution: null,
+    enquiries: [],
     ...overrides
   };
 }
@@ -206,7 +210,11 @@ test("projects the Operation wire schema omitting external_reference when null",
       status: "RUNNING",
       created_at: AT,
       updated_at: UPDATED,
-      request_id: REQUEST_ID
+      request_id: REQUEST_ID,
+      maker_subject: "staff-8",
+      initiated_by_subject: "staff-9",
+      resolution: null,
+      enquiries: []
     });
     assert.equal(Object.prototype.hasOwnProperty.call(body, "external_reference"), false);
   });
@@ -235,6 +243,10 @@ test("projects the Operation wire schema including external_reference when prese
       created_at: AT,
       updated_at: UPDATED,
       request_id: REQUEST_ID,
+      maker_subject: "staff-8",
+      initiated_by_subject: "staff-9",
+      resolution: null,
+      enquiries: [],
       external_reference: "CBA-TX-98765"
     });
   });

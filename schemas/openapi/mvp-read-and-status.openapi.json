@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "TOVARYN MVP Read and Status API",
-    "version": "0.12.0-draft",
+    "version": "0.13.0-draft",
     "description": "Proposed contracts for authorized customer/account enquiry, operation status, and the reference pilot customer phone-change request with maker-checker approval, rejection and withdrawal, plus the request/approval queue (B04a). Adds onboarding (client creation) and savings application contracts (B04) following the same maker-checker pattern, grounded in deployed-version core-banking contract probes (B03). The audit-evidence query implemented by B12, the minimal case lifecycle implemented by B25a, and the internal comments and append-only evidence references implemented by B25b are also described. The customer, account, phone-change, onboarding and savings application endpoints are not implemented and require institution policy and adapter verification; the audit query and the case endpoints are implemented against TOVARYN-owned storage."
   },
   "tags": [
@@ -5057,6 +5057,242 @@
           }
         }
       }
+    },
+    "/api/v1/operations/{operationId}/enquire": {
+      "post": {
+        "tags": [
+          "Operations"
+        ],
+        "operationId": "enquireOperation",
+        "summary": "Record a check that settled nothing",
+        "description": "For an operation in UNKNOWN. It stays UNKNOWN. Nothing is sent to the core banking system.",
+        "x-required-permission": "operation.enquire",
+        "parameters": [
+          {
+            "name": "operationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 255
+            },
+            "description": "Client-generated key scoped to tenant, actor, operation and payload fingerprint. Same-key replay must return the original request or operation; a changed payload conflicts."
+          },
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OperationEnquire"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationSettlement"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing or invalid field, or no Idempotency-Key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing permission, or the caller asked for or approved this change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such operation in the caller's institution",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The operation is not waiting to be settled, or the key was reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/operations/{operationId}/resolve": {
+      "post": {
+        "tags": [
+          "Operations"
+        ],
+        "operationId": "resolveOperation",
+        "summary": "Record whether an unconfirmed change happened",
+        "description": "For an operation in UNKNOWN. The request's maker and approver are refused. The change is never sent again.",
+        "x-required-permission": "operation.resolve",
+        "parameters": [
+          {
+            "name": "operationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 255
+            },
+            "description": "Client-generated key scoped to tenant, actor, operation and payload fingerprint. Same-key replay must return the original request or operation; a changed payload conflicts."
+          },
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OperationResolve"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationSettlement"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing or invalid field, or no Idempotency-Key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing permission, or the caller asked for or approved this change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such operation in the caller's institution",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The operation is not waiting to be settled, or the key was reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5381,7 +5617,11 @@
           "id",
           "status",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "maker_subject",
+          "initiated_by_subject",
+          "resolution",
+          "enquiries"
         ],
         "properties": {
           "id": {
@@ -5414,6 +5654,95 @@
           },
           "error": {
             "$ref": "#/components/schemas/Error"
+          },
+          "maker_subject": {
+            "type": "string",
+            "description": "Asked for the change. May not settle it."
+          },
+          "initiated_by_subject": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Approved the change. May not settle it."
+          },
+          "resolution": {
+            "description": "What a colleague recorded. Null unless settled by staff.",
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "at",
+                  "by",
+                  "note",
+                  "evidence_reference"
+                ],
+                "properties": {
+                  "at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "by": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "note": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "evidence_reference": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "enquiries": {
+            "type": "array",
+            "description": "The latest 50 checks that settled nothing, oldest first.",
+            "items": {
+              "type": "object",
+              "required": [
+                "at",
+                "by",
+                "note",
+                "evidence_reference"
+              ],
+              "properties": {
+                "at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "by": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "note": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "evidence_reference": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
           }
         }
       },
@@ -7500,7 +7829,8 @@
               "version",
               "maker",
               "reason_code",
-              "assignee_subject"
+              "assignee_subject",
+              "settled_by_staff"
             ],
             "properties": {
               "request_type": {
@@ -7569,6 +7899,10 @@
                   "string",
                   "null"
                 ]
+              },
+              "settled_by_staff": {
+                "type": "boolean",
+                "description": "True when a colleague recorded the outcome because the core banking system never confirmed it."
               }
             }
           }
@@ -7699,6 +8033,92 @@
             "items": {
               "$ref": "#/components/schemas/StaffMember"
             }
+          }
+        }
+      },
+      "OperationEnquire": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "evidence_reference"
+        ],
+        "properties": {
+          "evidence_reference": {
+            "type": "string",
+            "minLength": 1
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "OperationResolve": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "resolution",
+          "evidence_reference",
+          "note"
+        ],
+        "properties": {
+          "resolution": {
+            "type": "string",
+            "enum": [
+              "SUCCEEDED",
+              "FAILED"
+            ]
+          },
+          "evidence_reference": {
+            "type": "string",
+            "minLength": 1
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "OperationSettlement": {
+        "type": "object",
+        "required": [
+          "operation_id",
+          "request_id",
+          "status"
+        ],
+        "properties": {
+          "operation_id": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "UNKNOWN",
+              "SUCCEEDED",
+              "FAILED"
+            ]
+          },
+          "resolved_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "resolved_by": {
+            "type": "string"
+          },
+          "resolution_note": {
+            "type": "string"
+          },
+          "resolution_evidence_reference": {
+            "type": "string"
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "correlation_id": {
+            "type": "string"
           }
         }
       }

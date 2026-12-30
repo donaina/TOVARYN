@@ -6,7 +6,8 @@ import { useEffect, useState } from "react";
 
 import { useCustomerNames } from "@/components/customer-names";
 import { useAttempt, useLoad, useStaff } from "@/components/hooks";
-import { AssignTo, useColleagues } from "@/components/staff";
+import { Settle, SettledBy } from "@/components/settle";
+import { AssignTo, useColleagues, type Colleagues } from "@/components/staff";
 import { Alert, Field, Pair, Sign, Tile, errorText, isSignedOut, requestState } from "@/components/ui";
 import {
   REQUEST_TYPES,
@@ -38,8 +39,18 @@ function statement(request: OperationalRequestDetail, customer: string | null, p
 }
 
 /** What happened after approval, in words that never claim more than is known. */
-function Outcome({ request }: { request: OperationalRequestDetail }) {
+function Outcome({ request, colleagues, onSettled }: { request: OperationalRequestDetail; colleagues: Colleagues; onSettled: () => void }) {
   if (request.status !== "APPROVED") return null;
+  if (request.settled_by_staff && (request.outcome_status === "SUCCEEDED" || request.outcome_status === "FAILED")) {
+    return (
+      <div className={request.outcome_status === "SUCCEEDED" ? "good" : "alert"}>
+        {request.outcome_status === "SUCCEEDED"
+          ? "The core banking system did not confirm this change. A colleague checked and recorded that it worked."
+          : "The core banking system did not confirm this change. A colleague checked and recorded that it did not happen."}
+        <SettledBy request={request} colleagues={colleagues} />
+      </div>
+    );
+  }
   if (request.outcome_status === "SUCCEEDED") {
     return <div className="good">The core banking system confirmed this change{request.resolved_at ? ` on ${when(request.resolved_at)}` : ""}.</div>;
   }
@@ -48,15 +59,18 @@ function Outcome({ request }: { request: OperationalRequestDetail }) {
   }
   if (request.outcome_status === "UNKNOWN") {
     return (
-      <div className="notice">
-        <div>
-          <h2>This change is not confirmed</h2>
-          <p>
-            The core banking system did not answer after the change was sent. It may have worked. TOVARYN will not send it
-            again. Check the customer’s record before anyone submits another request.
-          </p>
+      <>
+        <div className="notice">
+          <div>
+            <h2>This change is not confirmed</h2>
+            <p>
+              The core banking system did not answer after the change was sent. It may have worked. TOVARYN will not send it
+              again. Check the customer’s record before anyone submits another request.
+            </p>
+          </div>
         </div>
-      </div>
+        <Settle key={request.id} request={request} colleagues={colleagues} onSettled={onSettled} />
+      </>
     );
   }
   return <div className="good">Approved. The change is being sent to the core banking system.</div>;
@@ -216,7 +230,7 @@ export default function OperationalRequestDetailPage() {
       {decision === null && !waiting && (
         <p className="muted" style={{ marginTop: 14 }}>{requestState(request.status, request.outcome_status)}</p>
       )}
-      {decision === null && <Outcome request={request} />}
+      {decision === null && <Outcome request={request} colleagues={colleagues} onSettled={() => void reload()} />}
 
       <dl className="tiles">
         {command === undefined && <Tile label="Customer details">You do not have access to them</Tile>}
@@ -351,6 +365,7 @@ export default function OperationalRequestDetailPage() {
           {request.external_reference && <Pair label="Core banking reference"><span className="mono">{request.external_reference}</span></Pair>}
           <Pair label="Last updated">{when(request.updated_at)}</Pair>
         </dl>
+        {can("audit.view") && <Link href={`/audit?type=OPERATIONAL_REQUEST&id=${request.id}`} className="back">See its audit trail</Link>}
       </details>
     </>
   );

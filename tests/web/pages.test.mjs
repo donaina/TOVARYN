@@ -7,6 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { applyCaseCommand, CASE_STATUSES, canTransition } from "../../apps/api/src/domain/case.ts";
+import { applyResolutionCommand } from "../../apps/api/src/domain/operation-resolution.ts";
 import { SESSION, verifierFor, withPage } from "./support/page-harness.mjs";
 
 const AT = "2026-12-13T10:00:00.000Z";
@@ -173,7 +174,7 @@ function requestApi(requestType, { detail = {}, permissions, session = CHECKER }
       requestId: REQUEST_ID, requestType, version: 0, branchReference: null, makerSubject: "staff-1", makerName: "Ada Maker",
       customerReference: requestType === "ONBOARDING_CLIENT" ? null : "1001", command: COMMANDS[requestType],
       status: "PENDING_APPROVAL", outcomeStatus: "NOT_ATTEMPTED", createdAt: AT, updatedAt: AT, resolvedAt: null,
-      evidenceReference: "EVID-9", reasonCode: "customer_request", assigneeSubject: null, operationId: null, externalReference: null, ...detail, ...moved
+      evidenceReference: "EVID-9", reasonCode: "customer_request", assigneeSubject: null, operationId: null, externalReference: null, settledByStaff: false, ...detail, ...moved
     }),
     // Nothing is unconfirmed unless a test says so.
     list: async () => ({ items: [], nextCursor: null })
@@ -663,5 +664,139 @@ test("when permissions cannot be read, buttons stay and the server decides", asy
   await withPage(setup, async ({ click, shows }) => {
     await click("Start work");
     await shows("[data-status=IN_PROGRESS]");
+  });
+});
+
+// ── Unconfirmed changes and the audit trail (issue #181) ─────────────────────
+
+const OPERATION_ID = "44444444-0000-0000-0000-000000000004";
+const SETTLER = { ...SESSION, subject: "staff-3", username: "chidi.lead", roles: ["staff.operations_manager"] };
+
+/** An approved change the core never confirmed, settled by the real rules. */
+function unconfirmedApi(session = SETTLER) {
+  const detail = { status: "APPROVED", outcomeStatus: "UNKNOWN", operationId: OPERATION_ID };
+  const permissions = ["request.view", "customer.read", "operation.view", "operation.enquire", "operation.resolve", "staff.view"];
+  const setup = requestApi("PHONE_CHANGE", { detail, session, permissions });
+  const state = {
+    operationId: OPERATION_ID, tenantId: SESSION.tenantId, requestId: REQUEST_ID, status: "UNKNOWN",
+    makerSubject: "staff-1", initiatedBySubject: "staff-2", resolvedAt: null, resolvedBy: null, resolutionNote: null, resolutionEvidenceReference: null
+  };
+  const enquiries = [];
+  const apply = (type) => async (principal, _t, _id, input) => {
+    const result = applyResolutionCommand(principal, state, { type, actor: principal.subject, at: AT, ...input });
+    if (!result.ok) return { ok: false, error: { kind: "workflow", error: result.error } };
+    Object.assign(state, result.state);
+    if (type === "enquire") enquiries.push({ at: AT, by: principal.subject, note: input.note ?? null, evidenceReference: input.evidenceReference });
+    else Object.assign(detail, { outcomeStatus: state.status, settledByStaff: true });
+    return { ok: true, state, replayed: false };
+  };
+  const { verifier } = setup.api.requests;
+  const read = setup.api.requests.store.get;
+  setup.api.requests.store.get = async () => ({ ...(await read()), ...detail });
+  setup.api.operationResolution = { verifier, service: { enquire: apply("enquire"), resolve: apply("resolve") } };
+  setup.api.operations = {
+    verifier,
+    store: {
+      get: async () => ({
+        id: OPERATION_ID, requestId: REQUEST_ID, status: state.status, externalReference: null, createdAt: AT, updatedAt: AT,
+        makerSubject: state.makerSubject, initiatedBySubject: state.initiatedBySubject, enquiries,
+        resolution: state.resolvedAt === null ? null : { at: state.resolvedAt, by: state.resolvedBy, note: state.resolutionNote, evidenceReference: state.resolutionEvidenceReference }
+      })
+    }
+  };
+  return { ...setup, state, enquiries };
+}
+
+test("a third person records a check, then settles the change, and nothing is sent again", async () => {
+  const setup = unconfirmedApi();
+  await withPage(setup, async ({ see, fill, click, text, requests }) => {
+    await see("It worked if their phone number is now •••••1234");
+    await click("Record what I found");
+    await see("Choose what you found first.");
+    await fill("#result", "UNCLEAR");
+    await fill("#settle_evidence", "EV-1");
+    await click("Record what I found");
+    await see("You checked");
+    assert.equal(setup.state.status, "UNKNOWN", "a check settles nothing");
+
+    await fill("#result", "SUCCEEDED");
+    await fill("#settle_evidence", "EV-2");
+    await click("Record what I found");
+    await see("Describe what you saw.");
+    await fill("#settle_note", "The new number is on the record.");
+    await click("Record what I found");
+    await see("A colleague checked and recorded that it worked.");
+    await see("The new number is on the record. Evidence: EV-2");
+    assert.doesNotMatch(text(), /system confirmed this change/, "the core never said so");
+    const sent = requests.filter((r) => r.method === "POST").map((r) => r.path);
+    assert.deepEqual(sent, [`/api/v1/operations/${OPERATION_ID}/enquire`, `/api/v1/operations/${OPERATION_ID}/resolve`]);
+  });
+});
+
+for (const [session, did] of [[SESSION, "submitted"], [CHECKER, "approved"]]) {
+  test(`the person who ${did} an unconfirmed change cannot say it worked`, async () => {
+    await withPage(unconfirmedApi(session), async ({ see, el }) => {
+      await see(`You ${did} this change, so someone else must say whether it worked.`);
+      assert.deepEqual([...el.querySelectorAll("#result option")].map((o) => o.value), ["", "UNCLEAR"]);
+    });
+  });
+}
+
+const auditEvent = (n, overrides = {}) => ({
+  id: `55555555-0000-0000-0000-00000000000${n}`, scope: "TENANT", tenantId: SESSION.tenantId, eventType: "BUSINESS_CONTROL",
+  action: "request.approved", outcome: "SUCCEEDED", actor: { type: "USER", id: "staff-2", effectiveId: null },
+  resourceType: "OPERATIONAL_REQUEST", resourceId: REQUEST_ID, correlationId: "corr-1", requestId: null, sourceModule: "tovaryn-api",
+  channel: null, reason: "Checked against the form", workflowInstanceId: null,
+  beforeState: { status: "PENDING_APPROVAL", version: 0 }, afterState: { status: "APPROVED", version: 1 }, metadata: {},
+  occurredAt: AT, recordedAt: AT, ...overrides
+});
+
+test("the audit trail names people and actions, searches when asked, and loads more", async () => {
+  const asked = [];
+  const recorded = [];
+  const api = {
+    audit: {
+      verifier: verifierFor(["audit.view", "staff.view"]),
+      query: async (q) => {
+        asked.push(q);
+        return q.cursor
+          ? { events: [auditEvent(2, { action: "operation.execution.started", actor: { type: "SERVICE", id: "worker", effectiveId: null } })], nextCursor: null }
+          : { events: [auditEvent(1)], nextCursor: { occurredAt: AT, id: auditEvent(1).id } };
+      },
+      record: async (e) => recorded.push(e)
+    }
+  };
+  await withPage({ page: "audit", api }, async ({ see, shows, fill, click, el }) => {
+    await see("Bola Checker");
+    await see("Waiting for approval → Approved");
+    await see("Checked against the form");
+    assert.equal(el.querySelector(`a[href="/operational-requests/${REQUEST_ID}"]`), null, "no link to what this person cannot open");
+    await click("Load more");
+    const second = await shows(".trail li:nth-child(2)");
+    assert.match(second.textContent, /Sent a change to the core banking systemTOVARYN/);
+    assert.deepEqual(asked[1].occurredTo, asked[0].occurredTo, "the next page covers the same dates");
+
+    await fill("#who", "staff-2");
+    await fill("#action", "request.approved");
+    assert.equal(asked.length, 2, "choosing is not searching: every search is recorded");
+    await click("Search");
+    await see("Load more");
+    assert.equal(asked[2].actorId, "staff-2");
+    assert.equal(asked[2].action, "request.approved");
+
+    await fill("#from", "2026-01-01");
+    await fill("#to", "2026-12-30");
+    await click("Search");
+    await see("Choose at most 89 days at a time.");
+    assert.equal(asked.length, 3);
+  });
+  assert.equal(recorded.length, 3);
+});
+
+test("the audit trail is not asked for by someone who may not see it", async () => {
+  const api = { audit: { verifier: verifierFor(["case.view"]), query: async () => { throw new Error("asked"); }, record: async () => {} } };
+  await withPage({ page: "audit", api }, async ({ see, requests }) => {
+    await see("Your role does not include the audit trail.");
+    assert.equal(requests.filter((r) => r.path.includes("audit-events")).length, 0);
   });
 });
