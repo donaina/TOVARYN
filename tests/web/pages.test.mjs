@@ -128,3 +128,110 @@ test("no page carries a hard-coded institution id", async () => {
     assert.doesNotMatch(source, /[0-9a-f]{8}-1111-1111-1111-[0-9a-f]{12}/, file);
   }
 });
+
+// ── Deciding a request (issue #163) ──────────────────────────────────────────
+
+const REQUEST_ID = "22222222-0000-0000-0000-000000000002";
+const CHECKER = { ...SESSION, subject: "staff-2", username: "bola.checker", roles: ["staff.checker"] };
+const COMMANDS = {
+  PHONE_CHANGE: { new_phone_masked: "*****1234" },
+  ONBOARDING_CLIENT: {
+    firstname: "Amara", lastname: "Synthetic", active: true, activation_date: "2026-12-30", office_id: 1, legal_form_id: 1
+  },
+  SAVINGS_APPLICATION: { product_id: 3, submitted_on_date: "2026-12-30" }
+};
+
+function requestApi(requestType, { detail = {}, permissions, session = CHECKER } = {}) {
+  const decisions = [];
+  const verifier = verifierFor(permissions ?? ["request.view", "customer.read", "workflow.approve"], session);
+  const decide = (action) => async (_p, _t, requestId, input) => {
+    decisions.push({ action, requestId, ...input });
+    return {
+      ok: true, replayed: false, operationId: "44444444-0000-0000-0000-000000000004",
+      state: { requestId, status: action === "approve" ? "APPROVED" : "REJECTED", version: 1 }
+    };
+  };
+  const commands = { verifier, service: { approve: decide("approve"), reject: decide("reject") } };
+  const store = {
+    get: async () => ({
+      requestId: REQUEST_ID, requestType, version: 0, branchReference: null, makerSubject: "staff-1", makerName: "Ada Maker",
+      customerReference: requestType === "ONBOARDING_CLIENT" ? null : "1001", command: COMMANDS[requestType],
+      status: "PENDING_APPROVAL", outcomeStatus: "NOT_ATTEMPTED", createdAt: AT, updatedAt: AT, resolvedAt: null,
+      evidenceReference: "EVID-9", operationId: null, externalReference: null, ...detail
+    }),
+    list: async () => ({ items: [], nextCursor: null })
+  };
+  return {
+    decisions, session,
+    page: "operational-requests/[requestId]",
+    params: { requestId: REQUEST_ID },
+    api: { requests: { verifier, store }, requestCommands: commands, savingsCommands: commands, onboardingCommands: commands }
+  };
+}
+
+for (const [requestType, label, shown, route] of [
+  ["PHONE_CHANGE", "Phone number change", "*****1234", "phone-change-requests"],
+  ["ONBOARDING_CLIENT", "New customer", "Amara Synthetic", "onboarding/clients"],
+  ["SAVINGS_APPLICATION", "Savings application", "Application date", "savings-applications"]
+]) {
+  for (const [button, action, done] of [["Approve", "approve", "Request approved"], ["Reject", "reject", "Request rejected"]]) {
+    test(`${requestType}: the checker sees the change and ${action}s it on its own route`, async () => {
+      const setup = requestApi(requestType);
+      await withPage(setup, async ({ see, fill, click, requests }) => {
+        await see(label);
+        await see(shown);
+        await see("Ada Maker");
+        await see("EVID-9");
+        await fill("#decision_note", "Checked against the form");
+        await click(button);
+        await see(done);
+        const sent = requests.filter((r) => r.method === "POST");
+        assert.deepEqual(sent.map((r) => r.path), [`/api/v1/${route}/${REQUEST_ID}/${action}`]);
+      });
+      assert.equal(setup.decisions.length, 1);
+      assert.equal(setup.decisions[0].requestType, requestType, "the route names its own type to the service");
+      assert.equal(setup.decisions[0].expectedVersion, 0);
+    });
+  }
+}
+
+test("no decision is offered when this person cannot make it", async () => {
+  const cases = [
+    [requestApi("PHONE_CHANGE", { session: SESSION }), "someone else must decide it"],
+    [requestApi("PHONE_CHANGE", { detail: { status: "REJECTED" } }), "already been decided"],
+    [requestApi("PHONE_CHANGE", { permissions: ["request.view", "workflow.approve"] }), "do not have access to the customer details"]
+  ];
+  for (const [setup, reason] of cases) {
+    await withPage(setup, async ({ see, button, text }) => {
+      await see(reason);
+      assert.equal(button("Approve"), undefined);
+      assert.equal(button("Reject"), undefined);
+      if (reason.startsWith("do not")) assert.ok(!text().includes("1001"));
+    });
+  }
+});
+
+test("a request with no stored change can only be rejected", async () => {
+  await withPage(requestApi("PHONE_CHANGE", { detail: { command: null } }), async ({ see, button }) => {
+    await see("You can only reject it");
+    assert.equal(button("Approve").disabled, true);
+    assert.equal(button("Reject").disabled, false);
+  });
+});
+
+test("the queue names each type and loads past the first page", async () => {
+  const setup = requestApi("PHONE_CHANGE");
+  const row = (requestId, requestType) => ({
+    requestId, requestType, status: "PENDING_APPROVAL", outcomeStatus: "NOT_ATTEMPTED", version: 0,
+    assigneeSubject: null, createdAt: AT, updatedAt: AT, slaDueAt: null
+  });
+  setup.api.requests.store.list = async (q) => q.cursor
+    ? { items: [row("22222222-0000-0000-0000-000000000009", "SAVINGS_APPLICATION")], nextCursor: null }
+    : { items: [row(REQUEST_ID, "ONBOARDING_CLIENT")], nextCursor: { createdAt: AT, id: REQUEST_ID } };
+  await withPage({ ...setup, page: "operational-requests", params: {} }, async ({ see, click, button }) => {
+    await see("New customer");
+    await click("Load more");
+    await see("Savings application");
+    assert.equal(button("Load more"), undefined);
+  });
+});

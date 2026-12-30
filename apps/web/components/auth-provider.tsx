@@ -18,6 +18,8 @@ interface AuthContextValue {
   mode: "oidc" | "dev";
   /** Institution from the signed-in session. Never null while signed in. */
   tenantId: string | null;
+  /** The signed-in person's id, as the API records makers and assignees. */
+  subject: string | null;
   username: string | null;
   roles: string[];
   login: (_returnTo?: string, _devUser?: "maker" | "checker") => void;
@@ -45,6 +47,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     isAuthenticated: session?.authenticated === true,
     mode: session?.mode ?? "oidc",
     tenantId: session?.tenantId ?? null,
+    subject: session?.subject ?? null,
     username: session?.username ?? null,
     roles: session?.roles ?? [],
     login: startLogin,

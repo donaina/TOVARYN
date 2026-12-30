@@ -128,7 +128,7 @@ describe("operation executor (PostgreSQL)", { skip: !hasDatabase }, () => {
       principal(CHECKER, ["workflow.approve"]),
       TENANT,
       requestId,
-      { expectedVersion: 0, decisionNote: "Synthetic approval", correlationId: null },
+      { requestType: input.requestType, expectedVersion: 0, decisionNote: "Synthetic approval", correlationId: null },
       idem("request.approve", T_APPROVE)
     );
     assert.equal(approved.ok, true, JSON.stringify(approved));
@@ -217,12 +217,50 @@ describe("operation executor (PostgreSQL)", { skip: !hasDatabase }, () => {
       principal(CHECKER, ["workflow.approve"]),
       TENANT,
       requestId,
-      { expectedVersion: 1, decisionNote: "Again", correlationId: null },
+      { requestType: "PHONE_CHANGE", expectedVersion: 1, decisionNote: "Again", correlationId: null },
       idem("request.approve", T_APPROVE)
     );
     assert.equal(again.ok, false);
     const { rows } = await pool.query(`SELECT count(*)::int AS n FROM operation WHERE request_id = $1`, [requestId]);
     assert.equal(rows[0].n, 1);
+  });
+
+  it("a command sent as another request type changes nothing, even with a used key", async () => {
+    const created = await service.create(
+      principal(MAKER, ["request.create"]),
+      TENANT,
+      { customerId: "1001", newPhone: PHONE, requestType: "PHONE_CHANGE", reasonCode: "R", evidenceReference: "E" },
+      idem("request.create", T_CREATE)
+    );
+    const requestId = created.state.requestId;
+    const checker = principal(CHECKER, ["workflow.approve", "request.assign"]);
+    const attempts = {
+      approve: [checker, { decisionNote: "n" }],
+      reject: [checker, { decisionNote: "n" }],
+      assign: [checker, { assigneeSubject: CHECKER }],
+      withdraw: [principal(MAKER, []), {}]
+    };
+    for (const requestType of ["SAVINGS_APPLICATION", "ONBOARDING_CLIENT", undefined]) {
+      for (const [action, [who, extra]] of Object.entries(attempts)) {
+        const refused = await service[action](
+          who, TENANT, requestId, { requestType, expectedVersion: 0, ...extra }, idem(`request.${action}`, T_APPROVE)
+        );
+        assert.equal(refused.ok, false, `${action} as ${requestType}`);
+        assert.equal(refused.error.error.code, "not_found");
+      }
+    }
+    const { rows } = await pool.query(
+      `SELECT status, version, (SELECT count(*)::int FROM operation WHERE request_id = $1) AS operations
+         FROM operational_request WHERE id = $1`,
+      [requestId]
+    );
+    assert.deepEqual(rows[0], { status: "PENDING_APPROVAL", version: 0, operations: 0 });
+
+    const key = idem("request.approve", T_APPROVE);
+    const input = { requestType: "PHONE_CHANGE", expectedVersion: 0, decisionNote: "ok", correlationId: null };
+    assert.equal((await service.approve(checker, TENANT, requestId, input, key)).ok, true);
+    const replay = await service.approve(checker, TENANT, requestId, { ...input, requestType: "SAVINGS_APPLICATION" }, key);
+    assert.equal(replay.ok, false, "a replayed key must not get past the type check");
   });
 
   it("the database refuses a second live operation for one request", async () => {
@@ -245,7 +283,7 @@ describe("operation executor (PostgreSQL)", { skip: !hasDatabase }, () => {
       idem("request.create", T_CREATE)
     );
     const key = idem("request.approve", T_APPROVE);
-    const input = { expectedVersion: 0, decisionNote: "Synthetic approval", correlationId: null };
+    const input = { requestType: "PHONE_CHANGE", expectedVersion: 0, decisionNote: "Synthetic approval", correlationId: null };
     const first = await service.approve(principal(CHECKER, ["workflow.approve"]), TENANT, created.state.requestId, input, key);
     const replay = await service.approve(principal(CHECKER, ["workflow.approve"]), TENANT, created.state.requestId, input, key);
     assert.equal(replay.ok, true);

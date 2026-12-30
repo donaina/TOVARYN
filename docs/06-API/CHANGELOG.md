@@ -1,5 +1,21 @@
 # TOVARYN API Changelog
 
+## mvp-read-and-status 0.10.0-draft — 2026-12-30
+
+A checker can now see what they are deciding, and each decision route accepts
+only its own request type.
+
+Changed:
+
+- `GET /api/v1/operational-requests/{requestId}` adds `request_type`, `version` and `maker`.
+  Callers who also hold `customer.read` get `customer_reference` and `command`, a
+  summary of what approval would execute. A new phone number is masked.
+- The same route now enforces branch scope: `403 BANKOS_AUTH_PERMISSION_DENIED`
+  with detail `out_of_scope_branch` for a request outside the caller's branches.
+- The approve, reject, assign and withdraw routes for phone changes, onboarding
+  and savings applications answer `404` for a request of another type. Previously
+  any of them accepted any type.
+
 ## mvp-read-and-status 0.9.1-draft — 2026-12-11
 
 Implemented the four contracted savings product routes (issue #141). They were

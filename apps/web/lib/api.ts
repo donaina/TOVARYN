@@ -320,6 +320,29 @@ export interface OperationalRequest {
   evidence_reference?: string;
 }
 
+/** What approval would execute. Fields depend on the request type. */
+export type RequestCommandSummary =
+  | { new_phone_masked: string }
+  | {
+      firstname: string;
+      lastname: string;
+      active: boolean;
+      activation_date: string;
+      office_id: number;
+      legal_form_id: number;
+    }
+  | { product_id: number; submitted_on_date: string };
+
+export interface OperationalRequestDetail extends OperationalRequest {
+  request_type: string;
+  version: number;
+  maker: { subject: string; display_name: string };
+  /** Absent when the caller may not read customers. */
+  customer_reference?: string | null;
+  /** Absent when the caller may not read customers; null when nothing can be executed. */
+  command?: RequestCommandSummary | null;
+}
+
 export interface ListOperationalRequestsQuery {
   status?: string;
   request_type?: string;
@@ -343,8 +366,8 @@ export async function listOperationalRequests(
   );
 }
 
-export async function getOperationalRequest(requestId: string): Promise<OperationalRequest> {
-  return request<OperationalRequest>(`/api/v1/operational-requests/${encodeURIComponent(requestId)}`);
+export async function getOperationalRequest(requestId: string): Promise<OperationalRequestDetail> {
+  return request<OperationalRequestDetail>(`/api/v1/operational-requests/${encodeURIComponent(requestId)}`);
 }
 
 // ============================================================================
@@ -799,4 +822,32 @@ export async function withdrawOnboardingClient(
       body: JSON.stringify(body),
     }
   );
+}
+
+// ============================================================================
+// Decisions by request type
+// ============================================================================
+
+export interface DecisionReceipt {
+  request_id: string;
+  status: string;
+  operation_id?: string;
+}
+
+/** Each type has its own routes; the API refuses a request sent to another type's. */
+export const REQUEST_TYPES: Record<
+  string,
+  {
+    label: string;
+    approve: (_id: string, _body: { expected_version: number; decision_note: string }, _key: string) => Promise<DecisionReceipt>;
+    reject: (_id: string, _body: { expected_version: number; decision_note: string }, _key: string) => Promise<DecisionReceipt>;
+  }
+> = {
+  PHONE_CHANGE: { label: "Phone number change", approve: approvePhoneChangeRequest, reject: rejectPhoneChangeRequest },
+  ONBOARDING_CLIENT: { label: "New customer", approve: approveOnboardingClient, reject: rejectOnboardingClient },
+  SAVINGS_APPLICATION: { label: "Savings application", approve: approveSavingsApplication, reject: rejectSavingsApplication }
+};
+
+export function requestTypeLabel(type: string): string {
+  return REQUEST_TYPES[type]?.label ?? type;
 }

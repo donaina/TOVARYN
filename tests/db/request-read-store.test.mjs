@@ -97,6 +97,13 @@ describe("request read store (PostgreSQL)", { skip: !hasDatabase }, () => {
   it("returns the detail and the latest operation reference", async () => {
     assert.deepEqual(await store.get(TENANT, REQ2), {
       requestId: REQ2,
+      requestType: "PHONE_CHANGE",
+      version: 1,
+      branchReference: null,
+      makerSubject: "user:maker",
+      makerName: "Maker",
+      customerReference: null,
+      command: null,
       status: "APPROVED",
       outcomeStatus: "SUCCEEDED",
       createdAt: T2,
@@ -111,6 +118,13 @@ describe("request read store (PostgreSQL)", { skip: !hasDatabase }, () => {
   it("omits operation fields when no operation exists", async () => {
     assert.deepEqual(await store.get(TENANT, REQ1), {
       requestId: REQ1,
+      requestType: "PHONE_CHANGE",
+      version: 0,
+      branchReference: null,
+      makerSubject: "user:maker",
+      makerName: "Maker",
+      customerReference: null,
+      command: null,
       status: "PENDING_APPROVAL",
       outcomeStatus: "NOT_ATTEMPTED",
       createdAt: T1,
@@ -120,6 +134,17 @@ describe("request read store (PostgreSQL)", { skip: !hasDatabase }, () => {
       operationId: null,
       externalReference: null
     });
+  });
+
+  it("reads the command masked, never the stored phone number", async () => {
+    await pool.query(
+      `UPDATE operational_request SET customer_reference = '1001', command_payload = $2 WHERE id = $1`,
+      [REQ1, JSON.stringify({ mobile_no: "+2348000001234" })]
+    );
+    const detail = await store.get(TENANT, REQ1);
+    assert.equal(detail.customerReference, "1001");
+    assert.deepEqual(detail.command, { new_phone_masked: "*****1234" });
+    assert.doesNotMatch(JSON.stringify(detail), /2348000001234/);
   });
 
   it("does not read a request from another tenant", async () => {

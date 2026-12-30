@@ -27,7 +27,8 @@ import type {
 import {
   isExecutableRequestType,
   OPERATION_TYPE,
-  phoneChangePayload
+  phoneChangePayload,
+  type ExecutableRequestType
 } from "../domain/operation-execution.js";
 import { appendAuditEvent } from "./audit-store.js";
 import { withIdempotency, type IdempotencyClaim } from "./idempotency-store.js";
@@ -68,24 +69,32 @@ export type CreateRequestResult =
   | { ok: false; error: RequestCommandError };
 
 export interface WithdrawInput {
+  /** The type the calling route serves. Any other type is reported as not found. */
+  requestType: ExecutableRequestType;
   expectedVersion: number;
   reason?: string;
   correlationId?: string | null;
 }
 
 export interface AssignInput {
+  /** The type the calling route serves. Any other type is reported as not found. */
+  requestType: ExecutableRequestType;
   expectedVersion: number;
   assigneeSubject: string;
   correlationId?: string | null;
 }
 
 export interface RejectInput {
+  /** The type the calling route serves. Any other type is reported as not found. */
+  requestType: ExecutableRequestType;
   expectedVersion: number;
   decisionNote: string;
   correlationId?: string | null;
 }
 
 export interface ApproveInput {
+  /** The type the calling route serves. Any other type is reported as not found. */
+  requestType: ExecutableRequestType;
   expectedVersion: number;
   decisionNote: string;
   correlationId?: string | null;
@@ -151,6 +160,32 @@ export interface RequestCommandService {
 }
 
 const STAFF_SQL = `SELECT id FROM staff_user WHERE tenant_id = $1 AND external_subject = $2`;
+
+/**
+ * Each command route serves one request type. Without this check, the
+ * phone-change route could approve a savings application. The type never changes
+ * after creation, so it is read before the idempotency claim; a replayed key
+ * therefore cannot skip it either.
+ */
+async function wrongRequestType(
+  pool: Pool,
+  tenantId: string,
+  requestId: string,
+  expected: ExecutableRequestType
+): Promise<RequestCommandResult | null> {
+  const { rows } = await pool.query<{ request_type: string }>(
+    `SELECT request_type FROM operational_request WHERE id = $1 AND tenant_id = $2`,
+    [requestId, tenantId]
+  );
+  if (rows[0]?.request_type === expected) return null;
+  return {
+    ok: false,
+    error: {
+      kind: "workflow",
+      error: { code: "not_found", message: "The requested request was not found." }
+    }
+  };
+}
 
 function claimFor(
   principal: Principal,
@@ -423,6 +458,9 @@ export function createRequestCommandService(pool: Pool): RequestCommandService {
     },
     async assign(principal, tenantId, requestId, input, idempotency) {
       try {
+        const refused = await wrongRequestType(pool, tenantId, requestId, input.requestType);
+        if (refused !== null) return refused;
+
         let applied: RequestWorkflowState | undefined;
 
         const outcome = await withIdempotency(
@@ -484,6 +522,9 @@ export function createRequestCommandService(pool: Pool): RequestCommandService {
 
     async reject(principal, tenantId, requestId, input, idempotency) {
       try {
+        const refused = await wrongRequestType(pool, tenantId, requestId, input.requestType);
+        if (refused !== null) return refused;
+
         let applied: RequestWorkflowState | undefined;
 
         const outcome = await withIdempotency(
@@ -545,6 +586,9 @@ export function createRequestCommandService(pool: Pool): RequestCommandService {
 
     async approve(principal, tenantId, requestId, input, idempotency) {
       try {
+        const refused = await wrongRequestType(pool, tenantId, requestId, input.requestType);
+        if (refused !== null) return refused;
+
         let applied: RequestWorkflowState | undefined;
         let operationId: string | undefined;
 
@@ -632,6 +676,9 @@ export function createRequestCommandService(pool: Pool): RequestCommandService {
 
     async withdraw(principal, tenantId, requestId, input, idempotency) {
       try {
+        const refused = await wrongRequestType(pool, tenantId, requestId, input.requestType);
+        if (refused !== null) return refused;
+
         let applied: RequestWorkflowState | undefined;
 
         const outcome = await withIdempotency(

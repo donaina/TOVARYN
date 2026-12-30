@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth-provider";
 import {
   listOperationalRequests,
+  requestTypeLabel,
   type OperationalRequestQueueItem,
 } from "@/lib/api";
 
@@ -14,6 +15,8 @@ export default function OperationalRequestsQueuePage() {
   const router = useRouter();
 
   const [items, setItems] = useState<OperationalRequestQueueItem[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -27,6 +30,7 @@ export default function OperationalRequestsQueuePage() {
     listOperationalRequests(tenantId, { status: "PENDING_APPROVAL" }).then(
       (page) => {
         setItems(page.items);
+        setNextCursor(page.next_cursor);
         setLoading(false);
       },
       (err) => {
@@ -39,6 +43,22 @@ export default function OperationalRequestsQueuePage() {
       }
     );
   }, [router, isAuthenticated, tenantId]);
+
+  const loadMore = () => {
+    if (nextCursor === null || tenantId === null) return;
+    setLoadingMore(true);
+    listOperationalRequests(tenantId, { status: "PENDING_APPROVAL", cursor: nextCursor }).then(
+      (page) => {
+        setItems((current) => [...current, ...page.items]);
+        setNextCursor(page.next_cursor);
+        setLoadingMore(false);
+      },
+      (err) => {
+        setLoadingMore(false);
+        setError(err instanceof Error ? err.message : "Failed to load more requests.");
+      }
+    );
+  };
 
   if (loading) {
     return (
@@ -73,8 +93,8 @@ export default function OperationalRequestsQueuePage() {
         Request approval queue
       </h1>
       <p style={{ color: "#6b7280", marginBottom: "1.5rem" }}>
-        Pending phone-change requests awaiting a checker decision. Only a staff
-        member with <code>workflow.approve</code> can approve or reject.
+        Requests waiting for a decision, oldest first. You cannot decide a
+        request you submitted yourself.
       </p>
 
       {items.length === 0 && (
@@ -141,7 +161,7 @@ export default function OperationalRequestsQueuePage() {
                   <td style={{ padding: "0.5rem", fontSize: "0.9rem" }}>
                     <span style={{ color: "#6b7280" }}>{item.outcome_status}</span>
                   </td>
-                  <td style={{ padding: "0.5rem", fontSize: "0.9rem" }}>{item.request_type}</td>
+                  <td style={{ padding: "0.5rem", fontSize: "0.9rem" }}>{requestTypeLabel(item.request_type)}</td>
                   <td style={{ padding: "0.5rem", fontSize: "0.9rem" }}>{item.version}</td>
                   <td style={{ padding: "0.5rem", fontSize: "0.9rem" }}>
                     {item.assignee_subject ?? "—"}
@@ -164,6 +184,12 @@ export default function OperationalRequestsQueuePage() {
             </tbody>
           </table>
         </div>
+      )}
+
+      {nextCursor !== null && (
+        <button type="button" onClick={loadMore} disabled={loadingMore} style={{ padding: "0.5rem 1rem" }}>
+          {loadingMore ? "Loading…" : "Load more"}
+        </button>
       )}
     </div>
   );

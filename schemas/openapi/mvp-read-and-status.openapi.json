@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "TOVARYN MVP Read and Status API",
-    "version": "0.9.1-draft",
+    "version": "0.10.0-draft",
     "description": "Proposed contracts for authorized customer/account enquiry, operation status, and the reference pilot customer phone-change request with maker-checker approval, rejection and withdrawal, plus the request/approval queue (B04a). Adds onboarding (client creation) and savings application contracts (B04) following the same maker-checker pattern, grounded in deployed-version core-banking contract probes (B03). The audit-evidence query implemented by B12, the minimal case lifecycle implemented by B25a, and the internal comments and append-only evidence references implemented by B25b are also described. The customer, account, phone-change, onboarding and savings application endpoints are not implemented and require institution policy and adapter verification; the audit query and the case endpoints are implemented against TOVARYN-owned storage."
   },
   "tags": [
@@ -333,7 +333,7 @@
         ],
         "operationId": "getOperationalRequest",
         "summary": "Get request and downstream outcome status",
-        "description": "An UNKNOWN outcome must remain visible until evidence establishes finality. This endpoint does not initiate or replay a CBA command.",
+        "description": "An UNKNOWN outcome must remain visible until evidence establishes finality. This endpoint does not initiate or replay a CBA command. Branch scope applies. customer_reference and command also need customer.read.",
         "x-required-permission": "request.view",
         "parameters": [
           {
@@ -354,7 +354,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/OperationalRequest"
+                  "$ref": "#/components/schemas/OperationalRequestDetail"
                 }
               }
             }
@@ -7299,6 +7299,138 @@
             ],
             "format": "date-time",
             "description": "Must be in the future at submission. Omit or null for no deadline."
+          }
+        }
+      },
+      "OperationalRequestDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/OperationalRequest"
+          },
+          {
+            "type": "object",
+            "required": [
+              "request_type",
+              "version",
+              "maker"
+            ],
+            "properties": {
+              "request_type": {
+                "type": "string",
+                "enum": [
+                  "PHONE_CHANGE",
+                  "ONBOARDING_CLIENT",
+                  "SAVINGS_APPLICATION"
+                ],
+                "description": "Selects the command routes that serve this request. A command sent to another type's route answers 404."
+              },
+              "version": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Optimistic-lock version to send as expected_version on a command."
+              },
+              "maker": {
+                "type": "object",
+                "required": [
+                  "subject",
+                  "display_name"
+                ],
+                "properties": {
+                  "subject": {
+                    "type": "string"
+                  },
+                  "display_name": {
+                    "type": "string"
+                  }
+                },
+                "description": "Staff member who submitted the request. They cannot decide it."
+              },
+              "customer_reference": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Present only when the caller also holds customer.read. Null when the request creates the customer."
+              },
+              "command": {
+                "description": "What approval would execute. Present only when the caller also holds customer.read. Null when no executable command is stored.",
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/PhoneChangeCommandSummary"
+                  },
+                  {
+                    "$ref": "#/components/schemas/OnboardingClientCommandSummary"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SavingsApplicationCommandSummary"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "PhoneChangeCommandSummary": {
+        "type": "object",
+        "required": [
+          "new_phone_masked"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "new_phone_masked": {
+            "type": "string",
+            "description": "At most the last four digits. The full number is never returned."
+          }
+        }
+      },
+      "OnboardingClientCommandSummary": {
+        "type": "object",
+        "required": [
+          "firstname",
+          "lastname",
+          "active",
+          "activation_date",
+          "office_id",
+          "legal_form_id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "firstname": {
+            "type": "string"
+          },
+          "lastname": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "activation_date": {
+            "type": "string"
+          },
+          "office_id": {
+            "type": "integer"
+          },
+          "legal_form_id": {
+            "type": "integer"
+          }
+        }
+      },
+      "SavingsApplicationCommandSummary": {
+        "type": "object",
+        "required": [
+          "product_id",
+          "submitted_on_date"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "product_id": {
+            "type": "integer"
+          },
+          "submitted_on_date": {
+            "type": "string"
           }
         }
       }

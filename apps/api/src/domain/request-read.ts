@@ -15,6 +15,7 @@
 // tenant-scoped, already-authorized result set. They never carry a tenant id, so
 // a cursor cannot be used to cross tenants.
 
+import { parseStoredCommand } from "./operation-execution.js";
 import {
   REQUEST_WORKFLOW_STATUSES,
   type OutcomeStatus,
@@ -34,12 +35,21 @@ export interface RequestCursor {
 /**
  * A request as returned by `GET /api/v1/operational-requests/{requestId}`.
  *
- * There is no request_type or version here because the merged
- * `OperationalRequest` schema does not define them. The queue item carries
- * version for command clients. See the B04a.1 issue for the detail-version gap.
+ * It carries what a checker needs to decide: what was asked for, about whom and
+ * by whom. `customerReference` and `command` are customer data, so the route
+ * returns them only to a caller who also holds `customer.read`.
  */
 export interface RequestDetail {
   requestId: string;
+  requestType: string;
+  version: number;
+  /** Used for the branch check only; never returned. */
+  branchReference: string | null;
+  makerSubject: string;
+  makerName: string;
+  customerReference: string | null;
+  /** Null when no usable command was stored, so there is nothing to execute. */
+  command: RequestCommandSummary | null;
   status: RequestWorkflowStatus;
   outcomeStatus: OutcomeStatus;
   createdAt: string;
@@ -49,6 +59,54 @@ export interface RequestDetail {
   /** Latest operation, when one exists. Never a CBA payload. */
   operationId: string | null;
   externalReference: string | null;
+}
+
+/** The stored command as a checker may see it: snake_case, phone masked. */
+export type RequestCommandSummary =
+  | { new_phone_masked: string }
+  | {
+      firstname: string;
+      lastname: string;
+      active: boolean;
+      activation_date: string;
+      office_id: number;
+      legal_form_id: number;
+    }
+  | { product_id: number; submitted_on_date: string };
+
+/** Last four digits, and only when enough others stay hidden. */
+export function maskPhoneNumber(phone: string): string {
+  const digits = phone.replace(/\D/g, "");
+  return digits.length < 8 ? "*****" : `*****${digits.slice(-4)}`;
+}
+
+/**
+ * Project the stored command for display. It uses the worker's own parser, so a
+ * checker is shown a command only if the worker could execute it.
+ */
+export function summarizeStoredCommand(
+  requestType: string,
+  customerReference: string | null,
+  payload: unknown
+): RequestCommandSummary | null {
+  const parsed = parseStoredCommand(requestType, customerReference, payload);
+  if (!parsed.ok) return null;
+  const c = parsed.command;
+  switch (c.kind) {
+    case "PHONE_CHANGE":
+      return { new_phone_masked: maskPhoneNumber(c.mobileNo) };
+    case "ONBOARDING_CLIENT":
+      return {
+        firstname: c.firstname,
+        lastname: c.lastname,
+        active: c.active,
+        activation_date: c.activationDate,
+        office_id: c.officeId,
+        legal_form_id: c.legalFormId
+      };
+    case "SAVINGS_APPLICATION":
+      return { product_id: c.productId, submitted_on_date: c.submittedOnDate };
+  }
 }
 
 /** The only request fields the queue exposes. No customer/account reference. */
