@@ -74,6 +74,10 @@ Still open:
 
 ## 5. Later phases
 
+Document management is next. Its design is drafted and waits for the owner's
+decisions: [ADR-0009](../../adr/ADR-0009-document-storage.md) and the
+[r1 pack](../11-Build-Packs/document-management/r1/README.md). No code until then.
+
 33 modules are planned; 10 have a first working version. The partner portal and
 customer app screens have not been started. Order and gates are in
 `17-Full_Platform_Build_Program.md`.
