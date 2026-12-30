@@ -58,6 +58,20 @@ ClamAV over its own TCP protocol (`INSTREAM`), used by the scan worker only.
 | Error, timeout or no connection | Stays `SCANNING`; tried again with growing delays; alert after 15 minutes |
 | Signatures older than 48 hours | Scans continue, alert raised; older than 7 days, scanning stops and files wait |
 
+Password-protected files arrive as a "found" answer too, named `Heuristics.Encrypted.*`;
+limits are `Heuristics.Limits.Exceeded.*`. Every other name counts as malware. Only an
+exact `stream: OK` counts as clean.
+
+Before each batch the worker sends two harmless samples, the standard test file and a PDF
+with a password. If the scanner misses either, it is not trusted and files wait. This
+catches a scanner started without the settings above.
+
+**Tested:** ClamAV 1.5.5 (`1.5.5-debian-unprivileged`, pinned by digest) passes on amd64
+(2026-12-30, `npm run test:scanner`). It took about a minute to start, used about 1 GB
+with one signature set loaded, and scanned a 10 MB file in about a second. **Not run on
+arm64. Memory during a signature update was not measured.** Signatures inside the image
+are as old as the image, so a new scanner must update before anything is scanned.
+
 The 15-minute, 48-hour and 7-day figures are proposals for the operations owner.
 A clean scan means nothing known was found. It is not proof that a file is safe.
 

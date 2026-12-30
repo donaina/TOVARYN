@@ -230,7 +230,7 @@ describe("document service (PostgreSQL)", { skip: !hasDatabase }, () => {
     await refused(`UPDATE document_version SET content_state = 'AWAITING_CONTENT'`);
     const verify = (by) => `UPDATE document_version SET check_state = 'VERIFIED', checked_at = now(), checked_by = '22222222-0000-0000-0000-00000000000${by}'`;
     await refused(verify(2)); // not scanned yet
-    await pool.query(`UPDATE document_version SET content_state = 'AVAILABLE'`);
+    await pool.query(`UPDATE document_version SET content_state = 'AVAILABLE', scan_result = 'CLEAN', scan_engine = 'test', scan_signatures = '1', scanned_at = now()`);
     await refused(verify(1)); // the uploader
     await pool.query(verify(2));
     await refused(`UPDATE document_version SET content_state = 'QUARANTINED'`);

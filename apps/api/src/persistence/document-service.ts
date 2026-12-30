@@ -31,13 +31,11 @@ import {
   type LinkTarget,
   type LinkedType
 } from "../domain/document.js";
-import { appendAuditEvent } from "./audit-store.js";
 import { CaseRuleError, idempotencyFailure, runInTransaction, staffIdFor } from "./case-support.js";
+import { recordDocumentChange } from "./document-changes.js";
 import { withIdempotency } from "./idempotency-store.js";
-import { enqueueEvent } from "./outbox-store.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export const DOCUMENT_EVENT_TYPE = "document.version.changed";
 
 export interface DocumentServiceOptions {
   pool: Pool;
@@ -157,44 +155,10 @@ async function loadDocument(db: Queryable, tenantId: string, documentId: string)
   };
 }
 
-/** State changes carry ids and states only: never a title, file name or hash. */
-async function recordChange(
-  client: PoolClient,
-  input: {
-    principal: Principal; tenantId: string; documentId: string; versionId: string; action: string;
-    contentState: ContentState; at: string; correlationId: string; metadata: Record<string, unknown>;
-  }
-): Promise<void> {
-  await appendAuditEvent(client, {
-    scope: "TENANT",
-    tenantId: input.tenantId,
-    eventType: "BUSINESS_CONTROL",
-    action: input.action,
-    outcome: "SUCCEEDED",
-    actor: { type: actorTypeForIdentityKind(input.principal.kind), id: input.principal.subject },
-    resourceType: "DOCUMENT",
-    resourceId: input.documentId,
-    correlationId: input.correlationId,
-    sourceModule: "tovaryn-api",
-    metadata: { document_version_id: input.versionId, ...input.metadata }
-  });
-  await enqueueEvent(client, {
-    tenantId: input.tenantId,
-    aggregateType: "DOCUMENT",
-    aggregateId: input.documentId,
-    eventType: DOCUMENT_EVENT_TYPE,
-    eventVersion: "0.1",
-    producer: "tovaryn-api",
-    occurredAt: input.at,
-    correlationId: input.correlationId,
-    payload: {
-      document_id: input.documentId,
-      document_version_id: input.versionId,
-      content_state: input.contentState,
-      check_state: "UNVERIFIED"
-    }
-  });
-}
+const by = (principal: Principal) => ({
+  actor: { type: actorTypeForIdentityKind(principal.kind), id: principal.subject },
+  source: "tovaryn-api"
+});
 
 export function createDocumentService(options: DocumentServiceOptions): DocumentService {
   const { pool, store, keys, customerExists } = options;
@@ -290,8 +254,8 @@ export function createDocumentService(options: DocumentServiceOptions): Document
        VALUES ($1, $2, $3, $4, $5, $6, $7)`,
       [randomUUID(), tenantId, documentId, request.link.linkedType, request.link.linkedId, staffId, at]
     );
-    await recordChange(client, {
-      principal, tenantId, documentId, versionId, at, correlationId,
+    await recordDocumentChange(client, {
+      ...by(principal), tenantId, documentId, versionId, at, correlationId,
       action: "document.created",
       contentState: "AWAITING_CONTENT",
       metadata: {
@@ -395,8 +359,8 @@ export function createDocumentService(options: DocumentServiceOptions): Document
             sealed.keyId, sealed.wrappedKey, sealed.nonce, at]
         );
         if (rowCount !== 1) return null;
-        await recordChange(client, {
-          principal, tenantId, documentId, versionId, at, correlationId,
+        await recordDocumentChange(client, {
+          ...by(principal), tenantId, documentId, versionId, at, correlationId,
           action: "document.file_stored",
           contentState: "SCANNING",
           metadata: { media_type: file.mediaType, size_bytes: file.bytes.byteLength }

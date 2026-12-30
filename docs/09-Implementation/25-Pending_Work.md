@@ -76,9 +76,9 @@ Still open:
 
 Document management is next. The owner accepted its design for
 made-up data on 2026-12-30: [ADR-0009](../../adr/ADR-0009-document-storage.md) and the
-[r1 pack](../11-Build-Packs/document-management/r1/README.md). Step 1 of 5, records and
-upload, is written and switched off (#191). Scanning, opening files, screens and the
-server setup follow.
+[r1 pack](../11-Build-Packs/document-management/r1/README.md). Steps 1 and 2 of 5,
+upload (#191) and virus scanning (#193), are written and switched off. Opening files,
+screens and the server setup follow.
 
 33 modules are planned; 10 have a first working version. The partner portal and
 customer app screens have not been started. Order and gates are in

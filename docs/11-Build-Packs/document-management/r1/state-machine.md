@@ -28,10 +28,14 @@ AWAITING_CONTENT --file stored--> SCANNING --clean--> AVAILABLE
 | `SCANNING` | Being checked for viruses | No |
 | `AVAILABLE` | Ready | Yes |
 | `QUARANTINED` | Locked: a virus was found | No, by anyone |
-| `REFUSED` | Could not be checked: password-protected or damaged | No |
+| `REFUSED` | Could not be checked: password-protected, or too complex for the scanner | No |
 | `ABANDONED` | Upload not finished | No |
 
-Nothing returns from a final state. The fix is always a new version.
+Nothing returns from a final state. The fix is always a new version. The database refuses
+the last three scan outcomes unless the matching scan result is recorded with them.
+
+The scanner does not notice a damaged file: ClamAV 1.5.5 calls a cut-off PDF clean. Such
+a file becomes `AVAILABLE` and simply does not open properly. (Corrected in step 2.)
 
 ## Check state
 
