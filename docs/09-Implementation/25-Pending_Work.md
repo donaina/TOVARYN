@@ -21,8 +21,8 @@ through to the core. The savings form could not be sent before #173.
 
 ## 2. Staff screens
 
-Every screen listed here on 2026-12-30 is built and tested locally; none is
-deployed yet.
+Every screen listed here on 2026-12-30 is built, merged and deployed (`746a4ed`).
+Still to do on the VPS: look at them in a browser as each role.
 
 Built in issue #179: withdraw and assign with a staff list, the reason on a
 request, a customer's cases, and buttons that follow the person's permissions.
