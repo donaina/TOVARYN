@@ -106,7 +106,7 @@ explicitly accepted, before any institution pilot.
 
 | Item | Status / note |
 |---|---|
-| **Web pages untested at sign-off** | Found on 2026-12-30, after the decision in section 11. J1–J6 ran through the API; only web sign-in was checked through the pages. The deployed web app has these faults: the Cases page crashes, checkers cannot see what they are approving, every decision goes through the phone-change route, cases cannot be worked, and one institution id is hard-coded. Fixes: #161, #163, #165. They are not deployed until those changes merge and the VPS is updated. |
+| **Web pages untested at sign-off** | Found on 2026-12-30, after the decision in section 11. J1–J6 ran through the API; only web sign-in was checked through the pages. The web app deployed at sign-off had these faults: the Cases page crashes, checkers cannot see what they are approving, every decision goes through the phone-change route, cases cannot be worked, and one institution id is hard-coded. Fixes: #161, #163, #165. Deployed to the VPS on 2026-12-30 as `6cb924f`: smoke, auth and web sign-in checks passed, and J1–J6 passed 46/46 through the API without CBA writes. The Cases list, a case and the approval queue were opened in a browser as `synthetic.maker`. The request page was not opened there: the session ended first. It was checked locally, and the live API returned its data for all three request types. No approval or CBA write has been run on this release yet. |
 | **Case assignee not checked** | The API accepts any assignee id without checking that the person exists, and there is no staff directory route, so the web page asks for a staff ID. |
 | **No CI run** | GitHub Actions unavailable; every result is local or on the VPS. |
 | **Host** | Single shared VPS with no spare CPU. TOVARYN is capped (Fineract 0.6, Keycloak 0.5, API 0.4 CPU, others ≤ 0.25). At 4 concurrent users p95 is 770 ms, and CBA reads about 1.1 s. A pilot needs a larger or dedicated host. |
@@ -126,7 +126,7 @@ explicitly accepted, before any institution pilot.
 
 | Contract | Status |
 |---|---|
-| `schemas/openapi/mvp-read-and-status.openapi.json` | `0.10.0-draft` (the deployed release is `0.9.1-draft`). Every declared operation is mounted (`tests/contract/route-coverage.test.mjs`). |
+| `schemas/openapi/mvp-read-and-status.openapi.json` | `0.10.0-draft`, deployed as `6cb924f`. Every declared operation is mounted (`tests/contract/route-coverage.test.mjs`). |
 | CBA adapter boundary | Neutral `CbaAdapter` seam with capabilities `customer.search`, `customer.read`, `account.list`, `phone.change`, `client.create`, `savings.application.create` and `savings.product.read`. Vendor names stay in `packages/adapter-fineract`. |
 | Deployed-core semantics | Probed, not assumed: client search filters and savings products (`docs/11-Build-Packs/onboarding/r1/integrations.md`), plus B03 fixtures. |
 | Writes | Idempotency keys, maker ≠ checker, expected-version locking. A timeout after a write is `UNKNOWN` and resolved by enquiry, never replayed. |

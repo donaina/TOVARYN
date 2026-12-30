@@ -280,7 +280,8 @@ Still open:
   owner's go-ahead for synthetic data only (#140). `tovaryn-web` runs since #137.
 - **Correction (2026-12-30):** the J1–J6 result below is API level. The web pages were
   not exercised, and a walkthrough found broken screens. Fixed in #161, #163 and #165,
-  with tests that render the real pages against the real API routes. Not yet deployed.
+  with tests that render the real pages against the real API routes. Deployed to the
+  VPS as `6cb924f`; no approval or CBA write has been run on that release yet.
 - J1–J6 pass on the VPS against synthetic Fineract data
   (`scripts/seed-synthetic-fineract.mjs`), **with real CBA writes**:
   `scripts/ci/journeys-smoke.mjs --writes` 53/53 and without writes 43/43 (#140).

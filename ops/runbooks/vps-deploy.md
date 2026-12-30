@@ -42,6 +42,9 @@ scripts/ci/web-login-smoke.sh synthetic.maker
 node scripts/ci/journeys-smoke.mjs        # J1–J6; no CBA writes without --writes
 ```
 
+`web-login-smoke.sh` signs in and out as the named user. On 2026-12-30 that user's
+open browser session ended at the same time, so expect to sign in again after it.
+
 A changed `Caddyfile` needs `docker compose up -d --force-recreate caddy`:
 the file is bind-mounted, and `tar` replaces it with a new inode.
 
