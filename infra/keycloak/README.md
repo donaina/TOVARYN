@@ -23,6 +23,17 @@ Secrets and passwords are placeholders (`${TOVARYN_*}`) that Keycloak resolves
 from its environment at import; the values live only in `infra/compose/.env`
 on the host.
 
+## Sign-in look
+
+`themes/tovaryn` styles Keycloak's sign-in pages to match the staff web app
+(issue #174). It is styles, fonts (SIL OFL 1.1) and one image on top of the
+stock `keycloak.v2` theme: no template, script or flow is replaced. The realm
+file sets it for a new realm. An existing realm needs one command:
+
+```bash
+scripts/apply-login-theme.sh
+```
+
 ## After a fresh deploy
 
 ```bash

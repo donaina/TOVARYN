@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -264,4 +264,16 @@ test("every service is CPU-capped with a low scheduling weight (#148)", () => {
   assert.match(serviceBlock(COMPOSE, "fineract"), /start_period: 600s/);
   assert.match(serviceBlock(COMPOSE, "keycloak"), /start_period: 180s/);
   assert.ok(total <= 3, `sum of default caps ${total} is bounded`);
+});
+
+test("the sign-in theme is mounted read-only, styles only, and set on the realm", () => {
+  const keycloak = serviceBlock(COMPOSE, "keycloak");
+  assert.ok(keycloak.includes("../keycloak/themes/tovaryn:/opt/keycloak/themes/tovaryn:ro"));
+  const files = readdirSync(resolve(ROOT, "infra/keycloak/themes/tovaryn"), { recursive: true });
+  assert.deepEqual(files.filter((f) => /\.(ftl|js|jar)$/.test(f)), [], "no template or script overrides the stock sign-in");
+  const css = readFromRoot("infra/keycloak/themes/tovaryn/login/resources/css/tovaryn.css");
+  assert.doesNotMatch(css, /https?:|url\("?\/\//, "nothing is loaded from another site");
+  for (const [, file] of css.matchAll(/url\("\.\.\/([^"]+)"\)/g)) assert.ok(files.includes(`login/resources/${file}`), file);
+  const realm = JSON.parse(readFromRoot("infra/keycloak/import/tovaryn-realm.json"));
+  assert.equal(realm.loginTheme, "tovaryn");
 });

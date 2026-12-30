@@ -1573,7 +1573,7 @@
     },
     {
       "path": "infra/compose/docker-compose.yml",
-      "sha256": "a1a638d1ad550d563bee71d2dc66e3139880a2d9998280baec2bbc9fb93dbccb"
+      "sha256": "5b788789d390b84c2b1cf6ffaf80491f17ff2b8339e917978766d350291da9ff"
     },
     {
       "path": "infra/compose/fineract-init/01-default-tenant.sql",
@@ -1581,11 +1581,39 @@
     },
     {
       "path": "infra/keycloak/README.md",
-      "sha256": "ac6b2374cbac070e7ff56c9295ea5ee1ecff243c4484aad83174e5831ab92598"
+      "sha256": "07d8d4e783dffe67f9708be1c589b9d5ef015067de65d855bfc34f5e7f3ae66f"
     },
     {
       "path": "infra/keycloak/import/tovaryn-realm.json",
-      "sha256": "6ad25b0fd2a2a93c2df3fe9eea6f57b331eebf333e3087d23d744cccd08e9745"
+      "sha256": "59fe35387e0720748c5729f3b31600afa605aed486ce036c63a458b385dc1685"
+    },
+    {
+      "path": "infra/keycloak/themes/tovaryn/login/resources/css/tovaryn.css",
+      "sha256": "b4c00fccf8c320df35857a48655dbf49d9ce99eb914ed13e5477c52a92f9190c"
+    },
+    {
+      "path": "infra/keycloak/themes/tovaryn/login/resources/fonts/OFL.txt",
+      "sha256": "435fbfb7e66988b2a06686a4cb966faec733f35d8fe100a1601573c27f3e0bb8"
+    },
+    {
+      "path": "infra/keycloak/themes/tovaryn/login/resources/fonts/red-hat-display-latin-wght-normal.woff2",
+      "sha256": "0ef24458a038c16ba4d84f7e786507011b34947562645657d668e9e3c5ccafe6"
+    },
+    {
+      "path": "infra/keycloak/themes/tovaryn/login/resources/fonts/red-hat-text-latin-ext-wght-normal.woff2",
+      "sha256": "2045784b3691f06f959fde1ed47586c96da1784648b14932463603235da43345"
+    },
+    {
+      "path": "infra/keycloak/themes/tovaryn/login/resources/fonts/red-hat-text-latin-wght-normal.woff2",
+      "sha256": "8accd101eacd4e85428430a5337046c90df360ab3cf6f7912d6c5dd28af745e1"
+    },
+    {
+      "path": "infra/keycloak/themes/tovaryn/login/resources/img/facets-page.svg",
+      "sha256": "dc4b24f00b84cc7971078aa6d638c005f2a78c84806df370a50a26cb4b8d5426"
+    },
+    {
+      "path": "infra/keycloak/themes/tovaryn/login/theme.properties",
+      "sha256": "647203abf3888258815b09df395e23719b3be7084be92b004328f0a6efbfd3ef"
     },
     {
       "path": "ops/runbooks/README.md",
@@ -1609,7 +1637,7 @@
     },
     {
       "path": "ops/runbooks/vps-deploy.md",
-      "sha256": "46226934156e5147925a819c2c8a9ce48a555a98a35319a6d2ff9c1544032f83"
+      "sha256": "ba9dde9bcf771af17be655d64bb09e4a6b1dedbe73fc98b0e4441f1b5cb9b453"
     },
     {
       "path": "package-lock.json",
@@ -1674,6 +1702,10 @@
     {
       "path": "schemas/openapi/mvp-read-and-status.openapi.json",
       "sha256": "b3f91244424bc389acbd06bdfb564c09bcfd64c97e613d9455dea29be9a85244"
+    },
+    {
+      "path": "scripts/apply-login-theme.sh",
+      "sha256": "7246f47cc9f61177e2d40d0881b2f7ff505b935a7fe1d60f9b50465c165dcc12"
     },
     {
       "path": "scripts/backup.sh",
@@ -2085,7 +2117,7 @@
     },
     {
       "path": "tests/infra/compose.test.mjs",
-      "sha256": "fc0847c0a4cec1e9e399975d2eb9bed459c11f041d18915773718018f163e70d"
+      "sha256": "36587402a5cbcbc601d1dc360682aeb84ede9c79404670d16cea19c2450230ea"
     },
     {
       "path": "tests/infra/restore.test.mjs",

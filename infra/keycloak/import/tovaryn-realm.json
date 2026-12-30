@@ -1,6 +1,8 @@
 {
   "realm": "tovaryn",
   "displayName": "TOVARYN (synthetic reference)",
+  "displayNameHtml": "TOVARYN",
+  "loginTheme": "tovaryn",
   "enabled": true,
   "sslRequired": "external",
   "registrationAllowed": false,

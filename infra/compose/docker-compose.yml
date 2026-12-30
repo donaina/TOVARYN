@@ -179,6 +179,8 @@ services:
       - --import-realm
     volumes:
       - ../keycloak/import:/opt/keycloak/data/import:ro
+      # Sign-in page styles (issue #174). Files only; no template or provider.
+      - ../keycloak/themes/tovaryn:/opt/keycloak/themes/tovaryn:ro
     networks:
       # tovaryn_app: Caddy proxies the realm endpoints from there.
       - tovaryn_app
