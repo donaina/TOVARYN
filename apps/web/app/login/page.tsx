@@ -17,61 +17,38 @@ const ERRORS: Record<string, string> = {
   signin: "Sign-in could not be completed. Please try again."
 };
 
-const button = {
-  background: "#111827",
-  color: "#ffffff",
-  border: "none",
-  padding: "0.6rem 1.25rem",
-  borderRadius: "0.375rem",
-  fontSize: "0.95rem",
-  cursor: "pointer"
-} as const;
-
 function LoginContent() {
   const { isAuthenticated, loading, mode, login } = useAuth();
   const router = useRouter();
   const params = useSearchParams();
   const error = params.get("error");
-  const returnTo = params.get("returnTo") ?? "/customers";
+  const returnTo = params.get("returnTo") ?? "/dashboard";
 
   useEffect(() => {
-    if (isAuthenticated) router.replace("/customers");
+    if (isAuthenticated) router.replace("/dashboard");
   }, [isAuthenticated, router]);
 
   return (
-    <div style={{ maxWidth: 420, margin: "4rem auto", padding: "0 1rem" }}>
-      <h1 style={{ fontSize: "1.5rem", marginBottom: "1rem" }}>Staff sign-in</h1>
-      {error && (
-        <p role="alert" style={{ color: "#b91c1c", marginBottom: "1rem", fontSize: "0.875rem" }}>
-          {ERRORS[error] ?? ERRORS.signin}
-        </p>
-      )}
-      {loading ? (
-        <p style={{ color: "#6b7280" }}>Checking your session…</p>
-      ) : mode === "dev" ? (
-        <>
-          <p style={{ color: "#6b7280", marginBottom: "1rem" }}>
-            Development sign-in with synthetic users. Refused in production.
-          </p>
-          <div style={{ display: "flex", gap: "0.75rem" }}>
-            <button type="button" style={button} onClick={() => login(returnTo, "maker")}>
-              Sign in as maker
-            </button>
-            <button type="button" style={button} onClick={() => login(returnTo, "checker")}>
-              Sign in as checker
-            </button>
-          </div>
-        </>
-      ) : (
-        <>
-          <p style={{ color: "#6b7280", marginBottom: "1rem" }}>
-            You will be sent to the TOVARYN identity provider to sign in.
-          </p>
-          <button type="button" style={button} onClick={() => login(returnTo)}>
-            Sign in
-          </button>
-        </>
-      )}
+    <div className="entrance">
+      <div className="brand">TOVARYN</div>
+      <div className="entrance-card">
+        <h1>Staff sign-in</h1>
+        {error && <div role="alert" className="alert">{ERRORS[error] ?? ERRORS.signin}</div>}
+        {loading ? (
+          <p>Checking your session…</p>
+        ) : mode === "dev" ? (
+          <>
+            <p>Development sign-in with made-up people. Refused in production.</p>
+            <button type="button" className="btn primary" onClick={() => login(returnTo, "maker")}>Sign in as maker</button>
+            <button type="button" className="btn on-dark" onClick={() => login(returnTo, "checker")}>Sign in as checker</button>
+          </>
+        ) : (
+          <>
+            <p>You will enter your username and password on the next page.</p>
+            <button type="button" className="btn primary" onClick={() => login(returnTo)}>Sign in</button>
+          </>
+        )}
+      </div>
     </div>
   );
 }

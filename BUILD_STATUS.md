@@ -380,6 +380,27 @@ migration upgrade path. `npm run db:verify` still cannot run in this shell
 because the Docker daemon is unavailable (`postgres:16-alpine` cannot be started,
 `psql` not on PATH — a missing local tool, not a passing gate).
 
+## Staff web redesign (issue #173, 2026-12-30)
+
+Every staff screen uses one stylesheet (`apps/web/app/globals.css`) and shared
+components. Approvals and cases show the list beside the open item; Home leads
+with waiting requests and changes the core never confirmed. Accounts and savings
+applications moved onto the customer's page; their old addresses redirect there.
+Built and viewed locally with synthetic data; **not deployed**.
+
+Faults found and fixed with it:
+
+- The savings application form posted to a route that does not exist
+  (`/customers/{id}/savings-applications`), so it could never be submitted from
+  the web. It now uses `/savings-applications`, with a page test through the
+  real route.
+- New-customer and savings forms sent `yyyy-MM-dd` dates while declaring
+  `dd MM yyyy` by default. They now declare the format they send.
+- A customer's savings page listed every customer's applications.
+- Customer search called the core banking system on every keystroke.
+
+What is left is in `docs/09-Implementation/25-Pending_Work.md`.
+
 ## Blocked
 
 - **B08b** Keycloak realm and OIDC session: needs a running identity provider.

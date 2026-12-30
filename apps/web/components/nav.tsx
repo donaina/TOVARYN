@@ -1,82 +1,85 @@
-// Navigation shell (ticket B11).
-//
-// Shows who is signed in and logout. Links to customer search and the
-// home page. Used only on authenticated routes; unauthenticated users see
-// the login page instead.
+// The menu beside every page. Hidden until someone has signed in.
 
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+
+import { getDashboardCounts } from "@/lib/api";
+import { roleName } from "@/lib/format";
 import { useAuth } from "./auth-provider";
 
+const COUNTS_CHANGED = "tovaryn:counts-changed";
+
+/** Call after a change that moves the numbers in the menu. */
+export function countsChanged(): void {
+  window.dispatchEvent(new Event(COUNTS_CHANGED));
+}
+
 export function Nav() {
-  const { username, roles, isAuthenticated, logout } = useAuth();
+  const { username, roles, isAuthenticated, tenantId, logout } = useAuth();
+  const path = usePathname();
+  const [counts, setCounts] = useState<{ approvals: number; cases: number } | null>(null);
+
+  useEffect(() => {
+    if (!isAuthenticated || tenantId === null) return;
+    let current = true;
+    const load = () => {
+      getDashboardCounts(tenantId).then(
+        (c) => {
+          if (!current) return;
+          const by = c.cases.by_status;
+          setCounts({
+            approvals: c.operational_requests.by_status.PENDING_APPROVAL ?? 0,
+            cases: c.cases.total - (by.RESOLVED ?? 0) - (by.CLOSED ?? 0)
+          });
+        },
+        () => { if (current) setCounts(null); } // The menu works without its numbers.
+      );
+    };
+    load();
+    window.addEventListener(COUNTS_CHANGED, load);
+    return () => {
+      current = false;
+      window.removeEventListener(COUNTS_CHANGED, load);
+    };
+  }, [isAuthenticated, tenantId, path]);
+
+  if (!isAuthenticated) return null;
+
+  const items = [
+    { label: "Home", href: "/dashboard" },
+    { label: "Approvals", href: "/operational-requests", count: counts?.approvals },
+    { label: "Customers", href: "/customers", also: "/onboarding" },
+    { label: "Cases", href: "/cases", count: counts?.cases }
+  ];
+
+  const isHere = (item: { href: string; also?: string }) =>
+    [item.href, item.also].some((p) => p !== undefined && (path === p || path.startsWith(`${p}/`)));
 
   return (
-    <nav style={{ padding: "1rem 0", borderBottom: "1px solid #e5e7eb", marginBottom: "1.5rem" }}>
-      <div style={{ maxWidth: 900, margin: "0 auto", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.75rem 1rem" }}>
-        <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.5rem 1.25rem" }}>
-          <Link href="/" style={{ fontWeight: 600, fontSize: "1.25rem", color: "#111827", textDecoration: "none" }}>
-            TOVARYN
-          </Link>
-          {isAuthenticated && (
-            <>
-              <Link
-                href="/customers"
-                style={{ color: "#2563eb", textDecoration: "none", fontWeight: 500 }}
-              >
-                Customer search
-              </Link>
-              <Link
-                href="/operational-requests"
-                style={{ color: "#2563eb", textDecoration: "none", fontWeight: 500 }}
-              >
-                Approval queue
-              </Link>
-              <Link
-                href="/cases"
-                style={{ color: "#2563eb", textDecoration: "none", fontWeight: 500 }}
-              >
-                Cases
-              </Link>
-              <Link
-                href="/dashboard"
-                style={{ color: "#2563eb", textDecoration: "none", fontWeight: 500 }}
-              >
-                Dashboard
-              </Link>
-              <Link
-                href="/onboarding/clients/create"
-                style={{ color: "#2563eb", textDecoration: "none", fontWeight: 500 }}
-              >
-                Onboard client
-              </Link>
-            </>
-          )}
+    <header className="menu">
+      <div className="menu-inner">
+        <Link href="/dashboard" className="brand">TOVARYN</Link>
+        <nav aria-label="Main">
+          <ul>
+            {items.map((item) => (
+              <li key={item.href}>
+                <Link href={item.href} aria-current={isHere(item) ? "page" : undefined}>
+                  <span>{item.label}</span>
+                  {!!item.count && <span className="count">{item.count}</span>}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <div className="who">
+          <strong>{username ?? "Signed in"}</strong>
+          {roles.length > 0 && <span>{roles.map(roleName).join(", ")}</span>}
+          <button type="button" className="text-button" onClick={logout}>Sign out</button>
         </div>
-        {isAuthenticated ? (
-          <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-            <span style={{ fontSize: "0.875rem", color: "#374151" }}>
-              {username ?? "Signed in"}
-              {roles.length > 0 && <span style={{ color: "#6b7280" }}> · {roles.join(", ")}</span>}
-            </span>
-            <button
-              onClick={logout}
-              style={{
-                background: "#ef4444",
-                color: "#ffffff",
-                border: "none",
-                padding: "0.5rem 1rem",
-                borderRadius: "0.375rem",
-                fontSize: "0.875rem",
-                cursor: "pointer",
-              }}
-            >
-              Log out
-            </button>
-          </div>
-        ) : null}
       </div>
-    </nav>
+    </header>
   );
 }

@@ -300,6 +300,11 @@ export interface OperationalRequestQueueItem {
   version: number;
   assignee_subject: string | null;
   sla_due_at: string | null;
+  maker: { subject: string; display_name: string };
+  /** Absent when the caller may not see this request's customer. */
+  customer_reference?: string | null;
+  /** The name on a new-customer request. Absent under the same rule. */
+  applicant_name?: string | null;
 }
 
 export interface OperationalRequestPage {
@@ -347,6 +352,8 @@ export interface ListOperationalRequestsQuery {
   status?: string;
   request_type?: string;
   assignee_subject?: string;
+  outcome_status?: string;
+  customer_reference?: string;
   limit?: number;
   cursor?: string;
 }
@@ -358,6 +365,8 @@ export async function listOperationalRequests(
   const params = new URLSearchParams();
   if (query.status) params.set("status", query.status);
   if (query.request_type) params.set("request_type", query.request_type);
+  if (query.outcome_status) params.set("outcome_status", query.outcome_status);
+  if (query.customer_reference) params.set("customer_reference", query.customer_reference);
   if (query.assignee_subject) params.set("assignee_subject", query.assignee_subject);
   if (query.limit !== undefined) params.set("limit", String(query.limit));
   if (query.cursor) params.set("cursor", query.cursor);
@@ -459,12 +468,11 @@ export interface SavingsApplicationWithdrawalReceipt {
 }
 
 export async function createSavingsApplication(
-  customerId: string,
   body: SavingsApplicationCreate,
   idempotencyKey: string
 ): Promise<SavingsApplicationReceipt> {
   return request<SavingsApplicationReceipt>(
-    `/api/v1/customers/${encodeURIComponent(customerId)}/savings-applications`,
+    "/api/v1/savings-applications",
     {
       method: "POST",
       headers: {

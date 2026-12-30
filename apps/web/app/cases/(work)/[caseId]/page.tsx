@@ -1,0 +1,326 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useContext, useEffect, useState } from "react";
+import { useRouter, useParams } from "next/navigation";
+import { useCustomerNames } from "@/components/customer-names";
+import { useAttempt, useStaff } from "@/components/hooks";
+import { Alert, Field, Pair, Tile, errorText, isSignedOut } from "@/components/ui";
+import {
+  getCase,
+  listCaseEntries,
+  sendCaseAction,
+  type CaseActionBodies,
+  type CaseCommentWire,
+  type CaseEvidenceWire,
+  type CaseWire,
+} from "@/lib/api";
+import { when, words } from "@/lib/format";
+import { CasesContext } from "../cases";
+
+/** Moves offered for each status. The API enforces the same lifecycle. */
+const NEXT_STEPS: Record<string, { status: string; label: string }[]> = {
+  NEW: [{ status: "IN_PROGRESS", label: "Start work" }],
+  ASSIGNED: [{ status: "IN_PROGRESS", label: "Start work" }],
+  IN_PROGRESS: [{ status: "PENDING_EXTERNAL_INPUT", label: "Wait for outside input" }],
+  PENDING_EXTERNAL_INPUT: [{ status: "IN_PROGRESS", label: "Resume work" }],
+  RESOLVED: [{ status: "IN_PROGRESS", label: "Resume work" }],
+  CLOSED: [],
+};
+
+export default function CaseDetailPage() {
+  const { tenantId, subject } = useStaff();
+  const list = useContext(CasesContext);
+  const router = useRouter();
+  const params = useParams();
+  const caseId = params.caseId as string | undefined;
+
+  const [item, setItem] = useState<CaseWire | null>(null);
+  const [comments, setComments] = useState<CaseCommentWire[]>([]);
+  const [commentCursor, setCommentCursor] = useState<string | null>(null);
+  const [evidence, setEvidence] = useState<CaseEvidenceWire[]>([]);
+  const [evidenceCursor, setEvidenceCursor] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const [assignee, setAssignee] = useState("");
+  const [resolution, setResolution] = useState("");
+  const [comment, setComment] = useState("");
+  const [reference, setReference] = useState("");
+  const [title, setTitle] = useState("");
+  const [evidenceNote, setEvidenceNote] = useState("");
+
+  // A comment sent twice would be recorded twice, so a retry reuses its key.
+  const attempt = useAttempt();
+  const customer = item?.customer_reference ?? null;
+  const customerName = useCustomerNames([customer]);
+
+  const fail = useCallback(
+    (err: unknown, fallback: string) => {
+      if (isSignedOut(err)) {
+        router.push("/login");
+        return;
+      }
+      setError(errorText(err, fallback));
+    },
+    [router]
+  );
+
+  useEffect(() => {
+    if (tenantId === null) return;
+    if (!caseId) {
+      setError("Missing case ID.");
+      setLoading(false);
+      return;
+    }
+    let current = true;
+    setLoading(true);
+    setError(null);
+    setItem(null);
+    setAssignee("");
+    setResolution("");
+    setComment("");
+    setReference("");
+    setTitle("");
+    setEvidenceNote("");
+    Promise.all([
+      getCase(caseId, tenantId),
+      listCaseEntries(tenantId, caseId, "comments"),
+      listCaseEntries(tenantId, caseId, "evidence"),
+    ]).then(
+      ([loaded, commentPage, evidencePage]) => {
+        if (!current) return;
+        setItem(loaded);
+        setComments(commentPage.items);
+        setCommentCursor(commentPage.next_cursor);
+        setEvidence(evidencePage.items);
+        setEvidenceCursor(evidencePage.next_cursor);
+        setLoading(false);
+      },
+      (err) => {
+        if (!current) return;
+        setLoading(false);
+        if ((err as { status?: number }).status === 404) {
+          setError("Case not found.");
+          return;
+        }
+        fail(err, "Failed to load case.");
+      }
+    );
+    return () => { current = false; };
+  }, [tenantId, caseId, fail]);
+
+  const back = <Link href="/cases" className="back phone-only">Back to cases</Link>;
+  const errorBox = error && <Alert>{error}</Alert>;
+
+  if (loading) return <article>{back}<p className="muted">Loading case…</p></article>;
+  if (!item || tenantId === null) return <article>{back}{errorBox}</article>;
+
+  const person = (id: string) => (id === subject ? "You" : id);
+
+  async function run<A extends keyof CaseActionBodies>(action: A, body: CaseActionBodies[A]) {
+    if (item === null || tenantId === null) return null;
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await sendCaseAction(tenantId, item.id, action, body, attempt.keyFor([item.id, action, body]));
+      attempt.done();
+      return result;
+    } catch (err) {
+      fail(err, "The change was not saved.");
+      if ((err as { code?: string }).code === "BANKOS_RESOURCE_VERSION_CONFLICT") {
+        setError("Someone else changed this case. It has been reloaded; check it and try again.");
+        await getCase(item.id, tenantId).then(setItem, () => {});
+      }
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const change = async <A extends "assign" | "status" | "close" | "reopen">(action: A, body: CaseActionBodies[A]) => {
+    const updated = await run(action, body);
+    if (updated === null) return;
+    setItem(updated as CaseWire);
+    list?.update(updated as CaseWire);
+    setAssignee("");
+    setResolution("");
+  };
+
+  const addComment = async () => {
+    if (!comment.trim()) {
+      setError("Write a comment first.");
+      return;
+    }
+    const added = await run("comments", { body: comment.trim() });
+    if (added === null) return;
+    // With older pages still unloaded, "Load more" will bring this one in order.
+    if (commentCursor === null) setComments((list) => [...list, added]);
+    setComment("");
+  };
+
+  const addEvidence = async () => {
+    if (!reference.trim() || !title.trim()) {
+      setError("Evidence needs a document reference and a title.");
+      return;
+    }
+    const added = await run("evidence", {
+      document_reference: reference.trim(),
+      title: title.trim(),
+      ...(evidenceNote.trim() ? { note: evidenceNote.trim() } : {}),
+    });
+    if (added === null) return;
+    if (evidenceCursor === null) setEvidence((list) => [...list, added]);
+    setReference("");
+    setTitle("");
+    setEvidenceNote("");
+  };
+
+  const resolve = () => {
+    if (!resolution.trim()) {
+      setError("Say how the case was resolved.");
+      return;
+    }
+    void change("status", { status: "RESOLVED", expected_version: item.version, note: resolution.trim() });
+  };
+
+  const closed = item.status === "CLOSED";
+  const open = !closed && item.status !== "RESOLVED";
+  const version = { expected_version: item.version };
+
+  const button = (label: string, onClick: () => void, primary = false, disabled = false) => (
+    <button type="button" className={primary ? "btn primary" : "btn"} disabled={busy || disabled} onClick={onClick}>{label}</button>
+  );
+  const moreEntries = (kind: "comments" | "evidence") => {
+    const cursor = kind === "comments" ? commentCursor : evidenceCursor;
+    listCaseEntries(tenantId, item.id, kind, cursor).then((next) => {
+      if (kind === "comments") {
+        setComments((l) => [...l, ...(next.items as CaseCommentWire[])]);
+        setCommentCursor(next.next_cursor);
+      } else {
+        setEvidence((l) => [...l, ...(next.items as CaseEvidenceWire[])]);
+        setEvidenceCursor(next.next_cursor);
+      }
+    }, (err) => fail(err, `More ${kind} could not be loaded.`));
+  };
+  const late = open && item.sla_state === "BREACHED";
+
+  return (
+    <article>
+      {back}
+      <p className="muted" style={{ fontSize: 15 }}>
+        <strong data-status={item.status}>{words(item.status)}</strong>. {words(item.case_type)}, opened {when(item.opened_at)}
+      </p>
+      <h2 className="statement">{item.summary ?? "Case"}</h2>
+
+      {errorBox}
+
+      <section aria-label="Actions" className="row" style={{ marginTop: 22 }}>
+        {(NEXT_STEPS[item.status] ?? []).map((step, i) => (
+          <span key={step.status}>
+            {button(step.label, () => void change("status", { status: step.status, ...version }), i === 0 && item.status !== "RESOLVED" && item.status !== "IN_PROGRESS")}
+          </span>
+        ))}
+        {item.status === "RESOLVED" && button("Close case", () => void change("close", version), true)}
+        {closed && button("Reopen case", () => void change("reopen", version))}
+        {open && subject !== null && item.assignee_subject !== subject &&
+          button("Assign to me", () => void change("assign", { assignee_subject: subject, ...version }))}
+      </section>
+
+      <dl className="tiles">
+        <Tile label="Customer">
+          {customer === null ? "None" : (
+            <Link href={`/customers/${encodeURIComponent(customer)}`}>
+              {customerName[customer] ? `${customerName[customer]} (${customer})` : customer}
+            </Link>
+          )}
+        </Tile>
+        <Tile label="Assigned to">{item.assignee_subject === null ? "Nobody yet" : person(item.assignee_subject)}</Tile>
+        <Tile label="Deadline">
+          {item.sla_due_at ? <span className={late ? "late" : undefined}>{when(item.sla_due_at)}{late ? ", past" : ""}</span> : "None set"}
+        </Tile>
+        <Tile label="Priority">{words(item.priority)}</Tile>
+        {item.resolution_note && <Tile label="How it was resolved" isNew>{item.resolution_note}</Tile>}
+      </dl>
+
+      {open && (
+        <div style={{ marginTop: 20 }}>
+          <details>
+            <summary>Resolve this case</summary>
+            <div className="stack">
+              <Field id="resolution" label="How was it resolved?" value={resolution} onChange={setResolution} rows={3} />
+              {button("Resolve case", resolve, true)}
+            </div>
+          </details>
+          <details>
+            <summary>Assign to someone else</summary>
+            <div className="stack">
+              <Field id="assignee" label="Their staff ID" value={assignee} onChange={setAssignee} />
+              {button("Assign", () => void change("assign", { assignee_subject: assignee.trim(), ...version }), false, !assignee.trim())}
+            </div>
+          </details>
+        </div>
+      )}
+
+      <section className="section">
+        <h2>Comments</h2>
+        {comments.length === 0 && <p className="muted" style={{ marginTop: 10 }}>No comments yet.</p>}
+        {comments.map((c) => (
+          <div key={c.id} className="entry">
+            <div className="muted small wrap-any">{person(c.author_subject)}, {when(c.created_at)}</div>
+            <p className="pre">{c.body}</p>
+          </div>
+        ))}
+        {commentCursor !== null && <div style={{ marginTop: 14 }}>{button("Load more comments", () => moreEntries("comments"))}</div>}
+        {!closed && (
+          <div className="stack" style={{ marginTop: 20 }}>
+            <Field id="comment" label="Add a comment" value={comment} onChange={setComment} rows={3} />
+            {button("Add comment", () => void addComment())}
+          </div>
+        )}
+      </section>
+
+      <section className="section">
+        <h2>Evidence</h2>
+        {evidence.length === 0 && <p className="muted" style={{ marginTop: 10 }}>No evidence yet.</p>}
+        {evidence.map((e) => (
+          <div key={e.id} className="entry wrap-any">
+            <strong>{e.title}</strong> ({e.document_reference})
+            {e.note && <p className="pre">{e.note}</p>}
+            <div className="muted small">{person(e.added_by_subject)}, {when(e.added_at)}</div>
+          </div>
+        ))}
+        {evidenceCursor !== null && <div style={{ marginTop: 14 }}>{button("Load more evidence", () => moreEntries("evidence"))}</div>}
+        {!closed && (
+          <details style={{ marginTop: 10 }}>
+            <summary>Add evidence to this case</summary>
+            <div className="stack">
+              <Field id="reference" label="Document reference" value={reference} onChange={setReference} />
+              <Field id="title" label="Title" value={title} onChange={setTitle} />
+              <Field id="evidence_note" label="Note (optional)" value={evidenceNote} onChange={setEvidenceNote} />
+              {button("Add evidence", () => void addEvidence())}
+            </div>
+          </details>
+        )}
+      </section>
+
+      <details style={{ marginTop: 28 }}>
+        <summary>History and reference numbers</summary>
+        <dl className="pairs">
+          <Pair label="Case ID"><span className="mono">{item.id}</span></Pair>
+          <Pair label="Last updated">{when(item.updated_at)}</Pair>
+          {item.resolved_at && <Pair label="Resolved">{when(item.resolved_at)}</Pair>}
+          {item.closed_at && <Pair label="Closed">{when(item.closed_at)}</Pair>}
+          {item.linked_request_ids.length > 0 && (
+            <Pair label="Linked requests">
+              {item.linked_request_ids.map((id) => (
+                <div key={id}><Link href={`/operational-requests/${id}`} className="mono">{id}</Link></div>
+              ))}
+            </Pair>
+          )}
+        </dl>
+      </details>
+    </article>
+  );
+}
