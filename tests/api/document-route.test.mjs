@@ -1,0 +1,208 @@
+// Document routes (W4.1). The service is faked: this is about what is refused
+// before, and after, the file is read. Storage and records are in tests/db.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { request as httpRequest } from "node:http";
+import test from "node:test";
+
+import { S3DocumentStoreError as DocumentStoreError, createS3DocumentStore } from "../../packages/document-store-s3/src/index.ts";
+import { createApp } from "../../apps/api/src/app.ts";
+import { permissionsFromRoles } from "../../apps/api/src/auth/model.ts";
+import { DocumentsConfigError, documentsFromEnv } from "../../apps/api/src/documents-config.ts";
+import { DOCUMENT_MAX_BYTES } from "../../apps/api/src/domain/document.ts";
+
+const T = "11111111-1111-1111-1111-111111111111";
+const D = "22222222-2222-2222-2222-222222222222";
+const V = "33333333-3333-3333-3333-333333333333";
+const CONTENT = `/api/v1/tenants/${T}/documents/${D}/versions/${V}/content`;
+const { schemas } = JSON.parse(readFileSync(new URL("../../schemas/openapi/mvp-read-and-status.openapi.json", import.meta.url), "utf8")).components;
+const matches = (json, name) => assert.deepEqual(Object.keys(json).sort(), Object.keys(schemas[name].properties).sort(), name);
+const PDF = Buffer.from("%PDF-1.7 made up");
+const version = {
+  versionId: V, versionNumber: 1, originalName: "id.pdf", issueDate: null, expiryDate: null, contentState: "SCANNING",
+  checkState: "UNVERIFIED", mediaType: "application/pdf", sizeBytes: 16, uploadedBySubject: "staff-1",
+  createdAt: "2026-12-30T10:00:00.000Z", scannedAt: null, checkedBySubject: null, checkedAt: null, checkReason: null
+};
+const body = {
+  document_type: "identity_document", title: "Passport", link: { linked_type: "CASE", linked_id: D },
+  version: { original_name: "id.pdf", expiry_date: "2030-01-01" }
+};
+
+async function withApp(run, { role = "staff.operations_officer", service = {}, documents = true, logs = [] } = {}) {
+  const calls = [];
+  const fake = Object.fromEntries(["listTypes", "create", "findUpload", "storeContent"].map((name) => [name, async (...args) => {
+    calls.push([name, ...args]);
+    if (service[name]) return service[name](...args);
+    if (name === "listTypes") return [];
+    if (name === "findUpload") return version;
+    return { ok: true, value: version, replayed: false };
+  }]));
+  const verifier = {
+    verify: async () => ({
+      subject: "staff-1", tenantId: T, branchIds: [], roles: [role], permissions: permissionsFromRoles([role]),
+      expiresAt: 9_999_999_999, kind: "staff", clientId: "web"
+    })
+  };
+  const logger = { info: (...a) => logs.push(a), warn() {}, error: (...a) => logs.push(a) };
+  const server = createApp({ logger, ...(documents ? { documents: { verifier, service: fake } } : {}) }).listen(0, "127.0.0.1");
+  await new Promise((resolve) => server.once("listening", resolve));
+  const { port } = server.address();
+  const send = async (method, path, { headers = {}, body: payload } = {}) => {
+    const res = await fetch(`http://127.0.0.1:${port}${path}`, { method, headers: { authorization: "Bearer x", ...headers }, body: payload });
+    return { status: res.status, headers: res.headers, json: await res.json() };
+  };
+  const post = (payload, headers = {}) => send("POST", `/api/v1/tenants/${T}/documents`, {
+    headers: { "content-type": "application/json", "idempotency-key": "key-12345678", ...headers }, body: JSON.stringify(payload)
+  });
+  try {
+    await run({ port, send, post, calls });
+  } finally {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
+const put = (send, payload, type = "application/pdf", path = CONTENT) => send("PUT", path, { headers: { "content-type": type }, body: payload });
+
+test("switched off, the routes do not exist", async () => {
+  await withApp(async ({ send, post }) => {
+    assert.equal((await send("GET", `/api/v1/tenants/${T}/document-types`)).status, 404);
+    assert.equal((await post(body)).status, 404);
+    assert.equal((await put(send, PDF)).json.error.code, "BANKOS_ROUTE_NOT_FOUND");
+  }, { documents: false });
+});
+
+test("compliance staff can look but not add, and another institution is refused", async () => {
+  await withApp(async ({ send, post, calls }) => {
+    assert.equal((await send("GET", `/api/v1/tenants/${T}/document-types`)).status, 200);
+    assert.equal((await post(body)).status, 403);
+    assert.equal((await put(send, PDF)).status, 403);
+    assert.equal((await send("GET", `/api/v1/tenants/${D}/document-types`)).status, 403);
+    assert.deepEqual(calls.map(([name]) => name), ["listTypes"]);
+  }, { role: "staff.compliance_officer" });
+});
+
+test("a file is accepted, and a repeat says so", async () => {
+  await withApp(async ({ send, calls }) => {
+    const res = await put(send, PDF);
+    assert.equal(res.status, 202);
+    assert.equal(res.json.content_state, "SCANNING");
+    matches(res.json, "DocumentVersion");
+    const stored = calls.find(([name]) => name === "storeContent");
+    assert.deepEqual(Buffer.from(stored[5].bytes), PDF);
+  });
+  await withApp(async ({ send }) => assert.equal((await put(send, PDF)).status, 200), {
+    service: { storeContent: async () => ({ ok: true, value: version, replayed: true }) }
+  });
+});
+
+test("wrong kinds, disguised files and unknown uploads never reach storage", async () => {
+  await withApp(async ({ send, calls }) => {
+    assert.equal((await put(send, PDF, "text/html")).status, 415);
+    assert.equal((await put(send, Buffer.from("<html>"), "application/pdf")).status, 415);
+    assert.equal((await put(send, PDF, "image/png")).status, 415);
+    assert.equal((await put(send, Buffer.alloc(0))).status, 415);
+    assert.equal((await put(send, PDF, "application/pdf", CONTENT.replace(V, "nonsense"))).status, 404);
+    assert.equal((await send("PUT", CONTENT, { headers: { "content-type": "application/pdf", "content-encoding": "gzip" }, body: PDF })).status, 415);
+    assert.equal(calls.some(([name]) => name === "storeContent"), false);
+  });
+  await withApp(async ({ send, calls }) => {
+    assert.equal((await put(send, PDF)).status, 404);
+    assert.equal(calls.some(([name]) => name === "storeContent"), false);
+  }, { service: { findUpload: async () => null } });
+});
+
+/** Raw request, to send headers fetch would correct. Resolves with the status. */
+const raw = (port, headers, write) => new Promise((resolve, reject) => {
+  const req = httpRequest({ port, host: "127.0.0.1", method: "PUT", path: CONTENT, headers: { authorization: "Bearer x", "content-type": "application/pdf", ...headers } });
+  req.on("response", (res) => { res.resume(); resolve(res); });
+  req.on("error", reject);
+  write(req);
+});
+
+test("size is checked before the file is read: exactly 10 MB passes, one byte more does not", async () => {
+  await withApp(async ({ port, send, calls }) => {
+    const largest = Buffer.concat([PDF, Buffer.alloc(DOCUMENT_MAX_BYTES - PDF.length)]);
+    assert.equal((await put(send, largest)).status, 202);
+    calls.length = 0;
+    // Only the headers are sent, so an answer proves the file was not awaited.
+    assert.equal((await raw(port, { "content-length": DOCUMENT_MAX_BYTES + 1 }, (req) => req.flushHeaders())).statusCode, 413);
+    assert.equal((await raw(port, { "transfer-encoding": "chunked" }, (req) => req.flushHeaders())).statusCode, 411);
+    assert.deepEqual(calls, []);
+  });
+});
+
+test("a fifth upload at once waits its turn, and places are given back", async () => {
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  let started = 0;
+  await withApp(async ({ send }) => {
+    const four = [1, 2, 3, 4].map(() => put(send, PDF));
+    while (started < 4) await new Promise((resolve) => setTimeout(resolve, 5));
+    const fifth = await put(send, PDF);
+    assert.equal(fifth.status, 429);
+    assert.equal(fifth.headers.get("retry-after"), "5");
+    release();
+    assert.deepEqual((await Promise.all(four)).map((r) => r.status), [202, 202, 202, 202]);
+    assert.equal((await put(send, PDF)).status, 202);
+  }, { service: { storeContent: async () => { started += 1; await held; return { ok: true, value: version, replayed: false }; } } });
+});
+
+test("a storage failure is a 503 that names no internals", async () => {
+  const logs = [];
+  await withApp(async ({ send }) => {
+    const res = await put(send, PDF);
+    assert.equal(res.status, 503);
+    assert.equal(JSON.stringify(res.json).includes("bucket"), false);
+  }, { logs, service: { storeContent: async () => { throw new DocumentStoreError("configuration", "bucket refused"); } } });
+  assert.ok(logs.some(([event, fields]) => event === "document_storage_failed" && fields.type === "configuration"));
+});
+
+test("creating a document validates every field and passes on clean values", async () => {
+  const record = { documentId: D, documentType: "identity_document", documentTypeLabel: "ID", classification: "RESTRICTED", title: "Passport", createdAt: version.createdAt, versions: [version], links: [] };
+  await withApp(async ({ post, calls }) => {
+    const bad = [
+      [{ ...body, extra: 1 }, "extra"], [{ ...body, title: " " }, "title"], [{ ...body, title: "a\u202eb" }, "title"],
+      [{ ...body, link: { linked_type: "ACCOUNT", linked_id: "1" } }, "link.linked_type"], [{ ...body, link: "x" }, "link"],
+      [{ ...body, link: { ...body.link, tenant_id: T } }, "link.tenant_id"],
+      [{ ...body, version: { original_name: ".." } }, "version.original_name"],
+      [{ ...body, version: { original_name: "a", expiry_date: "2027-02-30" } }, "version.expiry_date"],
+      [{ ...body, version: { original_name: "a", issue_date: "2027-02-02", expiry_date: "2027-02-01" } }, "version.expiry_date"]
+    ];
+    for (const [payload, field] of bad) {
+      const res = await post(payload);
+      assert.equal(res.status, 400, field);
+      assert.equal(res.json.error.details[0].field, field);
+    }
+    assert.equal((await post(body, { "idempotency-key": "" })).json.error.code, "BANKOS_IDEMPOTENCY_KEY_REQUIRED");
+    assert.deepEqual(calls, []);
+
+    const res = await post({ ...body, version: { original_name: "C:\\scans\\id.pdf" } });
+    assert.equal(res.status, 201);
+    assert.equal(res.json.current_version, null);
+    matches(res.json, "Document");
+    assert.equal(calls[0][3].originalName, "id.pdf");
+    // JSON routes keep their small limit, and say so properly.
+    assert.equal((await post({ ...body, title: "x".repeat(70_000) })).status, 413);
+  }, { service: { create: async () => ({ ok: true, value: record, replayed: false }) } });
+});
+
+test("settings: off by default, and never half on", () => {
+  const read = (settings, from) => documentsFromEnv(settings, createS3DocumentStore, from);
+  assert.equal(read({}), undefined);
+  assert.equal(read({ TOVARYN_DOCUMENTS: "off" }), undefined);
+  const files = { key: `k1:${Buffer.alloc(32, 7).toString("base64")}\n`, id: "test\n", secret: "test-only\n" };
+  const env = {
+    TOVARYN_DOCUMENTS: "on", DATABASE_URL: "postgres://x", TOVARYN_DOCUMENT_KEYS_FILE: "key",
+    TOVARYN_DOCUMENT_STORE_ENDPOINT: "http://127.0.0.1:7070", TOVARYN_DOCUMENT_STORE_BUCKET: "documents",
+    TOVARYN_DOCUMENT_STORE_ACCESS_KEY_FILE: "id", TOVARYN_DOCUMENT_STORE_SECRET_KEY_FILE: "secret"
+  };
+  const readFile = (name) => { if (files[name] === undefined) throw new Error("no such file"); return files[name]; };
+  assert.equal(read(env, readFile).keys.current, "k1");
+  for (const name of Object.keys(env)) {
+    const partial = { ...env, [name]: name === "TOVARYN_DOCUMENTS" ? "yes" : "" };
+    assert.throws(() => read(partial, readFile), DocumentsConfigError, name);
+  }
+  assert.throws(() => read({ ...env, TOVARYN_DOCUMENT_STORE_ENDPOINT: "http://storage:7070" }, readFile), /HTTPS/);
+  assert.throws(() => read({ ...env, TOVARYN_DOCUMENT_KEYS_FILE: "secret" }, readFile), (error) => !error.message.includes("test-only"));
+});

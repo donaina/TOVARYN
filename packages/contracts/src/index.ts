@@ -388,3 +388,33 @@ export async function loadCbaAdapter(
 
   return cbaAdapter;
 }
+
+// ── Document storage (W4) ────────────────────────────────────────────────────
+
+/**
+ * Where encrypted document files are kept (ADR-0009). Deliberately small: a file
+ * is written once and never replaced, and there is no delete.
+ */
+export interface DocumentStore {
+  /** Fails with `exists` if anything is already stored under this key. */
+  putOnce(_key: string, _bytes: Uint8Array): Promise<void>;
+  /** Fails with `not_found`, or with `invalid_response` beyond `maxBytes`. */
+  get(_key: string, _maxBytes: number): Promise<Uint8Array>;
+  head(_key: string): Promise<{ sizeBytes: number } | null>;
+  list(_prefix: string, _cursor?: string): Promise<{ keys: string[]; nextCursor: string | null }>;
+}
+
+export type DocumentStoreErrorType =
+  | "exists"
+  | "not_found"
+  /** No answer, or a fault that may pass. A write may or may not have happened. */
+  | "unavailable"
+  /** Refused credential, missing bucket or wrong address: a person must fix it. */
+  | "configuration"
+  | "invalid_response";
+
+/** Told apart by `name`, because the store may come from another package build. */
+export interface DocumentStoreError extends Error {
+  name: "DocumentStoreError";
+  type: DocumentStoreErrorType;
+}

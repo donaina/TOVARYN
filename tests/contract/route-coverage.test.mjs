@@ -23,6 +23,7 @@ test("every declared operation is mounted in the production app", async () => {
     ...buildAppOptions({
       verifier: { verify: fail },
       pool: { query: fail, connect: fail },
+      documents: { store: {}, keys: { current: "k", keys: new Map() } },
       cbaAdapter: { descriptor: { adapterId: "stub", displayName: "Stub", capabilities: [] }, health: async () => ({ status: "up" }) }
     })
   });

@@ -52,6 +52,7 @@ docs/
     ├── 16-Case_Management.md
     ├── 17-Case_Annotations.md
     ├── 18-Notifications.md
+    ├── 19-Documents.md
     └── CHANGELOG.md
 ```
 

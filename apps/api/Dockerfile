@@ -23,6 +23,7 @@ COPY tsconfig.base.json turbo.json ./
 COPY apps/api/package.json apps/api/package.json
 COPY packages/contracts/package.json packages/contracts/package.json
 COPY packages/adapter-fineract/package.json packages/adapter-fineract/package.json
+COPY packages/document-store-s3/package.json packages/document-store-s3/package.json
 
 RUN npm ci --ignore-scripts
 
@@ -31,12 +32,15 @@ COPY apps/api/tsconfig.json apps/api/tsconfig.json
 COPY apps/api/src apps/api/src
 COPY packages/contracts/src packages/contracts/src
 COPY packages/adapter-fineract/src packages/adapter-fineract/src
+COPY packages/document-store-s3/src packages/document-store-s3/src
 COPY packages/contracts/tsconfig.json packages/contracts/tsconfig.json
 COPY packages/adapter-fineract/tsconfig.json packages/adapter-fineract/tsconfig.json
+COPY packages/document-store-s3/tsconfig.json packages/document-store-s3/tsconfig.json
 
 # Workspace packages first: the API compiles against their emitted types.
 RUN npx tsc -p packages/contracts/tsconfig.json \
  && npx tsc -p packages/adapter-fineract/tsconfig.json \
+ && npx tsc -p packages/document-store-s3/tsconfig.json \
  && npx tsc -p apps/api/tsconfig.json
 
 FROM node:22-alpine AS runner
@@ -60,10 +64,12 @@ COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/apps/api/dist ./apps/api/dist
 COPY --from=builder /app/packages/contracts/dist ./packages/contracts/dist
 COPY --from=builder /app/packages/adapter-fineract/dist ./packages/adapter-fineract/dist
+COPY --from=builder /app/packages/document-store-s3/dist ./packages/document-store-s3/dist
 # node_modules/@tovaryn/* are workspace symlinks; their package.json files
 # carry the entry points Node resolves at runtime.
 COPY --from=builder /app/packages/contracts/package.json ./packages/contracts/package.json
 COPY --from=builder /app/packages/adapter-fineract/package.json ./packages/adapter-fineract/package.json
+COPY --from=builder /app/packages/document-store-s3/package.json ./packages/document-store-s3/package.json
 COPY --from=builder /app/apps/api/package.json ./apps/api/package.json
 COPY --from=builder /app/package.json ./package.json
 

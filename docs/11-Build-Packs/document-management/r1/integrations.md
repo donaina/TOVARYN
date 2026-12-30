@@ -36,8 +36,10 @@ There is deliberately no delete, and the credential given to TOVARYN should not 
 same name refused, including two at once; 10 MB file; timeout before and after the
 write; wrong credential; one changed byte detected; a public request refused.
 
-**Version to test:** VersityGW 1.12.0, pinned by digest. **Not yet run.** Everything
-above is a requirement, not an observation.
+**Tested:** VersityGW 1.12.0, pinned by digest, passes on amd64 (2026-12-30,
+`npm run test:documents`). **Not run on arm64**, which the reference server uses. The
+test uses the storage's own administrator credential, so a credential that cannot
+delete is still to be set up and tested in step 5.
 
 ## Scanner
 
@@ -61,7 +63,8 @@ A clean scan means nothing known was found. It is not proof that a file is safe.
 
 ## HTTP contract
 
-Draft: `schemas/openapi/document-management-r1.openapi.json`. All paths start with
+Draft: `schemas/openapi/document-management-r1.openapi.json`; built operations are in the
+main contract. All paths start with
 `/api/v1/tenants/{tenantId}`.
 
 | Operation | Method and path | Success |
@@ -98,8 +101,9 @@ the caller can open. It is a warning, not a refusal: two people can hold the sam
 
 ## Events
 
-`tovaryn.document.version_state_changed` v0.1 through the existing outbox, at least once,
-deduplicated by event ID. It carries IDs and states only. No consumer in r1.
+`document.version.changed` v0.1 through the existing outbox, at least once, deduplicated
+by event ID. It carries IDs and states only. No consumer in r1. (Corrected in step 1: the
+name first proposed has an underscore, which the outbox refuses.)
 
 ## Case evidence
 

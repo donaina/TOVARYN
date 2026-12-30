@@ -11,8 +11,8 @@ last_updated: 2026-12-30
 
 # Document management release contract pack — r1
 
-> **Design decisions accepted by the owner on 2026-12-30, for made-up data only. No
-> code exists.** No independent security, data or operations review has taken place.
+> **Design decisions accepted by the owner on 2026-12-30, for made-up data only.
+> Step 1 of the build order is written; the feature is off by default.** No independent security, data or operations review has taken place.
 > Storage follows [ADR-0009](../../../../adr/ADR-0009-document-storage.md).
 
 ## What staff will be able to do
@@ -95,7 +95,8 @@ Browser -> Caddy -> web (session, same-origin check) -> API
 - [Storage, scanner and HTTP contract](integrations.md)
 - [Screens, threats, operations and capacity](security-and-operations.md)
 - `schemas/openapi/document-management-r1.openapi.json` (draft; joins the main contract as each operation is built)
-- `schemas/events/document-version-state.v0.1.schema.json` (draft)
+- `schemas/events/document-version-state.v0.1.schema.json`
+- [What is built so far](../../../06-API/19-Documents.md)
 
 ## Decisions
 

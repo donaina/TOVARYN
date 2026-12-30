@@ -15,6 +15,7 @@
     "typecheck": "turbo run typecheck",
     "test": "node --import tsx --test tests/contract/*.test.mjs tests/api/*.test.mjs tests/infra/*.test.mjs tests/ci/*.test.mjs tests/e2e/*.test.mjs tests/web/*.test.mjs",
     "test:db": "bash scripts/db-test.sh",
+    "test:documents": "bash scripts/document-store-test.sh",
     "verify": "bash scripts/verify.sh",
     "build": "turbo run build",
     "dev:api": "npm run dev --workspace @tovaryn/api",
