@@ -47,6 +47,7 @@ import {
 } from "../domain/case.js";
 import { appendAuditEvent } from "./audit-store.js";
 import { createCaseAnnotationMethods } from "./case-annotation-store.js";
+import type { DocumentAccess } from "./document-access.js";
 import {
   CaseRuleError,
   claimFor,
@@ -358,7 +359,8 @@ async function commandInClient(
   return { state: next, linkedRequestIds: await linkedRequestIds(client, tenantId, caseId) };
 }
 
-export function createCaseService(pool: Pool): CaseService {
+/** `documents` is present only when documents are switched on (W4.3). */
+export function createCaseService(pool: Pool, documents?: DocumentAccess): CaseService {
   async function create(
     principal: Principal,
     tenantId: string,
@@ -517,6 +519,6 @@ export function createCaseService(pool: Pool): CaseService {
 
     // B25b. Kept in a sibling module so the lifecycle store does not grow a
     // second concern, but exposed through the same `CaseService` seam.
-    ...createCaseAnnotationMethods(pool)
+    ...createCaseAnnotationMethods(pool, documents)
   };
 }

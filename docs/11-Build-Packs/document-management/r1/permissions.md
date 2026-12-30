@@ -42,6 +42,9 @@ New permissions are marked *new*. Grants are provisional, like the existing role
   reaches documents linked to cases only.
 - **Two people:** whoever uploaded a version cannot verify or reject it (409).
 - Linking needs permission to open both the document and the target record.
+- The last link cannot be removed, nor a link to a case that uses the document as evidence.
+- "Their own uploads" means: whoever created a restricted document or uploaded any version
+  sees its details and history, but downloads only the files they uploaded themselves.
 - Attaching to a case as evidence needs `case.evidence`, and a closed case refuses it.
   `document.link` is needed too, unless the document is already linked to that case.
 - Only the person who created a version may send its file. To anyone else it answers 404.

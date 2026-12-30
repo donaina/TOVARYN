@@ -14,6 +14,7 @@ import { dependencyFailureError } from "./http/errors.js";
 import type { DocumentsConfig } from "./documents-config.js";
 import { queryAuditEvents, recordAuditEvent } from "./persistence/audit-store.js";
 import { createCaseService } from "./persistence/case-store.js";
+import { createDocumentAccess } from "./persistence/document-access.js";
 import { createDocumentService } from "./persistence/document-service.js";
 import { createNotificationService } from "./persistence/notification-store.js";
 import { createOperationReadStore } from "./persistence/operation-read-store.js";
@@ -52,7 +53,8 @@ export function buildAppOptions(input: {
 
   const commands = createRequestCommandService(pool);
   const requestReads = createRequestReadStore(pool);
-  const caseService = createCaseService(pool);
+  const documentAccess = documents === undefined ? undefined : createDocumentAccess(pool, customerLookup(cbaAdapter));
+  const caseService = createCaseService(pool, documentAccess);
 
   options.audit = {
     verifier,
@@ -71,10 +73,10 @@ export function buildAppOptions(input: {
   options.staff = { verifier, store: createStaffStore(pool) };
   options.requestReasons = { verifier, store: createRequestReasonStore(pool) };
   options.metrics = { verifier, pool };
-  if (documents !== undefined) {
+  if (documents !== undefined && documentAccess !== undefined) {
     options.documents = {
       verifier,
-      service: createDocumentService({ pool, ...documents, customerExists: customerLookup(cbaAdapter) })
+      service: createDocumentService({ pool, ...documents, access: documentAccess })
     };
   }
   return options;

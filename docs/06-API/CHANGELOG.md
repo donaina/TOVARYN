@@ -1,5 +1,22 @@
 # TOVARYN API Changelog
 
+## mvp-read-and-status 0.17.0-draft — 2026-12-31
+
+Documents, step 3 (issue #195). Off unless `TOVARYN_DOCUMENTS=on`.
+
+Added:
+
+- Under `/api/v1/tenants/{tenantId}/documents`: list, read one, download a file, add a
+  version, verify, reject, link and remove a link. See `19-Documents.md`.
+- Permissions `document.view_restricted` and `document.link`.
+- `document_version_id` when adding case evidence, instead of `document_reference`.
+- `document_id` and `document_version_id` on case evidence; null for a typed reference.
+
+Changed:
+
+- `document_reference` is no longer required when adding case evidence, because
+  `document_version_id` can take its place. Existing requests work as before.
+
 ## mvp-read-and-status 0.16.0-draft — 2026-12-30
 
 Documents, step 1 (issue #191). Off unless `TOVARYN_DOCUMENTS=on`.

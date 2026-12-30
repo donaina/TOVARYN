@@ -247,6 +247,9 @@ export type CaseServiceErrorCode =
   | "evidence_title_invalid"
   | "evidence_note_invalid"
   | "evidence_duplicate"
+  | "evidence_document_not_found"
+  | "evidence_document_not_ready"
+  | "evidence_link_denied"
   // API idempotency outcomes (docs/06-API/05-Idempotency.md §9, §12, §16, §21)
   | "idempotency_conflict"
   | "idempotency_in_progress"

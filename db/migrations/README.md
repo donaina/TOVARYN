@@ -132,6 +132,9 @@ Migrations after the baseline:
 - `0020_document_scan.sql` — a document version cannot become available, quarantined or
   refused without its recorded scan result, and a result cannot be changed (W4.2).
 
+- `0021_document_open.sql` — indexes for listing documents and for finding the evidence that
+  uses one (W4.3).
+
 `external_links` and CBA-owned field mapping are deliberately **absent** — they are
 CBA-derived (B05b) and wait for the B03 contract probes. See
 `docs/09-Implementation/22-CBA_Independent_Build_Sequence.md`.

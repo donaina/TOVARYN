@@ -71,7 +71,8 @@ import {
   validationError,
   versionConflictError
 } from "./errors.js";
-import type { ApiError, ErrorDetail } from "./errors.js";
+import { ApiError } from "./errors.js";
+import type { ErrorDetail } from "./errors.js";
 import { requestFingerprint, validateIdempotencyKey } from "../domain/idempotency.js";
 import { validateObject } from "./validation.js";
 import type { FieldRule } from "./validation.js";
@@ -314,13 +315,17 @@ function parseCommentBody(req: Request): AddCaseCommentRequest | ErrorDetail[] {
   return { body: source.body as string };
 }
 
-const EVIDENCE_FIELDS = ["document_reference", "title", "note"];
+const EVIDENCE_FIELDS = ["document_reference", "document_version_id", "title", "note"];
 const EVIDENCE_RULES: readonly FieldRule[] = [
   {
     field: "document_reference",
-    required: true,
     type: "string",
     maxLength: EVIDENCE_REFERENCE_MAX_LENGTH
+  },
+  {
+    field: "document_version_id",
+    type: "string",
+    pattern: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
   },
   { field: "title", required: true, type: "string", maxLength: EVIDENCE_TITLE_MAX_LENGTH },
   { field: "note", type: "string", maxLength: EVIDENCE_NOTE_MAX_LENGTH }
@@ -329,11 +334,20 @@ const EVIDENCE_RULES: readonly FieldRule[] = [
 function parseEvidenceBody(req: Request): AddCaseEvidenceRequest | ErrorDetail[] {
   const body: unknown = req.body ?? {};
   const errors = [...unknownKeys(body, EVIDENCE_FIELDS), ...validateObject(body, EVIDENCE_RULES)];
+  const source = body as Record<string, unknown>;
+  const versionId = source.document_version_id ?? undefined;
+  const reference = source.document_reference ?? undefined;
+  if (versionId === undefined && reference === undefined) {
+    errors.push({ field: "document_reference", code: "required", message: "Give a document_version_id or a document_reference." });
+  } else if (versionId !== undefined && reference !== undefined) {
+    errors.push({ field: "document_version_id", code: "not_both", message: "Give a document_version_id or a document_reference, not both." });
+  }
   if (errors.length > 0) return errors;
 
-  const source = body as Record<string, unknown>;
+  const document = versionId === undefined ? undefined : (versionId as string).toLowerCase();
   return {
-    documentReference: source.document_reference as string,
+    documentReference: document ?? (reference as string),
+    ...(document === undefined ? {} : { documentVersionId: document }),
     title: source.title as string,
     ...(source.note === undefined ? {} : { note: source.note as string })
   };
@@ -474,6 +488,8 @@ function evidenceToWire(evidence: CaseEvidence): Record<string, unknown> {
     tenant_id: evidence.tenantId,
     case_id: evidence.caseId,
     document_reference: evidence.documentReference,
+    document_id: evidence.documentId,
+    document_version_id: evidence.documentVersionId,
     title: evidence.title,
     note: evidence.note,
     added_by_subject: evidence.addedBySubject,
@@ -519,6 +535,12 @@ function toApiError(error: CaseServiceError): ApiError {
       return validationError([{ field: "title", code: "invalid", message: error.message }]);
     case "evidence_note_invalid":
       return validationError([{ field: "note", code: "invalid", message: error.message }]);
+    case "evidence_document_not_found":
+      return new ApiError("BANKOS_DOCUMENT_NOT_FOUND", "not_found", 404, error.message);
+    case "evidence_document_not_ready":
+      return invalidStateError(error.message);
+    case "evidence_link_denied":
+      return permissionDeniedError("document.link");
     case "evidence_duplicate":
       return caseEvidenceDuplicateError();
     case "idempotency_conflict":

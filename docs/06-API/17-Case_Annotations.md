@@ -139,6 +139,8 @@ database check permits only `INTERNAL` today.
   "tenant_id": "11111111-1111-1111-1111-111111111111",
   "case_id": "33333333-0000-0000-0000-000000000003",
   "document_reference": "DOC-1001",
+  "document_id": null,
+  "document_version_id": null,
   "title": "Signed complaint form",
   "note": "Uploaded by the branch.",
   "added_by_subject": "user:staff-1",
@@ -146,8 +148,10 @@ database check permits only `INTERNAL` today.
 }
 ```
 
-- `document_reference` is the Enterprise Document platform's identifier. It is
-  opaque to TOVARYN: no format is imposed beyond 1–200 characters.
+- `document_reference` is a typed reference to a paper kept elsewhere. It is not
+  checked: no format is imposed beyond 1–200 characters.
+- For a document held in TOVARYN (issue #195), `document_id` and
+  `document_version_id` name it, and `document_reference` repeats the version id.
 - `title` is 1–200 characters; `note` is optional and 1–2000 characters when
   supplied.
 - **No bytes, no content hash and no verification claim.** The integrity,
@@ -195,6 +199,13 @@ Unknown body fields are rejected. `visibility` is not caller-settable.
 
 Returns `201` with the reference. A same-key replay is `200`. The same
 `document_reference` on the same case is `409 BANKOS_CASE_EVIDENCE_DUPLICATE`.
+
+To use a document held in TOVARYN, send `document_version_id` instead of
+`document_reference`, never both. That version must have passed its virus check
+and the caller must be able to open it. If the document is not linked to the case
+yet, it is linked in the same transaction, which needs `document.link`. A later
+replacement does not change the evidence. With documents switched off the answer
+is `404`.
 
 ### 6.4 List evidence
 
@@ -286,7 +297,8 @@ invented here (decision register D15).
 | `BANKOS_AUTH_INVALID_TOKEN` | 401 | No or invalid token |
 | `BANKOS_AUTH_PERMISSION_DENIED` | 403 | Missing capability, wrong tenant, or no staff record |
 | `BANKOS_CASE_NOT_FOUND` | 404 | No such case in the caller's tenant |
-| `BANKOS_INVALID_STATE` | 409 | The case is `CLOSED`, or a keyed request is in progress / unknown |
+| `BANKOS_DOCUMENT_NOT_FOUND` | 404 | No such document version for this caller |
+| `BANKOS_INVALID_STATE` | 409 | The case is `CLOSED`, the document has not passed its virus check, or a keyed request is in progress / unknown |
 | `BANKOS_CASE_EVIDENCE_DUPLICATE` | 409 | The document is already attached to this case |
 | `BANKOS_IDEMPOTENCY_KEY_REUSED` | 409 | Same key, different payload |
 | `BANKOS_IDEMPOTENCY_RECORD_EXPIRED` | 409 | Key past its retention window |
