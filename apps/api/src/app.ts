@@ -19,6 +19,8 @@ import { mountDashboardRoutes } from "./http/dashboard-routes.js";
 import type { DashboardRoutesOptions } from "./http/dashboard-routes.js";
 import { mountCustomerRoutes } from "./http/customer-routes.js";
 import type { CustomerRoutesOptions } from "./http/customer-routes.js";
+import { mountStaffRoutes } from "./http/staff-routes.js";
+import type { StaffRoutesOptions } from "./http/staff-routes.js";
 import { mountSavingsProductRoutes } from "./http/savings-product-routes.js";
 import type { SavingsProductRoutesOptions } from "./http/savings-product-routes.js";
 import { mountNotificationRoutes } from "./http/notification-routes.js";
@@ -84,6 +86,8 @@ export interface AppOptions {
    * authorize; leaving them unmounted is the honest default.
    */
   customers?: CustomerRoutesOptions;
+  /** Issue #179. The signed-in person and the staff directory. */
+  staff?: StaffRoutesOptions;
   /**
    * Issue #141. Savings product catalogue reads, mounted only with a CBA adapter.
    */
@@ -222,6 +226,10 @@ export function createApp(options: AppOptions = {}): Express {
 
   if (options.customers !== undefined) {
     mountCustomerRoutes(app, { ...options.customers, onAuthDenied });
+  }
+
+  if (options.staff !== undefined) {
+    mountStaffRoutes(app, { ...options.staff, onAuthDenied });
   }
 
   if (options.savingsProducts !== undefined) {

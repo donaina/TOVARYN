@@ -17,6 +17,11 @@ export function words(code: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** A reason as typed. Codes become words; anything else is shown as it is. */
+export function reason(text: string): string {
+  return /^[A-Za-z0-9]+([_.][A-Za-z0-9]+)*$/.test(text) ? words(text) : text;
+}
+
 /** "staff.operations_officer" → "Operations officer". */
 export function roleName(role: string): string {
   return words(role.replace(/^staff\./, ""));

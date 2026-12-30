@@ -198,6 +198,8 @@ function detailToWire(detail: RequestDetail, showCustomer: boolean): Record<stri
       : {}),
     status: detail.status,
     outcome_status: detail.outcomeStatus,
+    reason_code: detail.reasonCode,
+    assignee_subject: detail.assigneeSubject,
     created_at: detail.createdAt,
     updated_at: detail.updatedAt,
     ...(detail.resolvedAt === null ? {} : { resolved_at: detail.resolvedAt }),

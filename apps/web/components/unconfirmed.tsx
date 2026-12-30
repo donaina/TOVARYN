@@ -5,6 +5,7 @@
 
 import Link from "next/link";
 
+import { useAuth } from "@/components/auth-provider";
 import { useCustomerNames } from "@/components/customer-names";
 import { useLoad } from "@/components/hooks";
 import { requestName } from "@/components/ui";
@@ -12,8 +13,9 @@ import { listOperationalRequests, requestTypeLabel, type OperationalRequestPage 
 import { when } from "@/lib/format";
 
 export function useUnconfirmed(tenantId: string | null) {
+  const { can } = useAuth();
   const { data } = useLoad<OperationalRequestPage>(
-    tenantId,
+    can("request.view") ? tenantId : null,
     () => listOperationalRequests(tenantId as string, { outcome_status: "UNKNOWN", limit: 25 }),
     ""
   );

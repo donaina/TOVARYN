@@ -162,7 +162,7 @@ Returns `201` with the case. A keyed replay returns `200` (§7).
 
 `GET /api/v1/tenants/{tenantId}/cases/{caseId}`
 
-`GET /api/v1/tenants/{tenantId}/cases?status=&case_type=&assignee_subject=&limit=&cursor=`
+`GET /api/v1/tenants/{tenantId}/cases?status=&case_type=&assignee_subject=&customer_reference=&limit=&cursor=`
 
 - Newest first, keyset paginated by `(opened_at, id)`. `limit` is 1–200, default
   50.

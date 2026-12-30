@@ -24,7 +24,7 @@ const AGES = [["0_24h", "Up to a day"], ["1_7d", "1 to 7 days"], ["7d_plus", "Ov
 const REQUEST_STATUSES = ["PENDING_APPROVAL", "APPROVED", "REJECTED", "CANCELLED"] as const;
 const CASES_READ = 100;
 
-function Waiting({ tenantId, subject, total }: { tenantId: string; subject: string | null; total: number | null }) {
+function Waiting({ tenantId, subject, decides, total }: { tenantId: string; subject: string | null; decides: boolean; total: number | null }) {
   const { data, error } = useLoad<OperationalRequestPage>(
     tenantId,
     () => listOperationalRequests(tenantId, { status: "PENDING_APPROVAL" }),
@@ -54,7 +54,7 @@ function Waiting({ tenantId, subject, total }: { tenantId: string; subject: stri
               : `You submitted ${mine === 1 ? "it" : "them"}, so someone else decides.`}
           </p>
         )}
-        {oldest && <Link href={`/operational-requests/${oldest.id}`} className="btn primary">Start with the oldest</Link>}
+        {decides && oldest && <Link href={`/operational-requests/${oldest.id}`} className="btn primary">Start with the oldest</Link>}
       </div>
       {shown.length > 0 && (
         <ul>
@@ -129,9 +129,9 @@ function CountTable({ title, rows }: { title: string; rows: [string, number][] }
 }
 
 export default function HomePage() {
-  const { tenantId, subject } = useStaff();
+  const { tenantId, subject, can } = useStaff();
   const { data: counts, error } = useLoad<DashboardCounts>(
-    tenantId,
+    can("case.view") ? tenantId : null,
     () => getDashboardCounts(tenantId as string),
     "The numbers could not be loaded."
   );
@@ -140,7 +140,11 @@ export default function HomePage() {
 
   return (
     <div className="page" style={{ paddingTop: 28 }}>
-      <Waiting tenantId={tenantId} subject={subject} total={counts?.operational_requests.by_status.PENDING_APPROVAL ?? null} />
+      {can("request.view") ? (
+        <Waiting tenantId={tenantId} subject={subject} decides={can("workflow.approve")} total={counts?.operational_requests.by_status.PENDING_APPROVAL ?? null} />
+      ) : (
+        <h1>Home</h1>
+      )}
 
       {unconfirmed.items.length > 0 && (
         <section className="notice">

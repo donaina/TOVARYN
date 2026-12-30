@@ -17,6 +17,7 @@ import { createOperationReadStore } from "./persistence/operation-read-store.js"
 import { createOperationResolutionService } from "./persistence/operation-resolution-service.js";
 import { createRequestCommandService } from "./persistence/request-command-service.js";
 import { createRequestReadStore } from "./persistence/request-read-store.js";
+import { createStaffStore } from "./persistence/staff-store.js";
 
 export function buildAppOptions(input: {
   verifier: TokenVerifier;
@@ -61,6 +62,7 @@ export function buildAppOptions(input: {
   options.savingsCommands = { verifier, service: commands };
   options.operations = { verifier, store: createOperationReadStore(pool) };
   options.operationResolution = { verifier, service: createOperationResolutionService(pool) };
+  options.staff = { verifier, store: createStaffStore(pool) };
   options.metrics = { verifier, pool };
   return options;
 }

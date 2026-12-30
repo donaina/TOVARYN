@@ -25,15 +25,15 @@ through to the core. The savings form could not be sent before #173.
 |---|---|---|
 | Unconfirmed changes | Listed on Home and Approvals; enquire and resolve routes | A screen to check with the core banking system and record the result |
 | Audit trail | Query route | The screen |
-| Withdraw or assign a request | Routes for both | Buttons, and a way to choose a colleague |
-| Reason on a request | Stored | Returned by the request route and shown to the checker |
 | Current phone number beside the new one | Nothing | The adapter must read it, masked, after a contract probe |
-| A customer's cases | Cases hold the customer number | A customer filter on the case list route |
-| Buttons that match what a person may do | The server refuses what is not allowed | The session carries roles, not permissions, so some buttons show and are then refused |
-| Staff directory | Free-text staff ID when assigning | A list to choose from, and a check that the person exists |
 | Office and legal form | Typed as numbers | Lists read from the core banking system |
 | Reason codes | Typed | A list per institution |
 | Notifications | Route and worker | The screen |
+
+Built in issue #179: withdraw and assign with a staff list, the reason on a
+request, a customer's cases, and buttons that follow the person's permissions.
+The staff list cannot say who may approve: TOVARYN stores names, and the identity
+provider holds the roles.
 
 ## 3. Technical follow-ups
 

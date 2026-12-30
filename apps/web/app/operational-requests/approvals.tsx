@@ -7,9 +7,9 @@ import type { OperationalRequestQueueItem } from "@/lib/api";
 export interface Approvals {
   items: OperationalRequestQueueItem[];
   loading: boolean;
-  /** What this person decided while the list was open. */
-  decided: Record<string, "APPROVED" | "REJECTED">;
-  markDecided: (_id: string, _status: "APPROVED" | "REJECTED") => void;
+  /** What this person decided or withdrew while the list was open. */
+  decided: Record<string, "APPROVED" | "REJECTED" | "CANCELLED">;
+  markDecided: (_id: string, _status: "APPROVED" | "REJECTED" | "CANCELLED") => void;
   /** The oldest request after this one that this person may still decide. */
   nextAfter: (_id: string | null) => string | null;
 }

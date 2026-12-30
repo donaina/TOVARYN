@@ -18,12 +18,13 @@ export function countsChanged(): void {
 }
 
 export function Nav() {
-  const { username, roles, isAuthenticated, tenantId, logout } = useAuth();
+  const { username, roles, isAuthenticated, tenantId, can, logout } = useAuth();
   const path = usePathname();
   const [counts, setCounts] = useState<{ approvals: number; cases: number } | null>(null);
 
+  const countsCases = can("case.view");
   useEffect(() => {
-    if (!isAuthenticated || tenantId === null) return;
+    if (!isAuthenticated || tenantId === null || !countsCases) return;
     let current = true;
     const load = () => {
       getDashboardCounts(tenantId).then(
@@ -44,16 +45,16 @@ export function Nav() {
       current = false;
       window.removeEventListener(COUNTS_CHANGED, load);
     };
-  }, [isAuthenticated, tenantId, path]);
+  }, [isAuthenticated, tenantId, countsCases, path]);
 
   if (!isAuthenticated) return null;
 
   const items = [
     { label: "Home", href: "/dashboard" },
-    { label: "Approvals", href: "/operational-requests", count: counts?.approvals },
-    { label: "Customers", href: "/customers", also: "/onboarding" },
-    { label: "Cases", href: "/cases", count: counts?.cases }
-  ];
+    { label: "Approvals", href: "/operational-requests", count: counts?.approvals, needs: "request.view" },
+    { label: "Customers", href: "/customers", also: "/onboarding", needs: "customer.read" },
+    { label: "Cases", href: "/cases", count: counts?.cases, needs: "case.view" }
+  ].filter((item) => item.needs === undefined || can(item.needs));
 
   const isHere = (item: { href: string; also?: string }) =>
     [item.href, item.also].some((p) => p !== undefined && (path === p || path.startsWith(`${p}/`)));

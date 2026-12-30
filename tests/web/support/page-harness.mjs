@@ -96,11 +96,22 @@ export const SESSION = {
   roles: ["staff.maker"]
 };
 
+export const STAFF = [
+  { subject: "staff-1", displayName: "Ada Maker" },
+  { subject: "staff-2", displayName: "Bola Checker" },
+  { subject: "staff-3", displayName: "Chidi Lead" }
+];
+
 /**
  * Render `page` (a folder under apps/web/app) and run `fn` with helpers.
  * `api` is the createApp() options, without verifier wiring beyond `principal`.
  */
-export async function withPage({ page, params = {}, session = SESSION, api = {} }, fn) {
+export async function withPage({ page, params = {}, session = SESSION, api: routes = {}, staff = STAFF }, fn) {
+  // Every signed-in page asks who this is and what they may do. The answer comes
+  // from the same verifier as the routes the test mounts.
+  const verifier = Object.values(routes).find((r) => r?.verifier)?.verifier;
+  const store = { list: async () => staff, get: async (_t, subject) => staff.find((s) => s.subject === subject) ?? null };
+  const api = verifier === undefined ? routes : { staff: { verifier, store }, ...routes };
   const dir = await mkdtemp(path.join(tmpdir(), "tovaryn-page-"));
   const server = createApp({ logger: silentLogger, ...api }).listen(0, "127.0.0.1");
   await new Promise((resolve) => server.once("listening", resolve));

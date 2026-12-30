@@ -1,18 +1,21 @@
 "use client";
 
-// One customer: who they are, their accounts, and every request about them.
+// One customer: who they are, their accounts, cases and requests.
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { useState } from "react";
 
 import { useLoad, useStaff } from "@/components/hooks";
-import { Alert, Pair, Sign, requestState } from "@/components/ui";
+import { Alert, Pair, Sign, errorText, requestState } from "@/components/ui";
 import {
+  listCases,
   listCustomerAccounts,
   listOperationalRequests,
   readCustomer,
   requestTypeLabel,
   type AccountSummary,
+  type CasePage,
   type CustomerDetail,
   type OperationalRequestQueueItem,
 } from "@/lib/api";
@@ -93,8 +96,57 @@ function Requests({ tenantId, customerId }: { tenantId: string; customerId: stri
   );
 }
 
+function Cases({ tenantId, customerId }: { tenantId: string; customerId: string }) {
+  const [more, setMore] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
+  const query = { customer_reference: customerId, limit: 25 };
+  const { data, loading, error, setData } = useLoad<CasePage>(
+    `${tenantId}/${customerId}`,
+    () => listCases(tenantId, query),
+    "The cases could not be loaded."
+  );
+  const loadMore = () => {
+    if (!data?.next_cursor) return;
+    setMore({ busy: true, error: null });
+    listCases(tenantId, { ...query, cursor: data.next_cursor }).then(
+      (page) => {
+        setData((d) => ({ ...page, items: [...(d?.items ?? []), ...page.items] }));
+        setMore({ busy: false, error: null });
+      },
+      (err) => setMore({ busy: false, error: errorText(err, "More cases could not be loaded.") })
+    );
+  };
+  return (
+    <section id="cases" className="section">
+      <h2>Cases</h2>
+      {loading && <p className="muted" style={{ marginTop: 12 }}>Loading cases…</p>}
+      {error && <Alert>{error}</Alert>}
+      {data?.items.length === 0 && <p className="muted" style={{ marginTop: 12 }}>No cases about this customer yet.</p>}
+      {data && data.items.length > 0 && (
+        <div className="table-scroll">
+          <table className="table">
+            <thead><tr><th scope="col">Case</th><th scope="col">Status</th><th scope="col">Opened</th></tr></thead>
+            <tbody>
+              {data.items.map((c) => (
+                <tr key={c.id}>
+                  <th scope="row"><Link href={`/cases/${c.id}`}>{c.summary ?? words(c.case_type)}</Link></th>
+                  <td>{words(c.status)}</td>
+                  <td>{when(c.opened_at)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {data?.next_cursor && (
+        <button type="button" className="btn" style={{ marginTop: 16 }} onClick={loadMore} disabled={more.busy}>{more.busy ? "Loading…" : "Load more"}</button>
+      )}
+      {more.error && <Alert>{more.error}</Alert>}
+    </section>
+  );
+}
+
 export default function CustomerPage() {
-  const { tenantId } = useStaff();
+  const { tenantId, can } = useStaff();
   const customerId = useParams().customerId as string;
   const { data: customer, loading, error, status } = useLoad<CustomerDetail>(
     tenantId === null ? null : customerId,
@@ -122,9 +174,13 @@ export default function CustomerPage() {
           </p>
         </div>
         <div className="row">
-          <Link href={`${base}/phone-change-requests/create`} className="btn">Change phone number</Link>
-          <Link href={`${base}/savings-applications/create`} className="btn">Apply for savings</Link>
-          <Link href={`/cases/create?customer=${encodeURIComponent(customer.id)}`} className="btn primary">Open a case</Link>
+          {can("request.create") && (
+            <>
+              <Link href={`${base}/phone-change-requests/create`} className="btn">Change phone number</Link>
+              <Link href={`${base}/savings-applications/create`} className="btn">Apply for savings</Link>
+            </>
+          )}
+          {can("case.create") && <Link href={`/cases/create?customer=${encodeURIComponent(customer.id)}`} className="btn primary">Open a case</Link>}
         </div>
       </div>
 
@@ -135,6 +191,7 @@ export default function CustomerPage() {
       <div className="profile">
         <div className="wide">
           <Accounts customerId={customer.id} />
+          {can("case.view") && <Cases tenantId={tenantId} customerId={customer.id} />}
           {(customer.identifiers?.length ?? 0) > 0 && (
             <section className="section">
               <h2>Identifiers</h2>
@@ -152,7 +209,7 @@ export default function CustomerPage() {
             </section>
           )}
         </div>
-        <Requests tenantId={tenantId} customerId={customer.id} />
+        {can("request.view") && <Requests tenantId={tenantId} customerId={customer.id} />}
       </div>
     </div>
   );

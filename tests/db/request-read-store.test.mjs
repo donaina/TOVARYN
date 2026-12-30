@@ -110,6 +110,8 @@ describe("request read store (PostgreSQL)", { skip: !hasDatabase }, () => {
       updatedAt: T2,
       resolvedAt: T3,
       evidenceReference: "doc-ref-synthetic-2",
+      reasonCode: null,
+      assigneeSubject: "user:checker",
       operationId: OP2,
       externalReference: "CBA-REF-NEW"
     });
@@ -131,6 +133,8 @@ describe("request read store (PostgreSQL)", { skip: !hasDatabase }, () => {
       updatedAt: T1,
       resolvedAt: null,
       evidenceReference: null,
+      reasonCode: null,
+      assigneeSubject: null,
       operationId: null,
       externalReference: null
     });

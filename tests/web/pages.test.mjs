@@ -152,13 +152,28 @@ function requestApi(requestType, { detail = {}, permissions, session = CHECKER }
       state: { requestId, status: action === "approve" ? "APPROVED" : "REJECTED", version: 1 }
     };
   };
-  const commands = { verifier, service: { approve: decide("approve"), reject: decide("reject") } };
+  // Assigning and withdrawing change what the next read returns.
+  const moved = {};
+  const move = (action, change) => async (_p, _t, requestId, input) => {
+    decisions.push({ action, requestId, ...input });
+    Object.assign(moved, change(input), { version: 1 });
+    return { ok: true, replayed: false, state: { requestId, status: "PENDING_APPROVAL", assigneeSubject: null, ...moved } };
+  };
+  const commands = {
+    verifier,
+    service: {
+      approve: decide("approve"),
+      reject: decide("reject"),
+      assign: move("assign", (input) => ({ assigneeSubject: input.assigneeSubject })),
+      withdraw: move("withdraw", () => ({ status: "CANCELLED" }))
+    }
+  };
   const store = {
     get: async () => ({
       requestId: REQUEST_ID, requestType, version: 0, branchReference: null, makerSubject: "staff-1", makerName: "Ada Maker",
       customerReference: requestType === "ONBOARDING_CLIENT" ? null : "1001", command: COMMANDS[requestType],
       status: "PENDING_APPROVAL", outcomeStatus: "NOT_ATTEMPTED", createdAt: AT, updatedAt: AT, resolvedAt: null,
-      evidenceReference: "EVID-9", operationId: null, externalReference: null, ...detail
+      evidenceReference: "EVID-9", reasonCode: "customer_request", assigneeSubject: null, operationId: null, externalReference: null, ...detail, ...moved
     }),
     // Nothing is unconfirmed unless a test says so.
     list: async () => ({ items: [], nextCursor: null })
@@ -242,7 +257,7 @@ test("the queue names each type and loads past the first page", async () => {
 
 // ── Working a case (issue #165) ──────────────────────────────────────────────
 
-const CASE_PERMISSIONS = ["case.view", "case.assign", "case.update", "case.close", "case.comment", "case.evidence"];
+const CASE_PERMISSIONS = ["case.view", "case.assign", "case.update", "case.close", "case.comment", "case.evidence", "staff.view"];
 
 /** A case held in memory and changed by the real lifecycle rules. */
 function liveCase(initial = {}, permissions = CASE_PERMISSIONS) {
@@ -304,9 +319,11 @@ test("a case can be worked from new to closed and reopened", async () => {
     await click("Resume work");
     await shows("[data-status=IN_PROGRESS]");
 
-    await fill("#assignee", "staff-7");
+    await see("Chidi Lead");
+    await fill("#assignee", "staff-3");
     await click("Assign");
-    await see("staff-7");
+    await see("Assigned toChidi Lead");
+    assert.equal(live.state.assigneeSubject, "staff-3");
 
     await click("Resolve case");
     await see("Say how the case was resolved.");
@@ -374,6 +391,8 @@ test("a case changed by someone else is reloaded, not overwritten", async () => 
 
 test("a refused case action says so and keeps the case on screen", async () => {
   const setup = liveCase({}, ["case.view"]);
+  // The page may be behind the server: a role can be taken away while it is open.
+  setup.api.staff = { verifier: verifierFor(CASE_PERMISSIONS), store: { get: async () => null, list: async () => [] } };
   await withPage(setup, async ({ see, click }) => {
     await click("Start work");
     await see("permission");
@@ -450,7 +469,7 @@ test("a customer's page lists that customer's requests only", async () => {
   const asked = [];
   const verifier = verifierFor(["request.view", "customer.read"], CHECKER);
   const api = {
-    customers: customersApi,
+    customers: { ...customersApi, verifier },
     requests: {
       verifier,
       store: {
@@ -516,11 +535,11 @@ test("a new customer is sent with the date format its date is written in, once",
 });
 
 test("home counts what is waiting and names the oldest request someone else submitted", async () => {
-  const verifier = verifierFor(["request.view", "customer.read"], CHECKER);
+  const verifier = verifierFor(["request.view", "customer.read", "workflow.approve"], CHECKER);
   const store = {
     list: async (q) => ({ items: q.outcomeStatus ? [] : [queueRow(3, { makerSubject: CHECKER.subject }), queueRow(4)], nextCursor: null })
   };
-  await withPage({ page: "dashboard", session: CHECKER, api: { customers: customersApi, requests: { verifier, store } } }, async ({ see, el }) => {
+  await withPage({ page: "dashboard", session: CHECKER, api: { customers: { ...customersApi, verifier }, requests: { verifier, store } } }, async ({ see, el }) => {
     await see("2 requests are waiting for a decision");
     await see("You submitted 1 of them, so someone else decides that one.");
     await see("Mariana Osei");
@@ -565,4 +584,84 @@ test("a savings application reaches the API with its product, date format and ev
   assert.equal(created[0].commandPayload.product_id, 3);
   assert.equal(created[0].commandPayload.date_format, "yyyy-MM-dd");
   assert.equal(created[0].commandPayload.submitted_on_date, "2026-12-30");
+});
+
+// ── Staff basics (issue #179) ────────────────────────────────────────────────
+
+for (const [requestType, route] of [
+  ["PHONE_CHANGE", "phone-change-requests"],
+  ["ONBOARDING_CLIENT", "onboarding/clients"],
+  ["SAVINGS_APPLICATION", "savings-applications"]
+]) {
+  test(`${requestType}: a manager assigns it to a colleague by name, never to its maker`, async () => {
+    const setup = requestApi(requestType, { permissions: ["request.view", "customer.read", "workflow.approve", "request.assign", "staff.view"] });
+    await withPage(setup, async ({ see, fill, click, el, requests }) => {
+      await see("Assign to a colleague");
+      await see("Chidi Lead");
+      const offered = [...el.querySelectorAll("#assignee option")].map((o) => o.value);
+      assert.deepEqual(offered, ["", "staff-2", "staff-3"], "the maker cannot decide it, so is not offered");
+      await fill("#assignee", "staff-3");
+      await click("Assign");
+      await see("Assigned toChidi Lead");
+      const sent = requests.filter((r) => r.method === "POST");
+      assert.deepEqual(sent.map((r) => [r.path, r.body]), [
+        [`/api/v1/${route}/${REQUEST_ID}/assign`, { expected_version: 0, assignee_subject: "staff-3" }]
+      ]);
+    });
+  });
+
+  test(`${requestType}: its maker can take it back`, async () => {
+    const setup = requestApi(requestType, { session: SESSION, permissions: ["request.view", "customer.read", "request.create"] });
+    await withPage(setup, async ({ see, fill, click, button, requests }) => {
+      await see("Withdraw this request");
+      await fill("#withdraw_reason", "Wrong number");
+      await click("Withdraw request");
+      await see("Withdrawn");
+      assert.equal(button("Withdraw request"), undefined);
+      const sent = requests.filter((r) => r.method === "POST");
+      assert.deepEqual(sent.map((r) => [r.path, r.body]), [
+        [`/api/v1/${route}/${REQUEST_ID}/withdraw`, { expected_version: 0, reason: "Wrong number" }]
+      ]);
+    });
+  });
+}
+
+test("the checker sees why a request was made, and says so when nobody recorded it", async () => {
+  await withPage(requestApi("PHONE_CHANGE"), async ({ see }) => { await see("ReasonCustomer request"); });
+  await withPage(requestApi("PHONE_CHANGE", { detail: { reasonCode: null } }), async ({ see }) => { await see("ReasonNot recorded"); });
+});
+
+test("someone who may only read requests is offered nothing to do", async () => {
+  const setup = requestApi("PHONE_CHANGE", { permissions: ["request.view", "customer.read"] });
+  await withPage(setup, async ({ see, button, text }) => {
+    await see("your role does not decide requests");
+    assert.equal(button("Approve request"), undefined);
+    assert.doesNotMatch(text(), /Withdraw this request|Assign to a colleague/);
+  });
+});
+
+test("a customer's page lists their cases, and offers only what this person may do", async () => {
+  const asked = [];
+  const verifier = verifierFor(["customer.read", "case.view", "case.create"]);
+  const api = {
+    customers: { ...customersApi, verifier },
+    cases: { verifier, service: { list: async (q) => { asked.push(q); return { cases: [caseView()], nextCursor: null }; } } }
+  };
+  await withPage({ page: "customers/[customerId]", params: { customerId: "1001" }, api }, async ({ see, el, text }) => {
+    await see("Duplicate debit reported");
+    assert.ok(el.querySelector(`a[href="/cases/${CASE_ID}"]`));
+    assert.ok(el.querySelector('a[href="/cases/create?customer=1001"]'));
+    assert.doesNotMatch(text(), /Change phone number|Apply for savings|Approvals/);
+  });
+  assert.ok(asked.length > 0);
+  for (const q of asked) assert.equal(q.customerReference, "1001");
+});
+
+test("when permissions cannot be read, buttons stay and the server decides", async () => {
+  const setup = liveCase();
+  setup.api.staff = { verifier: { verify: async () => { throw new Error("down"); } }, store: {} };
+  await withPage(setup, async ({ click, shows }) => {
+    await click("Start work");
+    await shows("[data-status=IN_PROGRESS]");
+  });
 });

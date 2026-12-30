@@ -1,5 +1,27 @@
 # TOVARYN API Changelog
 
+## mvp-read-and-status 0.12.0-draft — 2026-12-30
+
+Staff can see why a request was made, and are offered only what they may do
+(issue #179).
+
+Added:
+
+- `GET /api/v1/me`: the caller's subject, institution, display name and
+  permissions. For display only; every route still authorizes the caller.
+- `GET /api/v1/tenants/{tenantId}/staff`: active staff (subject and name),
+  behind the new `staff.view` permission. All provisional roles hold it.
+- `reason_code` and `assignee_subject` on
+  `GET /api/v1/operational-requests/{requestId}`. `reason_code` is null when it
+  was never recorded.
+- `customer_reference` filter on `GET /api/v1/tenants/{tenantId}/cases`.
+
+Changed:
+
+- Assigning a request or a case to someone without an active staff record in the
+  institution answers `400` with detail `unknown_staff` on `assignee_subject`.
+  Previously any text was accepted.
+
 ## mvp-read-and-status 0.11.0-draft — 2026-12-30
 
 The request list carries enough to tell requests apart, and can be narrowed to
