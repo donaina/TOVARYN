@@ -42,6 +42,10 @@ scripts/ci/web-login-smoke.sh synthetic.maker
 node scripts/ci/journeys-smoke.mjs        # J1–J6; no CBA writes without --writes
 ```
 
+Run these one after another. `auth-smoke.sh` tries a wrong password for
+`synthetic.maker` on purpose, and Keycloak then refuses that user for a moment, so
+a script running at the same time fails with `no token … (401)` (seen 2026-12-30).
+
 `web-login-smoke.sh` signs in and out as the named user. On 2026-12-30 that user's
 open browser session ended at the same time, so expect to sign in again after it.
 

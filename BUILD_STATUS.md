@@ -406,8 +406,13 @@ What is left is in `docs/09-Implementation/25-Pending_Work.md`.
 
 ## Staff screens completed (issues #179, #181, #183, #185, 2026-12-30)
 
-Four stacked PRs, not merged or deployed. Verified locally with synthetic data
-only; no run is a CI pass.
+Merged as PRs #180, #182, #184 and #186, and deployed to the reference VPS on
+2026-12-30 as `746a4ed`, after an encrypted backup. Synthetic data only; no run is
+a CI pass. On the VPS: `smoke.sh` and `auth-smoke.sh` (14) pass,
+`web-login-smoke.sh` 15/15, J1–J6 46/46 without CBA writes, and 15 read-only
+checks of the new routes, including refusals for another tenant, a maker on the
+audit trail and an anonymous caller. All 54 existing requests took their reason
+from the audit trail.
 
 - **#179:** withdraw and assign with a staff list, the reason on a request, a
   customer's cases, and buttons that follow permissions. Migration 0016.
@@ -418,8 +423,10 @@ only; no run is a CI pass.
   adapter (probed read-only on the synthetic core), and a list of reasons per
   institution. Migration 0018.
 
-Not done: no institution has approved a list of reasons, so staff type them; the
-new adapter reads have not run from the deployed web app.
+Not done: no institution has approved a list of reasons, so staff type them.
+Offices, legal forms and the masked phone number were read through the deployed
+API, but nobody has yet used the new screens in a browser on the VPS. No change
+there is unconfirmed, so settling one has only been tried locally.
 
 ## Blocked
 
