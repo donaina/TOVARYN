@@ -370,6 +370,8 @@ export interface OperationalRequestDetail extends OperationalRequest {
   /** Why the maker asked. Null when it was never recorded. */
   reason_code: string | null;
   assignee_subject: string | null;
+  /** True when a colleague recorded the outcome because the core banking system never confirmed it. */
+  settled_by_staff: boolean;
   /** Absent when the caller may not read customers. */
   customer_reference?: string | null;
   /** Absent when the caller may not read customers; null when nothing can be executed. */
@@ -418,7 +420,31 @@ export interface Operation {
   updated_at: string;
   request_id: string;
   external_reference?: string;
+  /** Who asked for and who approved the change. Neither may settle it. */
+  maker_subject: string;
+  initiated_by_subject: string | null;
+  resolution: { at: string; by: string; note: string; evidence_reference: string } | null;
+  enquiries: { at: string; by: string; note: string | null; evidence_reference: string | null }[];
 }
+
+async function settle(operationId: string, action: "enquire" | "resolve", body: object, idempotencyKey: string): Promise<void> {
+  await request(`/api/v1/operations/${encodeURIComponent(operationId)}/${action}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+    body: JSON.stringify(body)
+  });
+}
+
+/** Record a check that settled nothing. */
+export const enquireOperation = (id: string, body: { evidence_reference: string; note?: string }, key: string) =>
+  settle(id, "enquire", body, key);
+
+/** Record whether an unconfirmed change happened. Nothing is sent again. */
+export const resolveOperation = (
+  id: string,
+  body: { resolution: "SUCCEEDED" | "FAILED"; evidence_reference: string; note: string },
+  key: string
+) => settle(id, "resolve", body, key);
 
 export async function getOperation(operationId: string): Promise<Operation> {
   return request<Operation>(`/api/v1/operations/${encodeURIComponent(operationId)}`);
@@ -702,6 +728,46 @@ export async function getDashboardCounts(
   return request<DashboardCounts>(
     `/api/v1/tenants/${encodeURIComponent(tenantId)}/dashboard/counts?${params}`
   );
+}
+
+// ============================================================================
+// Audit trail (issue #181)
+// ============================================================================
+
+export interface AuditEvent {
+  id: string;
+  action: string;
+  outcome: string;
+  actor: { type: string; id: string; effective_id: string | null };
+  resource_type: string;
+  resource_id: string;
+  correlation_id: string | null;
+  reason: string | null;
+  before_state: Record<string, unknown> | null;
+  after_state: Record<string, unknown> | null;
+  metadata: Record<string, unknown> | null;
+  occurred_at: string;
+}
+
+export interface AuditPage {
+  data: AuditEvent[];
+  page: { next_cursor: string | null; has_more: boolean; occurred_from: string; occurred_to: string };
+}
+
+export interface AuditQuery {
+  occurred_from?: string;
+  occurred_to?: string;
+  actor_id?: string;
+  action?: string;
+  outcome?: string;
+  resource_type?: string;
+  resource_id?: string;
+  cursor?: string;
+}
+
+export async function listAuditEvents(tenantId: string, query: AuditQuery = {}): Promise<AuditPage> {
+  const params = new URLSearchParams(query as Record<string, string>);
+  return request<AuditPage>(`/api/v1/tenants/${encodeURIComponent(tenantId)}/audit-events?${params}`);
 }
 
 // ============================================================================

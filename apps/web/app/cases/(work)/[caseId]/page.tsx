@@ -326,6 +326,7 @@ export default function CaseDetailPage() {
             </Pair>
           )}
         </dl>
+        {can("audit.view") && <Link href={`/audit?type=CASE&id=${item.id}`} className="back">See its audit trail</Link>}
       </details>
     </article>
   );

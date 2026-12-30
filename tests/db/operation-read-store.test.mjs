@@ -90,7 +90,11 @@ describe("operation read store (PostgreSQL)", { skip: !hasDatabase }, () => {
       externalReference: null,
       attemptCount: 0,
       createdAt: T1,
-      updatedAt: T1
+      updatedAt: T1,
+      makerSubject: "user:maker",
+      initiatedBySubject: null,
+      resolution: null,
+      enquiries: []
     });
   });
 
@@ -105,7 +109,11 @@ describe("operation read store (PostgreSQL)", { skip: !hasDatabase }, () => {
       externalReference: "CBA-EXT-12345",
       attemptCount: 1,
       createdAt: T1,
-      updatedAt: T2
+      updatedAt: T2,
+      makerSubject: "user:maker",
+      initiatedBySubject: null,
+      resolution: null,
+      enquiries: []
     });
   });
 
@@ -119,5 +127,26 @@ describe("operation read store (PostgreSQL)", { skip: !hasDatabase }, () => {
     const nonExistentId = "ffffffff-ffff-ffff-ffff-ffffffffffff";
     const res = await store.get(TENANT, nonExistentId);
     assert.equal(res, null);
+  });
+
+  it("returns the checks and the result a colleague recorded", async () => {
+    const enquiry = (id, at, tenant, note) => pool.query(
+      `INSERT INTO audit_event (id, scope, tenant_id, event_type, action, outcome, actor_type, actor_id, resource_type, resource_id, source_module, occurred_at, reason, metadata)
+       VALUES ($1, 'TENANT', $2, 'BUSINESS_CONTROL', 'operation.enquired', 'SUCCEEDED', 'USER', 'user:maker', 'OPERATION', $3, 'tovaryn-api', $4, $5, '{"evidence_reference":"EV-7"}')`,
+      [id, tenant, OP_PENDING, at, note]
+    );
+    await enquiry("cccccccc-0000-0000-0000-000000000002", T2, TENANT, "Second look");
+    await enquiry("cccccccc-0000-0000-0000-000000000001", T1, TENANT, null);
+    await enquiry("cccccccc-0000-0000-0000-000000000003", T1, OTHER_TENANT, "Not ours");
+    await pool.query(
+      `UPDATE operation SET resolved_at = $2, resolved_by = $3, resolution_note = 'Number is there', resolution_evidence_reference = 'EV-8' WHERE id = $1`,
+      [OP_PENDING, T2, MAKER]
+    );
+    const res = await store.get(TENANT, OP_PENDING);
+    assert.deepEqual(res.enquiries, [
+      { at: T1, by: "user:maker", note: null, evidenceReference: "EV-7" },
+      { at: T2, by: "user:maker", note: "Second look", evidenceReference: "EV-7" }
+    ]);
+    assert.deepEqual(res.resolution, { at: T2, by: "user:maker", note: "Number is there", evidenceReference: "EV-8" });
   });
 });

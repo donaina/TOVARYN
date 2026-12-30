@@ -33,6 +33,15 @@ function operationToWire(item: OperationDetail): Record<string, unknown> {
     created_at: item.createdAt,
     updated_at: item.updatedAt,
     request_id: item.requestId,
+    maker_subject: item.makerSubject,
+    initiated_by_subject: item.initiatedBySubject,
+    resolution: item.resolution === null ? null : {
+      at: item.resolution.at,
+      by: item.resolution.by,
+      note: item.resolution.note,
+      evidence_reference: item.resolution.evidenceReference
+    },
+    enquiries: item.enquiries.map((e) => ({ at: e.at, by: e.by, note: e.note, evidence_reference: e.evidenceReference })),
     ...(item.externalReference === null ? {} : { external_reference: item.externalReference })
   };
 }

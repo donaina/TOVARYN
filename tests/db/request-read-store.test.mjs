@@ -113,7 +113,8 @@ describe("request read store (PostgreSQL)", { skip: !hasDatabase }, () => {
       reasonCode: null,
       assigneeSubject: "user:checker",
       operationId: OP2,
-      externalReference: "CBA-REF-NEW"
+      externalReference: "CBA-REF-NEW",
+      settledByStaff: false
     });
   });
 
@@ -136,7 +137,8 @@ describe("request read store (PostgreSQL)", { skip: !hasDatabase }, () => {
       reasonCode: null,
       assigneeSubject: null,
       operationId: null,
-      externalReference: null
+      externalReference: null,
+      settledByStaff: false
     });
   });
 

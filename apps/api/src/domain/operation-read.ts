@@ -31,6 +31,13 @@ export interface OperationDetail {
   attemptCount: number;
   createdAt: string;
   updatedAt: string;
+  /** Who asked for and who approved the change. Neither may settle it. */
+  makerSubject: string;
+  initiatedBySubject: string | null;
+  /** What a colleague recorded, when the core banking system did not say. */
+  resolution: { at: string; by: string | null; note: string | null; evidenceReference: string | null } | null;
+  /** Checks that settled nothing, oldest first. */
+  enquiries: { at: string; by: string; note: string | null; evidenceReference: string | null }[];
 }
 
 export interface OperationReadStore {

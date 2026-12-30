@@ -23,8 +23,6 @@ through to the core. The savings form could not be sent before #173.
 
 | Screen or feature | What exists | What is missing |
 |---|---|---|
-| Unconfirmed changes | Listed on Home and Approvals; enquire and resolve routes | A screen to check with the core banking system and record the result |
-| Audit trail | Query route | The screen |
 | Current phone number beside the new one | Nothing | The adapter must read it, masked, after a contract probe |
 | Office and legal form | Typed as numbers | Lists read from the core banking system |
 | Reason codes | Typed | A list per institution |
@@ -35,12 +33,18 @@ request, a customer's cases, and buttons that follow the person's permissions.
 The staff list cannot say who may approve: TOVARYN stores names, and the identity
 provider holds the roles.
 
+Built in issue #181: checking and settling an unconfirmed change on its request,
+and the audit trail screen.
+
 ## 3. Technical follow-ups
 
 - Index for the outcome and customer filters on the request list; add it when a
   query plan on realistic volumes shows the need.
 - Home looks for late cases among the 100 newest only; a "past deadline" filter
   on the case route would remove that limit.
+- The operation routes check the institution but not the branch, so a manager
+  could settle another branch's change if they had its ID. The request route
+  does check the branch.
 - The customer page reads at most 500 requests.
 - An automated browser check of the built app. Page tests run the real API
   routes in a simulated browser, not a real one.
