@@ -329,15 +329,19 @@ Queue:
 
 - The URL tenant must match the authenticated tenant unless the caller has the
   explicit `platform.cross_tenant` capability.
-- Filters are workflow status, request type and assignee. Unknown query
-  parameters and out-of-contract values are `400`.
+- Filters are workflow status, outcome status, request type, assignee and
+  customer reference. Unknown query parameters and out-of-contract values are
+  `400`. Filtering by customer also needs `customer.read` (`403` without it) and
+  returns only requests in the caller's branches or in no branch.
 - The page is bounded to 1–100 items, default 25. Ordering is `created_at` then
   `id`, oldest first. The cursor is opaque base64url over the last sort key and
   carries no tenant id.
 - The response exposes only TOVARYN-owned queue metadata: id, request type,
-  workflow status, outcome status, version, assignee, timestamps and SLA due
-  date. It never includes customer/account references, operation references,
-  evidence or raw CBA data. It starts no operation and never presents an
+  workflow status, outcome status, version, assignee, maker, timestamps and SLA
+  due date. `customer_reference` and `applicant_name` are added for a caller with
+  `customer.read`, and left out for a request in a branch they cannot open. It
+  never includes account references, operation references, evidence or raw CBA
+  data. It starts no operation and never presents an
   `UNKNOWN` outcome as final.
 
 ### Deliberate omissions

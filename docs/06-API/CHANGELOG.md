@@ -1,5 +1,18 @@
 # TOVARYN API Changelog
 
+## mvp-read-and-status 0.11.0-draft — 2026-12-30
+
+The request list carries enough to tell requests apart, and can be narrowed to
+one customer or to unconfirmed outcomes (issue #171).
+
+Added to `GET /api/v1/tenants/{tenantId}/operational-requests`:
+
+- `maker` on every item.
+- `customer_reference` and `applicant_name`, only for callers who also hold
+  `customer.read`, and only for requests in a branch they may open.
+- `outcome_status` and `customer_reference` filters. The customer filter needs
+  `customer.read` and stays within the caller's branches.
+
 ## mvp-read-and-status 0.10.0-draft — 2026-12-30
 
 A checker can now see what they are deciding, and each decision route accepts

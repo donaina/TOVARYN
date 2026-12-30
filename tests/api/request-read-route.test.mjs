@@ -67,6 +67,11 @@ function item(overrides = {}) {
     createdAt: AT,
     updatedAt: UPDATED,
     slaDueAt: SLA_DUE,
+    makerSubject: "staff-9",
+    makerName: "Synthetic Maker",
+    branchReference: null,
+    customerReference: "CUST-1001",
+    applicantName: null,
     ...overrides
   };
 }
@@ -322,6 +327,8 @@ test("the queue rejects unknown and invalid query values before the store", asyn
       [`${queueUrl(base)}?limit=two`, "invalid", "limit"],
       [`${queueUrl(base)}?request_type=`, "invalid", "request_type"],
       [`${queueUrl(base)}?assignee_subject=`, "invalid", "assignee_subject"],
+      [`${queueUrl(base)}?outcome_status=DONE`, "not_allowed", "outcome_status"],
+      [`${queueUrl(base)}?customer_reference=`, "invalid", "customer_reference"],
       [`${queueUrl(base)}?cursor=not-a-cursor`, "invalid", "cursor"]
     ];
 
@@ -396,14 +403,18 @@ test("the queue maps filters, limit and cursor to the store and returns the page
           request_type: "PHONE_CHANGE",
           version: 3,
           assignee_subject: "staff-2",
-          sla_due_at: null
+          sla_due_at: null,
+          maker: { subject: "staff-9", display_name: "Synthetic Maker" }
         }
       ],
       next_cursor: encodeRequestCursor(next)
     });
 
+    // This caller lacks customer.read.
     for (const forbidden of [
       "customer_reference",
+      "applicant_name",
+      "branch_reference",
       "account_reference",
       "operation_id",
       "external_reference",
@@ -424,4 +435,55 @@ test("an empty queue returns an empty items array and a null cursor", async () =
     assert.equal(res.status, 200);
     assert.deepEqual(await res.json(), { items: [], next_cursor: null });
   });
+});
+
+// ── Queue: customer context (issue #171) ────────────────────────────────────
+
+test("the queue names the customer only to a caller who may open that request", async () => {
+  const { store } = fakeStore({
+    list: {
+      items: [
+        item({ branchReference: null }),
+        item({ branchReference: "branch-1", customerReference: null, applicantName: "Amara Synthetic" }),
+        item({ branchReference: "branch-2" })
+      ],
+      nextCursor: null
+    }
+  });
+  const read = async (overrides) => {
+    let body;
+    await withServer(store, { verify: async () => principal(overrides) }, async (base) => {
+      body = await (await fetch(queueUrl(base), { headers: auth() })).json();
+    });
+    return body.items.map((i) => [i.customer_reference, i.applicant_name]);
+  };
+  const permissions = ["request.view", "customer.read"];
+
+  assert.deepEqual(await read({ permissions }), [["CUST-1001", null], [null, "Amara Synthetic"], ["CUST-1001", null]]);
+  assert.deepEqual(
+    await read({ permissions, branchIds: ["branch-1"] }),
+    [["CUST-1001", null], [null, "Amara Synthetic"], [undefined, undefined]],
+    "a request in another branch stays listed, without its customer"
+  );
+  assert.deepEqual(await read({}), [[undefined, undefined], [undefined, undefined], [undefined, undefined]]);
+});
+
+test("filtering by customer needs customer.read and stays inside the caller's branches", async () => {
+  const { store, calls } = fakeStore();
+  const ask = async (overrides) => {
+    let status;
+    await withServer(store, { verify: async () => principal(overrides) }, async (base) => {
+      status = (await fetch(`${queueUrl(base)}?customer_reference=CUST-1001&outcome_status=UNKNOWN`, { headers: auth() })).status;
+    });
+    return status;
+  };
+  const permissions = ["request.view", "customer.read"];
+
+  assert.equal(await ask({}), 403);
+  assert.equal(calls.list.length, 0, "a refused filter never reaches the store");
+
+  assert.equal(await ask({ permissions }), 200);
+  assert.equal(await ask({ permissions, branchIds: ["branch-1"] }), 200);
+  const filters = { tenantId: TENANT, limit: 25, cursor: null, outcomeStatus: "UNKNOWN", customerReference: "CUST-1001" };
+  assert.deepEqual(calls.list, [filters, { ...filters, branchReferences: ["branch-1"] }]);
 });

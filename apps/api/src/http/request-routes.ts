@@ -17,14 +17,17 @@ import type { Express, Request, RequestHandler } from "express";
 
 import { branchAllowed, hasPermission } from "../auth/authorize.js";
 import { principalOf, protect } from "../auth/middleware.js";
+import type { Principal } from "../auth/model.js";
 import type { TokenVerifier } from "../auth/verify.js";
 import {
   REQUEST_ASSIGNEE_MAX_LENGTH,
+  REQUEST_CUSTOMER_MAX_LENGTH,
   REQUEST_PAGE_LIMIT_DEFAULT,
   REQUEST_PAGE_LIMIT_MAX,
   REQUEST_TYPE_MAX_LENGTH,
   decodeRequestCursor,
   encodeRequestCursor,
+  isOutcomeStatus,
   isRequestWorkflowStatus,
   type RequestCursor,
   type RequestDetail,
@@ -34,6 +37,7 @@ import {
 } from "../domain/request-read.js";
 import {
   branchScopeDeniedError,
+  permissionDeniedError,
   requestNotFoundError,
   tenantContextRequiredError,
   validationError
@@ -48,7 +52,15 @@ export interface RequestRoutesOptions {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const QUERY_FIELDS = new Set(["status", "request_type", "assignee_subject", "limit", "cursor"]);
+const QUERY_FIELDS = new Set([
+  "status",
+  "request_type",
+  "assignee_subject",
+  "outcome_status",
+  "customer_reference",
+  "limit",
+  "cursor"
+]);
 
 function singleValue(
   source: Record<string, unknown>,
@@ -130,6 +142,28 @@ function parseQueueQuery(req: Request): RequestQueueQuery | ErrorDetail[] {
     });
   }
 
+  const outcomeRaw = singleValue(source, "outcome_status", details);
+  let outcomeStatus: RequestQueueQuery["outcomeStatus"];
+  if (outcomeRaw !== undefined) {
+    if (!isOutcomeStatus(outcomeRaw)) {
+      details.push({ field: "outcome_status", code: "not_allowed", message: "outcome_status is not a supported value." });
+    } else {
+      outcomeStatus = outcomeRaw;
+    }
+  }
+
+  const customerReference = singleValue(source, "customer_reference", details);
+  if (
+    customerReference !== undefined &&
+    (customerReference === "" || customerReference.length > REQUEST_CUSTOMER_MAX_LENGTH)
+  ) {
+    details.push({
+      field: "customer_reference",
+      code: "invalid",
+      message: `customer_reference must be 1-${REQUEST_CUSTOMER_MAX_LENGTH} characters.`
+    });
+  }
+
   const cursorRaw = singleValue(source, "cursor", details);
   let cursor: RequestCursor | null = null;
   if (cursorRaw !== undefined) {
@@ -147,7 +181,9 @@ function parseQueueQuery(req: Request): RequestQueueQuery | ErrorDetail[] {
     cursor,
     ...(status === undefined ? {} : { status }),
     ...(requestType === undefined ? {} : { requestType }),
-    ...(assigneeSubject === undefined ? {} : { assigneeSubject })
+    ...(assigneeSubject === undefined ? {} : { assigneeSubject }),
+    ...(outcomeStatus === undefined ? {} : { outcomeStatus }),
+    ...(customerReference === undefined ? {} : { customerReference })
   };
 }
 
@@ -171,7 +207,10 @@ function detailToWire(detail: RequestDetail, showCustomer: boolean): Record<stri
   };
 }
 
-function queueItemToWire(item: RequestQueueItem): Record<string, unknown> {
+function queueItemToWire(item: RequestQueueItem, principal: Principal): Record<string, unknown> {
+  const showCustomer =
+    hasPermission(principal, "customer.read") &&
+    (item.branchReference === null || branchAllowed(principal, item.branchReference));
   return {
     id: item.requestId,
     status: item.status,
@@ -181,7 +220,9 @@ function queueItemToWire(item: RequestQueueItem): Record<string, unknown> {
     request_type: item.requestType,
     version: item.version,
     assignee_subject: item.assigneeSubject,
-    sla_due_at: item.slaDueAt
+    sla_due_at: item.slaDueAt,
+    maker: { subject: item.makerSubject, display_name: item.makerName },
+    ...(showCustomer ? { customer_reference: item.customerReference, applicant_name: item.applicantName } : {})
   };
 }
 
@@ -230,9 +271,20 @@ export function mountRequestRoutes(app: Express, options: RequestRoutesOptions):
         return;
       }
 
+      const principal = principalOf(res);
+      if (principal === null) throw new Error("request route reached without a principal");
+      if (parsed.customerReference !== undefined) {
+        // Matching on a customer reveals the customer, so it needs the same access.
+        if (!hasPermission(principal, "customer.read")) {
+          next(permissionDeniedError("customer.read"));
+          return;
+        }
+        if (principal.branchIds.length > 0) parsed.branchReferences = principal.branchIds;
+      }
+
       const page = await store.list(parsed);
       res.json({
-        items: page.items.map(queueItemToWire),
+        items: page.items.map((item) => queueItemToWire(item, principal)),
         next_cursor: page.nextCursor === null ? null : encodeRequestCursor(page.nextCursor)
       });
     })().catch(next);
