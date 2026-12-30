@@ -345,6 +345,7 @@ test("withdrawal normalizes the body, fingerprints it and returns the receipt", 
   assert.equal(tenantId, TENANT);
   assert.equal(requestId, REQUEST_ID);
   assert.deepEqual(input, {
+    requestType: "SAVINGS_APPLICATION",
     expectedVersion: 4,
     reason: "changed my mind",
     correlationId: "corr_withdraw-9"
@@ -491,6 +492,7 @@ test("assignment normalizes the body, fingerprints it and returns the receipt", 
   assert.equal(tenantId, TENANT);
   assert.equal(requestId, REQUEST_ID);
   assert.deepEqual(input, {
+    requestType: "SAVINGS_APPLICATION",
     expectedVersion: 2,
     assigneeSubject: "user:checker-2",
     correlationId: "corr_assign-9"
@@ -660,6 +662,7 @@ test("rejection normalizes the body, fingerprints it and returns the receipt", a
   assert.equal(tenantId, TENANT);
   assert.equal(requestId, REQUEST_ID);
   assert.deepEqual(input, {
+    requestType: "SAVINGS_APPLICATION",
     expectedVersion: 1,
     decisionNote: "Signature mismatch",
     correlationId: "corr_reject-1"
@@ -830,6 +833,7 @@ test("approval normalizes the body, fingerprints it and returns 202 receipt", as
   assert.equal(tenantId, TENANT);
   assert.equal(requestId, REQUEST_ID);
   assert.deepEqual(input, {
+    requestType: "SAVINGS_APPLICATION",
     expectedVersion: 1,
     decisionNote: "Verified against ID document",
     correlationId: "corr_approve-1"

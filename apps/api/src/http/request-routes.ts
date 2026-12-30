@@ -15,6 +15,7 @@
 
 import type { Express, Request, RequestHandler } from "express";
 
+import { branchAllowed, hasPermission } from "../auth/authorize.js";
 import { principalOf, protect } from "../auth/middleware.js";
 import type { TokenVerifier } from "../auth/verify.js";
 import {
@@ -32,6 +33,7 @@ import {
   type RequestReadStore
 } from "../domain/request-read.js";
 import {
+  branchScopeDeniedError,
   requestNotFoundError,
   tenantContextRequiredError,
   validationError
@@ -149,9 +151,15 @@ function parseQueueQuery(req: Request): RequestQueueQuery | ErrorDetail[] {
   };
 }
 
-function detailToWire(detail: RequestDetail): Record<string, unknown> {
+function detailToWire(detail: RequestDetail, showCustomer: boolean): Record<string, unknown> {
   return {
     id: detail.requestId,
+    request_type: detail.requestType,
+    version: detail.version,
+    maker: { subject: detail.makerSubject, display_name: detail.makerName },
+    ...(showCustomer
+      ? { customer_reference: detail.customerReference, command: detail.command }
+      : {}),
     status: detail.status,
     outcome_status: detail.outcomeStatus,
     created_at: detail.createdAt,
@@ -205,7 +213,12 @@ export function mountRequestRoutes(app: Express, options: RequestRoutesOptions):
         return;
       }
 
-      res.json(detailToWire(detail));
+      if (detail.branchReference !== null && !branchAllowed(principal, detail.branchReference)) {
+        next(branchScopeDeniedError());
+        return;
+      }
+
+      res.json(detailToWire(detail, hasPermission(principal, "customer.read")));
     })().catch(next);
   };
 

@@ -8,7 +8,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { createApp } from "../../apps/api/src/app.ts";
-import { encodeRequestCursor } from "../../apps/api/src/domain/request-read.ts";
+import { encodeRequestCursor, maskPhoneNumber, summarizeStoredCommand } from "../../apps/api/src/domain/request-read.ts";
 
 const TENANT = "11111111-1111-1111-1111-111111111111";
 const OTHER_TENANT = "99999999-9999-9999-9999-999999999999";
@@ -37,6 +37,13 @@ function principal(overrides = {}) {
 function detail(overrides = {}) {
   return {
     requestId: REQUEST_ID,
+    requestType: "PHONE_CHANGE",
+    version: 0,
+    branchReference: null,
+    makerSubject: "staff-9",
+    makerName: "Synthetic Maker",
+    customerReference: "CUST-1001",
+    command: { new_phone_masked: "*****0000" },
     status: "PENDING_APPROVAL",
     outcomeStatus: "NOT_ATTEMPTED",
     createdAt: AT,
@@ -192,6 +199,9 @@ test("detail returns only the documented request fields and latest operation ref
 
     assert.deepEqual(body, {
       id: REQUEST_ID,
+      request_type: "PHONE_CHANGE",
+      version: 0,
+      maker: { subject: "staff-9", display_name: "Synthetic Maker" },
       status: "PENDING_APPROVAL",
       outcome_status: "UNKNOWN",
       created_at: AT,
@@ -201,12 +211,12 @@ test("detail returns only the documented request fields and latest operation ref
       external_reference: "CBA-REF-SYNTHETIC-1"
     });
 
-    // Explicitly absent: the detail contract has no request type/version, and
-    // the route must never project customer/account or decision fields.
+    // This caller lacks customer.read, so customer data is absent. The branch
+    // and decision fields are never part of the detail contract.
     for (const forbidden of [
-      "request_type",
-      "version",
       "customer_reference",
+      "command",
+      "branch_reference",
       "account_reference",
       "decision_note",
       "assignee_subject",
@@ -215,6 +225,47 @@ test("detail returns only the documented request fields and latest operation ref
       assert.equal(forbidden in body, false, `${forbidden} leaked into the detail response`);
     }
   });
+});
+
+test("detail adds the customer and command for a caller with customer.read", async () => {
+  const { store } = fakeStore();
+  const verifier = { verify: async () => principal({ permissions: ["request.view", "customer.read"] }) };
+
+  await withServer(store, verifier, async (base) => {
+    const body = await (await fetch(detailUrl(base), { headers: auth() })).json();
+    assert.equal(body.customer_reference, "CUST-1001");
+    assert.deepEqual(body.command, { new_phone_masked: "*****0000" });
+  });
+});
+
+test("detail refuses a request outside the caller's branches", async () => {
+  const { store } = fakeStore({ get: detail({ branchReference: "branch-2" }) });
+  for (const [branchIds, status] of [[["branch-1"], 403], [["branch-2"], 200], [[], 200]]) {
+    const verifier = { verify: async () => principal({ branchIds, permissions: ["request.view", "customer.read"] }) };
+    await withServer(store, verifier, async (base) => {
+      const res = await fetch(detailUrl(base), { headers: auth() });
+      assert.equal(res.status, status, JSON.stringify(branchIds));
+      if (status === 403) {
+        const body = await res.json();
+        assert.equal(body.error.details[0].code, "out_of_scope_branch");
+        assert.doesNotMatch(JSON.stringify(body), /CUST-1001|0000"/);
+      }
+    });
+  }
+});
+
+test("a stored command is summarized with the phone masked, or not at all", () => {
+  const phone = summarizeStoredCommand("PHONE_CHANGE", "CUST-1", { mobile_no: "+2348000001234" });
+  assert.deepEqual(phone, { new_phone_masked: "*****1234" });
+  assert.equal(maskPhoneNumber("12345"), "*****", "a short number is hidden completely");
+  assert.deepEqual(
+    summarizeStoredCommand("SAVINGS_APPLICATION", "7", {
+      client_id: 7, product_id: 3, date_format: "yyyy-MM-dd", locale: "en", submitted_on_date: "2026-12-30"
+    }),
+    { product_id: 3, submitted_on_date: "2026-12-30" }
+  );
+  assert.equal(summarizeStoredCommand("PHONE_CHANGE", "CUST-1", null), null);
+  assert.equal(summarizeStoredCommand("OTHER", "CUST-1", { mobile_no: "+2348000001234" }), null);
 });
 
 // ── Queue: authorization and tenant isolation ────────────────────────────────

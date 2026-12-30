@@ -298,6 +298,7 @@ export function mountSavingsCommandRoutes(app: Express, options: SavingsCommandR
         principal.tenantId,
         requestId,
         {
+          requestType: "SAVINGS_APPLICATION",
           expectedVersion: parsed.expectedVersion,
           ...(parsed.reason === undefined ? {} : { reason: parsed.reason }),
           correlationId
@@ -361,6 +362,7 @@ export function mountSavingsCommandRoutes(app: Express, options: SavingsCommandR
         principal.tenantId,
         requestId,
         {
+          requestType: "SAVINGS_APPLICATION",
           expectedVersion: parsed.expectedVersion,
           assigneeSubject: parsed.assigneeSubject,
           correlationId
@@ -425,6 +427,7 @@ export function mountSavingsCommandRoutes(app: Express, options: SavingsCommandR
         principal.tenantId,
         requestId,
         {
+          requestType: "SAVINGS_APPLICATION",
           expectedVersion: parsed.expectedVersion,
           decisionNote: parsed.decisionNote,
           correlationId
@@ -488,6 +491,7 @@ export function mountSavingsCommandRoutes(app: Express, options: SavingsCommandR
         principal.tenantId,
         requestId,
         {
+          requestType: "SAVINGS_APPLICATION",
           expectedVersion: parsed.expectedVersion,
           decisionNote: parsed.decisionNote,
           correlationId

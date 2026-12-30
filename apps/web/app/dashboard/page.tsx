@@ -6,8 +6,6 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth-provider";
 import { getDashboardCounts, type DashboardCounts } from "@/lib/api";
 
-const TENANT_ID = "11111111-1111-1111-1111-111111111111";
-
 const CASE_STATUSES = ["NEW", "ASSIGNED", "IN_PROGRESS", "PENDING_EXTERNAL_INPUT", "RESOLVED", "CLOSED"] as const;
 const SLA_STATES = ["ON_TRACK", "BREACHED", "COMPLETED"] as const;
 const AGE_BUCKETS = ["0_24h", "1_7d", "7d_plus"] as const;
@@ -15,7 +13,7 @@ const AGE_BUCKETS = ["0_24h", "1_7d", "7d_plus"] as const;
 const REQUEST_STATUSES = ["PENDING_APPROVAL", "APPROVED", "REJECTED", "CANCELLED"] as const;
 
 export default function DashboardPage() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, tenantId } = useAuth();
   const router = useRouter();
 
   const [counts, setCounts] = useState<DashboardCounts | null>(null);
@@ -23,13 +21,13 @@ export default function DashboardPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isAuthenticated) {
+    if (!isAuthenticated || tenantId === null) {
       router.push("/login");
       return;
     }
     setLoading(true);
     setError(null);
-    getDashboardCounts(TENANT_ID).then(
+    getDashboardCounts(tenantId).then(
       (c) => {
         setCounts(c);
         setLoading(false);
@@ -43,7 +41,7 @@ export default function DashboardPage() {
         setError(err instanceof Error ? err.message : "Failed to load dashboard counts.");
       }
     );
-  }, [router, isAuthenticated]);
+  }, [router, isAuthenticated, tenantId]);
 
   if (loading) {
     return (
@@ -93,11 +91,7 @@ export default function DashboardPage() {
 
       <h1 style={{ fontSize: "1.75rem", marginBottom: "0.25rem" }}>Operations dashboard</h1>
       <p style={{ color: "#6b7280", marginBottom: "1.5rem" }}>
-        Tenant ID:{" "}
-        <code style={{ background: "#f3f4f6", padding: "0.1rem 0.4rem", borderRadius: "0.25rem" }}>
-          {TENANT_ID}
-        </code>{" "}
-        &nbsp;·&nbsp; Computed at{" "}
+        Computed at{" "}
         <code style={{ background: "#f3f4f6", padding: "0.1rem 0.4rem", borderRadius: "0.25rem" }}>
           {counts.computed_at}
         </code>

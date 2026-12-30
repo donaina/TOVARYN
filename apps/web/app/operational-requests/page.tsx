@@ -6,29 +6,31 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth-provider";
 import {
   listOperationalRequests,
+  requestTypeLabel,
   type OperationalRequestQueueItem,
 } from "@/lib/api";
 
-const TENANT_ID = "11111111-1111-1111-1111-111111111111";
-
 export default function OperationalRequestsQueuePage() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, tenantId } = useAuth();
   const router = useRouter();
 
   const [items, setItems] = useState<OperationalRequestQueueItem[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isAuthenticated) {
+    if (!isAuthenticated || tenantId === null) {
       router.push("/login");
       return;
     }
     setLoading(true);
     setError(null);
-    listOperationalRequests(TENANT_ID, { status: "PENDING_APPROVAL" }).then(
+    listOperationalRequests(tenantId, { status: "PENDING_APPROVAL" }).then(
       (page) => {
         setItems(page.items);
+        setNextCursor(page.next_cursor);
         setLoading(false);
       },
       (err) => {
@@ -40,7 +42,23 @@ export default function OperationalRequestsQueuePage() {
         setError(err instanceof Error ? err.message : "Failed to load request queue.");
       }
     );
-  }, [router, isAuthenticated]);
+  }, [router, isAuthenticated, tenantId]);
+
+  const loadMore = () => {
+    if (nextCursor === null || tenantId === null) return;
+    setLoadingMore(true);
+    listOperationalRequests(tenantId, { status: "PENDING_APPROVAL", cursor: nextCursor }).then(
+      (page) => {
+        setItems((current) => [...current, ...page.items]);
+        setNextCursor(page.next_cursor);
+        setLoadingMore(false);
+      },
+      (err) => {
+        setLoadingMore(false);
+        setError(err instanceof Error ? err.message : "Failed to load more requests.");
+      }
+    );
+  };
 
   if (loading) {
     return (
@@ -75,8 +93,8 @@ export default function OperationalRequestsQueuePage() {
         Request approval queue
       </h1>
       <p style={{ color: "#6b7280", marginBottom: "1.5rem" }}>
-        Pending phone-change requests awaiting a checker decision. Only a staff
-        member with <code>workflow.approve</code> can approve or reject.
+        Requests waiting for a decision, oldest first. You cannot decide a
+        request you submitted yourself.
       </p>
 
       {items.length === 0 && (
@@ -86,84 +104,92 @@ export default function OperationalRequestsQueuePage() {
       )}
 
       {items.length > 0 && (
-        <table style={{ width: "100%", borderCollapse: "collapse", marginBottom: "1.5rem" }}>
-          <thead>
-            <tr style={{ textAlign: "left", borderBottom: "2px solid #e5e7eb" }}>
-              <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>
-                Request ID
-              </th>
-              <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>
-                Status
-              </th>
-              <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>
-                Outcome status
-              </th>
-              <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>
-                Request type
-              </th>
-              <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>
-                Version
-              </th>
-              <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>
-                Assignee
-              </th>
-              <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>
-                Created
-              </th>
-              <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>
-                Action
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((item) => (
-              <tr
-                key={item.id}
-                style={{ borderBottom: "1px solid #e5e7eb" }}
-              >
-                <td style={{ padding: "0.5rem", fontFamily: "ui-monospace, SFMono-Regular, monospace", fontSize: "0.9rem" }}>
-                  {item.id}
-                </td>
-                <td style={{ padding: "0.5rem", fontSize: "0.9rem" }}>
-                  <span
-                    style={{
-                      display: "inline-block",
-                      padding: "0.125rem 0.5rem",
-                      borderRadius: "0.25rem",
-                      background: "#e5e7eb",
-                      color: "#111827",
-                      fontSize: "0.8rem",
-                      fontWeight: 600,
-                    }}
-                  >
-                    {item.status}
-                  </span>
-                </td>
-                <td style={{ padding: "0.5rem", fontSize: "0.9rem" }}>
-                  <span style={{ color: "#6b7280" }}>{item.outcome_status}</span>
-                </td>
-                <td style={{ padding: "0.5rem", fontSize: "0.9rem" }}>{item.request_type}</td>
-                <td style={{ padding: "0.5rem", fontSize: "0.9rem" }}>{item.version}</td>
-                <td style={{ padding: "0.5rem", fontSize: "0.9rem" }}>
-                  {item.assignee_subject ?? "—"}
-                </td>
-                <td style={{ padding: "0.5rem", fontSize: "0.9rem" }}>{item.created_at}</td>
-                <td style={{ padding: "0.5rem" }}>
-                  <Link
-                    href={`/operational-requests/${item.id}`}
-                    style={{
-                      color: "#2563eb",
-                      textDecoration: "none",
-                      fontSize: "0.9rem",
-                    }}
-                  >
-                    View details
-                  </Link>
-                </td>
+        <div style={{ overflowX: "auto" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", marginBottom: "1.5rem" }}>
+            <thead>
+              <tr style={{ textAlign: "left", borderBottom: "2px solid #e5e7eb" }}>
+                <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>
+                  Request ID
+                </th>
+                <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>
+                  Status
+                </th>
+                <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>
+                  Outcome status
+                </th>
+                <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>
+                  Request type
+                </th>
+                <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>
+                  Version
+                </th>
+                <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>
+                  Assignee
+                </th>
+                <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>
+                  Created
+                </th>
+                <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>
+                  Action
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {items.map((item) => (
+                <tr
+                  key={item.id}
+                  style={{ borderBottom: "1px solid #e5e7eb" }}
+                >
+                  <td style={{ padding: "0.5rem", fontFamily: "ui-monospace, SFMono-Regular, monospace", fontSize: "0.9rem" }}>
+                    {item.id}
+                  </td>
+                  <td style={{ padding: "0.5rem", fontSize: "0.9rem" }}>
+                    <span
+                      style={{
+                        display: "inline-block",
+                        padding: "0.125rem 0.5rem",
+                        borderRadius: "0.25rem",
+                        background: "#e5e7eb",
+                        color: "#111827",
+                        fontSize: "0.8rem",
+                        fontWeight: 600,
+                      }}
+                    >
+                      {item.status}
+                    </span>
+                  </td>
+                  <td style={{ padding: "0.5rem", fontSize: "0.9rem" }}>
+                    <span style={{ color: "#6b7280" }}>{item.outcome_status}</span>
+                  </td>
+                  <td style={{ padding: "0.5rem", fontSize: "0.9rem" }}>{requestTypeLabel(item.request_type)}</td>
+                  <td style={{ padding: "0.5rem", fontSize: "0.9rem" }}>{item.version}</td>
+                  <td style={{ padding: "0.5rem", fontSize: "0.9rem" }}>
+                    {item.assignee_subject ?? "—"}
+                  </td>
+                  <td style={{ padding: "0.5rem", fontSize: "0.9rem" }}>{item.created_at}</td>
+                  <td style={{ padding: "0.5rem" }}>
+                    <Link
+                      href={`/operational-requests/${item.id}`}
+                      style={{
+                        color: "#2563eb",
+                        textDecoration: "none",
+                        fontSize: "0.9rem",
+                      }}
+                    >
+                      View details
+                    </Link>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {nextCursor !== null && (
+        <button type="button" onClick={loadMore} disabled={loadingMore} style={{ padding: "0.5rem 1rem" }}>
+          {loadingMore ? "Loading…" : "Load more"}
+        </button>
       )}
     </div>
   );

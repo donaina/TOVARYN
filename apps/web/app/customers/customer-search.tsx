@@ -171,66 +171,68 @@ export default function CustomerSearch() {
 
       {results && results.items.length > 0 && (
         <>
-          <table
-            style={{
-              width: "100%",
-              borderCollapse: "collapse",
-              marginBottom: "1rem",
-            }}
-          >
-            <thead>
-              <tr style={{ textAlign: "left", borderBottom: "2px solid #e5e7eb" }}>
-                <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>Customer</th>
-                <th
-                  style={{
-                    padding: "0.5rem",
-                    fontSize: "0.875rem",
-                    color: "#6b7280",
-                    textAlign: "right",
-                  }}
-                >
-                  Masked ID
-                </th>
-                <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>Source</th>
-                <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280", textAlign: "right" }}>&nbsp;</th>
-              </tr>
-            </thead>
-            <tbody>
-              {results.items.map((customer) => (
-                <tr key={customer.id} style={{ borderBottom: "1px solid #f3f4f6" }}>
-                  <td style={{ padding: "0.75rem", fontSize: "0.95rem" }}>
-                    <Link
-                      href={`/customers/${customer.id}`}
-                      style={{ color: "#2563eb", textDecoration: "none", fontWeight: 500 }}
-                    >
-                      {customer.display_name}
-                    </Link>
-                  </td>
-                  <td
+          <div style={{ overflowX: "auto" }}>
+            <table
+              style={{
+                width: "100%",
+                borderCollapse: "collapse",
+                marginBottom: "1rem",
+              }}
+            >
+              <thead>
+                <tr style={{ textAlign: "left", borderBottom: "2px solid #e5e7eb" }}>
+                  <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>Customer</th>
+                  <th
                     style={{
-                      padding: "0.75rem",
+                      padding: "0.5rem",
                       fontSize: "0.875rem",
                       color: "#6b7280",
                       textAlign: "right",
                     }}
                   >
-                    {customer.identifiers?.[0]?.masked_value ?? "—"}
-                  </td>
-                  <td style={{ padding: "0.75rem", fontSize: "0.875rem", color: "#6b7280" }}>
-                    {customer.source.system}
-                  </td>
-                  <td style={{ padding: "0.75rem", textAlign: "right" }}>
-                    <Link
-                      href={`/customers/${customer.id}/accounts`}
-                      style={{ color: "#2563eb", textDecoration: "none", fontSize: "0.875rem" }}
-                    >
-                      Accounts
-                    </Link>
-                  </td>
+                    Masked ID
+                  </th>
+                  <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>Source</th>
+                  <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280", textAlign: "right" }}>&nbsp;</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {results.items.map((customer) => (
+                  <tr key={customer.id} style={{ borderBottom: "1px solid #f3f4f6" }}>
+                    <td style={{ padding: "0.75rem", fontSize: "0.95rem" }}>
+                      <Link
+                        href={`/customers/${customer.id}`}
+                        style={{ color: "#2563eb", textDecoration: "none", fontWeight: 500 }}
+                      >
+                        {customer.display_name}
+                      </Link>
+                    </td>
+                    <td
+                      style={{
+                        padding: "0.75rem",
+                        fontSize: "0.875rem",
+                        color: "#6b7280",
+                        textAlign: "right",
+                      }}
+                    >
+                      {customer.identifiers?.[0]?.masked_value ?? "—"}
+                    </td>
+                    <td style={{ padding: "0.75rem", fontSize: "0.875rem", color: "#6b7280" }}>
+                      {customer.source.system}
+                    </td>
+                    <td style={{ padding: "0.75rem", textAlign: "right" }}>
+                      <Link
+                        href={`/customers/${customer.id}/accounts`}
+                        style={{ color: "#2563eb", textDecoration: "none", fontSize: "0.875rem" }}
+                      >
+                        Accounts
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
 
           {results.next_cursor && (
             <button

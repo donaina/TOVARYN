@@ -1,0 +1,214 @@
+// Renders the real staff web pages against the real API routes.
+//
+// The page, the auth provider, the header and the API client are the shipped
+// code. Requests go through the shipped route handlers of createApp(), so a page
+// that disagrees with the API's response shape fails here, not in front of staff.
+// Only the edges are faked: the browser DOM, the session, and the data stores.
+
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+import { build, stop } from "esbuild";
+import { JSDOM } from "jsdom";
+
+import { createApp } from "../../../apps/api/src/app.ts";
+
+const WEB = fileURLToPath(new URL("../../../apps/web", import.meta.url));
+const silentLogger = { info: () => {}, warn: () => {}, error: () => {} };
+
+const STUBS = {
+  "next/link": `
+    import { createElement } from "react";
+    export default function Link({ href, children, ...rest }) {
+      return createElement("a", { href, ...rest }, children);
+    }`,
+  "next/navigation": `
+    const router = {
+      push: (to) => { globalThis.__nav.pushed.push(to); },
+      replace: (to) => { globalThis.__nav.pushed.push(to); }
+    };
+    export const useRouter = () => router;
+    export const useParams = () => globalThis.__nav.params;
+    export const useSearchParams = () => new URLSearchParams(globalThis.__nav.search ?? "");
+    export const usePathname = () => "/";
+    export const redirect = (to) => { globalThis.__nav.pushed.push(to); };`
+};
+
+async function bundle(page, outfile) {
+  await build({
+    stdin: {
+      contents: `
+        import { createElement, act } from "react";
+        import { createRoot } from "react-dom/client";
+        import { AuthProvider } from "@/components/auth-provider";
+        import { Nav } from "@/components/nav";
+        import Page from ${JSON.stringify(path.join(WEB, "app", page, "page.tsx"))};
+        export { act };
+        export function mount(el) {
+          const root = createRoot(el);
+          root.render(createElement(AuthProvider, null, createElement(Nav), createElement(Page)));
+          return root;
+        }`,
+      resolveDir: WEB,
+      loader: "js"
+    },
+    outfile,
+    bundle: true,
+    format: "esm",
+    platform: "browser",
+    jsx: "automatic",
+    define: { "process.env.NODE_ENV": '"development"' },
+    logLevel: "silent",
+    plugins: [
+      {
+        name: "web-app",
+        setup(b) {
+          b.onResolve({ filter: /^next\/(link|navigation)$/ }, (a) => ({ path: a.path, namespace: "stub" }));
+          b.onLoad({ filter: /.*/, namespace: "stub" }, (a) => ({ contents: STUBS[a.path], resolveDir: WEB, loader: "js" }));
+          b.onResolve({ filter: /^@\// }, (a) => b.resolve(`./${a.path.slice(2)}`, { resolveDir: WEB, kind: a.kind }));
+        }
+      }
+    ]
+  });
+}
+
+export const SESSION = {
+  authenticated: true,
+  mode: "oidc",
+  subject: "staff-1",
+  username: "ada.maker",
+  tenantId: "77777777-7777-7777-7777-777777777777",
+  roles: ["staff.maker"]
+};
+
+/**
+ * Render `page` (a folder under apps/web/app) and run `fn` with helpers.
+ * `api` is the createApp() options, without verifier wiring beyond `principal`.
+ */
+export async function withPage({ page, params = {}, session = SESSION, api = {} }, fn) {
+  const dir = await mkdtemp(path.join(tmpdir(), "tovaryn-page-"));
+  const server = createApp({ logger: silentLogger, ...api }).listen(0, "127.0.0.1");
+  await new Promise((resolve) => server.once("listening", resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+
+  const dom = new JSDOM("<!doctype html><div id=app></div>", { url: "https://localhost/web/", pretendToBeVisual: true });
+  const realFetch = globalThis.fetch;
+  const requests = [];
+  let pending = 0;
+  const saved = new Map();
+  const set = (name, value) => {
+    saved.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
+    Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+  };
+  for (const name of ["window", "document", "navigator", "HTMLElement", "HTMLIFrameElement", "Node", "Event"]) {
+    set(name, name === "window" ? dom.window : dom.window[name]);
+  }
+  // React's act() opens a MessageChannel per call, and an open port keeps Node
+  // alive after the tests finish. The same behaviour without the open handle:
+  set("MessageChannel", class {
+    constructor() {
+      this.port1 = { onmessage: null };
+      this.port2 = { postMessage: () => { setImmediate(() => this.port1.onmessage?.({})); } };
+    }
+  });
+  set("IS_REACT_ACT_ENVIRONMENT", true);
+  set("__nav", { pushed: [], params });
+  set("fetch", async (url, init = {}) => {
+    if (url === "/web/auth/session") {
+      return Response.json(session, { status: session.authenticated ? 200 : 401 });
+    }
+    // The same mapping as the /web/api proxy, which adds the bearer token.
+    const target = String(url).replace(/^\/web(?=\/api\/v1\/)/, "");
+    const { credentials: _credentials, ...rest } = init;
+    pending++;
+    let res;
+    try {
+      res = await realFetch(base + target, { ...rest, headers: { ...init.headers, authorization: "Bearer test-token" } });
+    } finally {
+      pending--;
+    }
+    requests.push({ method: init.method ?? "GET", path: target, status: res.status, body: init.body ? JSON.parse(init.body) : undefined });
+    return res;
+  });
+
+  const el = dom.window.document.getElementById("app");
+  let root;
+  let act;
+  try {
+    const file = path.join(dir, "page.mjs");
+    await bundle(page, file);
+    const mod = await import(pathToFileURL(file).href);
+    act = mod.act;
+    await act(async () => { root = mod.mount(el); });
+
+    const text = () => el.textContent;
+    const until = async (check, what) => {
+      for (let i = 0; i < 100; i++) {
+        const found = check();
+        if (found) return found;
+        await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+      }
+      throw new Error(`page never showed ${what}; it shows: ${text()}`);
+    };
+    const button = (label) => [...el.querySelectorAll("button")].find((b) => b.textContent.trim() === label);
+
+    await fn({
+      el,
+      text,
+      requests,
+      navigated: globalThis.__nav.pushed,
+      button,
+      see: (wanted) => until(() => text().includes(wanted), JSON.stringify(wanted)),
+      click: async (label) => {
+        const target = await until(() => button(label), `button ${label}`);
+        await act(async () => { target.click(); });
+      },
+      fill: async (selector, value) => {
+        const input = el.querySelector(selector);
+        if (input === null) throw new Error(`no field ${selector}`);
+        const proto = Object.getPrototypeOf(input);
+        await act(async () => {
+          Object.getOwnPropertyDescriptor(proto, "value").set.call(input, value);
+          input.dispatchEvent(new dom.window.Event(input.tagName === "SELECT" ? "change" : "input", { bubbles: true }));
+        });
+      }
+    });
+  } finally {
+    if (root && act) {
+      // Let requests the page already sent finish before the DOM goes away. A
+      // crashed page may throw again here; the test has already failed on it.
+      try {
+        do {
+          await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+        } while (pending > 0);
+        await act(async () => { root.unmount(); });
+      } catch {
+        // Cleanup below must still run.
+      }
+    }
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+    // esbuild keeps a child process that would hold the test run open.
+    await stop();
+    for (const [name, d] of saved) {
+      if (d === undefined) delete globalThis[name];
+      else Object.defineProperty(globalThis, name, d);
+    }
+    dom.window.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+export const verifierFor = (permissions, session = SESSION) => ({
+  verify: async () => ({
+    subject: session.subject,
+    tenantId: session.tenantId,
+    branchIds: [],
+    roles: session.roles,
+    permissions,
+    expiresAt: Math.floor(Date.now() / 1000) + 300,
+    kind: "staff"
+  })
+});

@@ -411,6 +411,7 @@ export function mountRequestCommandRoutes(app: Express, options: RequestCommandR
         principal.tenantId,
         requestId,
         {
+          requestType: "PHONE_CHANGE",
           expectedVersion: parsed.expectedVersion,
           ...(parsed.reason === undefined ? {} : { reason: parsed.reason }),
           correlationId
@@ -476,6 +477,7 @@ export function mountRequestCommandRoutes(app: Express, options: RequestCommandR
         principal.tenantId,
         requestId,
         {
+          requestType: "PHONE_CHANGE",
           expectedVersion: parsed.expectedVersion,
           assigneeSubject: parsed.assigneeSubject,
           correlationId
@@ -540,6 +542,7 @@ export function mountRequestCommandRoutes(app: Express, options: RequestCommandR
         principal.tenantId,
         requestId,
         {
+          requestType: "PHONE_CHANGE",
           expectedVersion: parsed.expectedVersion,
           decisionNote: parsed.decisionNote,
           correlationId
@@ -603,6 +606,7 @@ export function mountRequestCommandRoutes(app: Express, options: RequestCommandR
         principal.tenantId,
         requestId,
         {
+          requestType: "PHONE_CHANGE",
           expectedVersion: parsed.expectedVersion,
           decisionNote: parsed.decisionNote,
           correlationId

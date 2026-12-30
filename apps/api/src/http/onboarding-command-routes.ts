@@ -337,6 +337,7 @@ export function mountOnboardingCommandRoutes(app: Express, options: OnboardingCo
         principal.tenantId,
         requestId,
         {
+          requestType: "ONBOARDING_CLIENT",
           expectedVersion: parsed.expectedVersion,
           ...(parsed.reason === undefined ? {} : { reason: parsed.reason }),
           correlationId
@@ -400,6 +401,7 @@ export function mountOnboardingCommandRoutes(app: Express, options: OnboardingCo
         principal.tenantId,
         requestId,
         {
+          requestType: "ONBOARDING_CLIENT",
           expectedVersion: parsed.expectedVersion,
           assigneeSubject: parsed.assigneeSubject,
           correlationId
@@ -464,6 +466,7 @@ export function mountOnboardingCommandRoutes(app: Express, options: OnboardingCo
         principal.tenantId,
         requestId,
         {
+          requestType: "ONBOARDING_CLIENT",
           expectedVersion: parsed.expectedVersion,
           decisionNote: parsed.decisionNote,
           correlationId
@@ -527,6 +530,7 @@ export function mountOnboardingCommandRoutes(app: Express, options: OnboardingCo
         principal.tenantId,
         requestId,
         {
+          requestType: "ONBOARDING_CLIENT",
           expectedVersion: parsed.expectedVersion,
           decisionNote: parsed.decisionNote,
           correlationId

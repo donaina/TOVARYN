@@ -302,11 +302,14 @@ The read-only half is implemented in
 
 | Operation | Method and path | Permission | Result |
 |---|---|---|---|
-| `getOperationalRequest` | `GET /api/v1/operational-requests/{requestId}` | `request.view` | `200`, request state and optional latest operation reference |
+| `getOperationalRequest` | `GET /api/v1/operational-requests/{requestId}` | `request.view` | `200`, request state and optional latest operation reference, plus the request type, version and maker. The customer reference and masked command also need `customer.read` |
 | `listOperationalRequests` | `GET /api/v1/tenants/{tenantId}/operational-requests` | `request.view` | `200`, bounded queue page |
 
 Detail:
 
+- Branch scope applies: a request outside the caller's branches is refused.
+- The approve, reject, assign and withdraw routes each serve one request type and
+  answer `404` for any other type, before any idempotency replay.
 - The tenant is the authenticated principal's tenant; the path has no tenant
   parameter. A tenant-less platform principal receives a tenant-scope refusal
   because the contract gives it no way to name the owner. The queue path remains

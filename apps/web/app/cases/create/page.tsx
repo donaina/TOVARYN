@@ -10,13 +10,11 @@ import {
   type CaseCreateRequest
 } from "@/lib/api";
 
-const TENANT_ID = "11111111-1111-1111-1111-111111111111";
-
 const CASE_TYPES = ["CUSTOMER_COMPLAINT", "ACCOUNT_QUERY", "FEE_DISPUTE", "CARD_ISSUE"] as const;
 const PRIORITIES = ["LOW", "NORMAL", "HIGH"] as const;
 
 export default function CaseCreatePage() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, tenantId } = useAuth();
   const router = useRouter();
 
   const [loading, setLoading] = useState(true);
@@ -34,36 +32,17 @@ export default function CaseCreatePage() {
   const [requestId, setRequestId] = useState("");
 
   useEffect(() => {
-    if (!isAuthenticated) {
+    if (!isAuthenticated || tenantId === null) {
       router.push("/login");
       return;
     }
     setLoading(false);
-  }, [router, isAuthenticated]);
+  }, [router, isAuthenticated, tenantId]);
 
   if (loading) {
     return (
       <div style={{ maxWidth: "900", margin: "0 auto", padding: "0 1rem 3rem" }}>
         <p style={{ color: "#6b7280" }}>Loading…</p>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div style={{ maxWidth: "900", margin: "0 auto", padding: "0 1rem 3rem" }}>
-        <div
-          style={{
-            background: "#fef2f2",
-            border: "1px solid #fee2e2",
-            color: "#991b1b",
-            padding: "0.75rem",
-            borderRadius: "0.375rem",
-            marginBottom: "1rem"
-          }}
-        >
-          {error}
-        </div>
       </div>
     );
   }
@@ -159,7 +138,7 @@ export default function CaseCreatePage() {
 
       <h1 style={{ fontSize: "1.75rem", marginBottom: "0.25rem" }}>Create case</h1>
       <p style={{ color: "#6b7280", marginBottom: "1.5rem" }}>
-        Open a new case for tenant <code style={{ background: "#f3f4f6", padding: "0.1rem 0.4rem", borderRadius: "0.25rem" }}>{TENANT_ID}</code>. Synthetic data only.
+        Open a new case. Synthetic data only.
       </p>
 
       {error && (
@@ -180,6 +159,7 @@ export default function CaseCreatePage() {
       <form
         onSubmit={(e) => {
           e.preventDefault();
+          if (tenantId === null) return;
           setError(null);
           setSubmitting(true);
 
@@ -194,12 +174,12 @@ export default function CaseCreatePage() {
             summary: summary.trim(),
             priority,
             ...(customerReference.trim() ? { customer_reference: customerReference.trim() } : {}),
-            ...(slaDueAt ? { sla_due_at: slaDueAt } : {}),
+            ...(slaDueAt ? { sla_due_at: new Date(slaDueAt).toISOString() } : {}),
             ...(requestId.trim() ? { request_id: requestId.trim() } : {})
           };
 
           const idempotencyKey = generateIdempotencyKey();
-          createCase(TENANT_ID, body, idempotencyKey).then(
+          createCase(tenantId, body, idempotencyKey).then(
             (c) => {
               setReceipt(c);
               setSubmitted(true);

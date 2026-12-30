@@ -253,7 +253,7 @@ describe("request command service (PostgreSQL)", { skip: !hasDatabase }, () => {
       principal(),
       TENANT,
       REQ,
-      { expectedVersion: 0, reason: "changed my mind", correlationId: "corr_withdraw-1" },
+      { requestType: "PHONE_CHANGE", expectedVersion: 0, reason: "changed my mind", correlationId: "corr_withdraw-1" },
       idem(KEY, REQ, 0, "changed my mind")
     );
 
@@ -339,7 +339,7 @@ describe("request command service (PostgreSQL)", { skip: !hasDatabase }, () => {
       principal(),
       TENANT,
       REQ,
-      { expectedVersion: 0, reason: null, correlationId: "corr_withdraw-1" },
+      { requestType: "PHONE_CHANGE", expectedVersion: 0, reason: null, correlationId: "corr_withdraw-1" },
       idem(KEY, REQ, 0, null)
     );
     assert.equal(first.ok, true);
@@ -349,7 +349,7 @@ describe("request command service (PostgreSQL)", { skip: !hasDatabase }, () => {
       principal(),
       TENANT,
       REQ,
-      { expectedVersion: 0, reason: null, correlationId: "corr_withdraw-2" },
+      { requestType: "PHONE_CHANGE", expectedVersion: 0, reason: null, correlationId: "corr_withdraw-2" },
       idem(KEY, REQ, 0, null, T3)
     );
 
@@ -370,7 +370,7 @@ describe("request command service (PostgreSQL)", { skip: !hasDatabase }, () => {
       principal(),
       TENANT,
       REQ,
-      { expectedVersion: 0, reason: "first reason", correlationId: null },
+      { requestType: "PHONE_CHANGE", expectedVersion: 0, reason: "first reason", correlationId: null },
       idem(KEY, REQ, 0, "first reason")
     );
 
@@ -378,7 +378,7 @@ describe("request command service (PostgreSQL)", { skip: !hasDatabase }, () => {
       principal(),
       TENANT,
       REQ,
-      { expectedVersion: 0, reason: "different reason", correlationId: null },
+      { requestType: "PHONE_CHANGE", expectedVersion: 0, reason: "different reason", correlationId: null },
       idem(KEY, REQ, 0, "different reason")
     );
 
@@ -402,7 +402,7 @@ describe("request command service (PostgreSQL)", { skip: !hasDatabase }, () => {
       principal(),
       TENANT,
       REQ_RETRY,
-      { expectedVersion: 99, reason: null, correlationId: null },
+      { requestType: "PHONE_CHANGE", expectedVersion: 99, reason: null, correlationId: null },
       idem(KEY, REQ_RETRY, 99, null)
     );
 
@@ -417,7 +417,7 @@ describe("request command service (PostgreSQL)", { skip: !hasDatabase }, () => {
       principal(),
       TENANT,
       REQ_RETRY,
-      { expectedVersion: 0, reason: null, correlationId: null },
+      { requestType: "PHONE_CHANGE", expectedVersion: 0, reason: null, correlationId: null },
       idem(KEY, REQ_RETRY, 0, null, T3)
     );
 
@@ -434,7 +434,7 @@ describe("request command service (PostgreSQL)", { skip: !hasDatabase }, () => {
       principal({ subject: CHECKER_SUBJECT }),
       TENANT,
       REQ,
-      { expectedVersion: 0, reason: null, correlationId: null },
+      { requestType: "PHONE_CHANGE", expectedVersion: 0, reason: null, correlationId: null },
       idem(KEY, REQ, 0, null)
     );
 
@@ -458,7 +458,7 @@ describe("request command service (PostgreSQL)", { skip: !hasDatabase }, () => {
       principal({ subject: "user:ghost" }),
       TENANT,
       REQ_UNPROVISIONED,
-      { expectedVersion: 0, reason: null, correlationId: null },
+      { requestType: "PHONE_CHANGE", expectedVersion: 0, reason: null, correlationId: null },
       idem(KEY, REQ_UNPROVISIONED, 0, null)
     );
 
@@ -477,7 +477,7 @@ describe("request command service (PostgreSQL)", { skip: !hasDatabase }, () => {
       principal(),
       TENANT,
       REQ_STALE,
-      { expectedVersion: 1, reason: null, correlationId: null },
+      { requestType: "PHONE_CHANGE", expectedVersion: 1, reason: null, correlationId: null },
       idem(KEY, REQ_STALE, 1, null)
     );
 
@@ -501,7 +501,7 @@ describe("request command service (PostgreSQL)", { skip: !hasDatabase }, () => {
       principal(),
       TENANT,
       REQ_TERMINAL,
-      { expectedVersion: 1, reason: null, correlationId: null },
+      { requestType: "PHONE_CHANGE", expectedVersion: 1, reason: null, correlationId: null },
       idem(KEY, REQ_TERMINAL, 1, null)
     );
 
@@ -520,7 +520,7 @@ describe("request command service (PostgreSQL)", { skip: !hasDatabase }, () => {
         principal(),
         TENANT,
         REQ_CONCURRENT,
-        { expectedVersion: 0, reason: null, correlationId: null },
+        { requestType: "PHONE_CHANGE", expectedVersion: 0, reason: null, correlationId: null },
         idem(KEY, REQ_CONCURRENT, 0, null)
       );
 
@@ -553,7 +553,7 @@ describe("request command service (PostgreSQL)", { skip: !hasDatabase }, () => {
       principal({ permissions: ["request.assign"] }),
       TENANT,
       REQ,
-      { expectedVersion: 0, assigneeSubject: CHECKER_SUBJECT, correlationId: "corr_assign-1" },
+      { requestType: "PHONE_CHANGE", expectedVersion: 0, assigneeSubject: CHECKER_SUBJECT, correlationId: "corr_assign-1" },
       idemAssign(KEY, REQ, 0, CHECKER_SUBJECT)
     );
 
@@ -622,7 +622,7 @@ describe("request command service (PostgreSQL)", { skip: !hasDatabase }, () => {
     await insertRequest(pool, { id: REQ });
 
     const p = principal({ permissions: ["request.assign"] });
-    const input = { expectedVersion: 0, assigneeSubject: CHECKER_SUBJECT, correlationId: "corr_assign-2" };
+    const input = { requestType: "PHONE_CHANGE", expectedVersion: 0, assigneeSubject: CHECKER_SUBJECT, correlationId: "corr_assign-2" };
     const claim = idemAssign(KEY, REQ, 0, CHECKER_SUBJECT);
 
     const first = await service.assign(p, TENANT, REQ, input, claim);
@@ -648,7 +648,7 @@ describe("request command service (PostgreSQL)", { skip: !hasDatabase }, () => {
       p,
       TENANT,
       REQ,
-      { expectedVersion: 0, assigneeSubject: CHECKER_SUBJECT, correlationId: "corr_assign-3" },
+      { requestType: "PHONE_CHANGE", expectedVersion: 0, assigneeSubject: CHECKER_SUBJECT, correlationId: "corr_assign-3" },
       idemAssign(KEY, REQ, 0, CHECKER_SUBJECT)
     );
 
@@ -656,7 +656,7 @@ describe("request command service (PostgreSQL)", { skip: !hasDatabase }, () => {
       p,
       TENANT,
       REQ,
-      { expectedVersion: 0, assigneeSubject: "user:other-checker", correlationId: "corr_assign-3" },
+      { requestType: "PHONE_CHANGE", expectedVersion: 0, assigneeSubject: "user:other-checker", correlationId: "corr_assign-3" },
       idemAssign(KEY, REQ, 0, "user:other-checker")
     );
 
@@ -679,7 +679,7 @@ describe("request command service (PostgreSQL)", { skip: !hasDatabase }, () => {
       principal({ permissions: [] }),
       TENANT,
       REQ,
-      { expectedVersion: 0, assigneeSubject: CHECKER_SUBJECT },
+      { requestType: "PHONE_CHANGE", expectedVersion: 0, assigneeSubject: CHECKER_SUBJECT },
       idemAssign(KEY, REQ, 0, CHECKER_SUBJECT)
     );
 
@@ -699,7 +699,7 @@ describe("request command service (PostgreSQL)", { skip: !hasDatabase }, () => {
       principal({ permissions: ["request.assign"] }),
       TENANT,
       REQ,
-      { expectedVersion: 0, assigneeSubject: CHECKER_SUBJECT },
+      { requestType: "PHONE_CHANGE", expectedVersion: 0, assigneeSubject: CHECKER_SUBJECT },
       idemAssign(KEY, REQ, 0, CHECKER_SUBJECT)
     );
 
@@ -721,7 +721,7 @@ describe("request command service (PostgreSQL)", { skip: !hasDatabase }, () => {
       principal({ subject: CHECKER_SUBJECT, permissions: ["workflow.approve"] }),
       TENANT,
       REQ,
-      { expectedVersion: 0, decisionNote: "Policy violation", correlationId: "corr_reject-1" },
+      { requestType: "PHONE_CHANGE", expectedVersion: 0, decisionNote: "Policy violation", correlationId: "corr_reject-1" },
       idemReject(KEY, REQ, 0, "Policy violation")
     );
 
@@ -763,7 +763,7 @@ describe("request command service (PostgreSQL)", { skip: !hasDatabase }, () => {
     await insertRequest(pool, { id: REQ });
 
     const p = principal({ subject: CHECKER_SUBJECT, permissions: ["workflow.approve"] });
-    const input = { expectedVersion: 0, decisionNote: "Policy violation", correlationId: "corr_reject-2" };
+    const input = { requestType: "PHONE_CHANGE", expectedVersion: 0, decisionNote: "Policy violation", correlationId: "corr_reject-2" };
     const claim = idemReject(KEY, REQ, 0, "Policy violation");
 
     const first = await service.reject(p, TENANT, REQ, input, claim);
@@ -789,7 +789,7 @@ describe("request command service (PostgreSQL)", { skip: !hasDatabase }, () => {
       p,
       TENANT,
       REQ,
-      { expectedVersion: 0, decisionNote: "Policy violation", correlationId: "corr_reject-3" },
+      { requestType: "PHONE_CHANGE", expectedVersion: 0, decisionNote: "Policy violation", correlationId: "corr_reject-3" },
       idemReject(KEY, REQ, 0, "Policy violation")
     );
 
@@ -797,7 +797,7 @@ describe("request command service (PostgreSQL)", { skip: !hasDatabase }, () => {
       p,
       TENANT,
       REQ,
-      { expectedVersion: 0, decisionNote: "Different reason", correlationId: "corr_reject-3" },
+      { requestType: "PHONE_CHANGE", expectedVersion: 0, decisionNote: "Different reason", correlationId: "corr_reject-3" },
       idemReject(KEY, REQ, 0, "Different reason")
     );
 
@@ -814,7 +814,7 @@ describe("request command service (PostgreSQL)", { skip: !hasDatabase }, () => {
       principal({ subject: MAKER_SUBJECT, permissions: ["workflow.approve"] }),
       TENANT,
       REQ,
-      { expectedVersion: 0, decisionNote: "Self-rejection" },
+      { requestType: "PHONE_CHANGE", expectedVersion: 0, decisionNote: "Self-rejection" },
       idemReject(KEY, REQ, 0, "Self-rejection")
     );
 
@@ -834,7 +834,7 @@ describe("request command service (PostgreSQL)", { skip: !hasDatabase }, () => {
       principal({ subject: CHECKER_SUBJECT, permissions: ["workflow.approve"] }),
       TENANT,
       REQ,
-      { expectedVersion: 0, decisionNote: "Policy violation" },
+      { requestType: "PHONE_CHANGE", expectedVersion: 0, decisionNote: "Policy violation" },
       idemReject(KEY, REQ, 0, "Policy violation")
     );
 

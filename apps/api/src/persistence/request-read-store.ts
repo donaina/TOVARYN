@@ -8,11 +8,14 @@
 //
 // The detail query adds the latest operation's id and external reference. The
 // OpenAPI `OperationalRequest` schema allows those fields; the queue does not.
+// It also reads the customer reference and stored command, reduced to a masked
+// summary here; the route decides who may see them.
 
 import type { Pool } from "pg";
 
 import {
   REQUEST_PAGE_LIMIT_MAX,
+  summarizeStoredCommand,
   type RequestCursor,
   type RequestDetail,
   type RequestQueueItem,
@@ -24,6 +27,13 @@ import type { OutcomeStatus, RequestWorkflowStatus } from "../domain/request-wor
 
 interface DetailRow {
   id: string;
+  request_type: string;
+  version: number;
+  branch_reference: string | null;
+  maker_subject: string;
+  maker_name: string;
+  customer_reference: string | null;
+  command_payload: unknown;
   status: string;
   outcome_status: string;
   created_at: Date;
@@ -48,6 +58,13 @@ interface QueueRow {
 
 const DETAIL_SQL = `
 SELECT r.id,
+       r.request_type,
+       r.version,
+       r.branch_reference,
+       maker.external_subject AS maker_subject,
+       maker.display_name     AS maker_name,
+       r.customer_reference,
+       r.command_payload,
        r.status,
        r.outcome_status,
        r.created_at,
@@ -57,6 +74,7 @@ SELECT r.id,
        op.id AS operation_id,
        op.external_reference
   FROM operational_request r
+  JOIN staff_user maker ON maker.id = r.created_by
   LEFT JOIN LATERAL (
        SELECT o.id, o.external_reference
          FROM operation o
@@ -87,6 +105,14 @@ function iso(value: Date | null): string | null {
 function toDetail(row: DetailRow): RequestDetail {
   return {
     requestId: row.id,
+    requestType: row.request_type,
+    version: row.version,
+    branchReference: row.branch_reference,
+    makerSubject: row.maker_subject,
+    makerName: row.maker_name,
+    customerReference: row.customer_reference,
+    // The raw payload stops here; only the masked summary leaves the store.
+    command: summarizeStoredCommand(row.request_type, row.customer_reference, row.command_payload),
     status: row.status as RequestWorkflowStatus,
     outcomeStatus: row.outcome_status as OutcomeStatus,
     createdAt: row.created_at.toISOString(),

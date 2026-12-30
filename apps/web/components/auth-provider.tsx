@@ -16,7 +16,10 @@ interface AuthContextValue {
   loading: boolean;
   isAuthenticated: boolean;
   mode: "oidc" | "dev";
+  /** Institution from the signed-in session. Never null while signed in. */
   tenantId: string | null;
+  /** The signed-in person's id, as the API records makers and assignees. */
+  subject: string | null;
   username: string | null;
   roles: string[];
   login: (_returnTo?: string, _devUser?: "maker" | "checker") => void;
@@ -44,6 +47,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     isAuthenticated: session?.authenticated === true,
     mode: session?.mode ?? "oidc",
     tenantId: session?.tenantId ?? null,
+    subject: session?.subject ?? null,
     username: session?.username ?? null,
     roles: session?.roles ?? [],
     login: startLogin,
@@ -52,12 +56,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   // Pages redirect to /login when not authenticated, so nothing renders until
-  // the first session check has answered.
-  return (
-    <AuthContext.Provider value={value}>
-      {session === null ? <p style={{ color: "#6b7280" }}>Loading…</p> : children}
-    </AuthContext.Provider>
-  );
+  // the first session check has answered. A signed-in account with no
+  // institution stops here: every page needs one, and none may be assumed.
+  let content = children;
+  if (session === null) {
+    content = <p style={{ color: "#6b7280" }}>Loading…</p>;
+  } else if (value.isAuthenticated && value.tenantId === null) {
+    content = (
+      <main>
+        <h1 style={{ fontSize: "1.5rem" }}>No institution on this account</h1>
+        <p>Your sign-in worked, but this account is not linked to an institution. Ask an administrator to fix it.</p>
+        <button type="button" onClick={submitLogout}>
+          Log out
+        </button>
+      </main>
+    );
+  }
+  return <AuthContext.Provider value={value}>{content}</AuthContext.Provider>;
 }
 
 export function useAuth(): AuthContextValue {

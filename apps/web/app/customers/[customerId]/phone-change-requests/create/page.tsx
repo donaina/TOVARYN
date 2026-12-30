@@ -93,7 +93,8 @@ export default function CreatePhoneChangeRequestPage() {
     );
   }
 
-  if (error) {
+  // Only a failed load replaces the page; a form error must keep what was typed.
+  if (error && !customer) {
     return (
       <div style={{ maxWidth: "900", margin: "0 auto", padding: "0 1rem 3rem" }}>
         <div
