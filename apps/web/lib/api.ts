@@ -649,6 +649,73 @@ export async function createCase(
   );
 }
 
+export interface CaseCommentWire {
+  id: string;
+  body: string;
+  author_subject: string;
+  created_at: string;
+}
+
+export interface CaseEvidenceWire {
+  id: string;
+  document_reference: string;
+  title: string;
+  note: string | null;
+  added_by_subject: string;
+  added_at: string;
+}
+
+export interface CaseActionBodies {
+  assign: { assignee_subject: string; expected_version: number };
+  status: { status: string; expected_version: number; note?: string };
+  close: { expected_version: number };
+  reopen: { expected_version: number };
+  comments: { body: string };
+  evidence: { document_reference: string; title: string; note?: string };
+}
+
+interface CaseActionResults {
+  assign: CaseWire;
+  status: CaseWire;
+  close: CaseWire;
+  reopen: CaseWire;
+  comments: CaseCommentWire;
+  evidence: CaseEvidenceWire;
+}
+
+function casePath(tenantId: string, caseId: string, part: string): string {
+  return `/api/v1/tenants/${encodeURIComponent(tenantId)}/cases/${encodeURIComponent(caseId)}/${part}`;
+}
+
+export async function sendCaseAction<A extends keyof CaseActionBodies>(
+  tenantId: string,
+  caseId: string,
+  action: A,
+  body: CaseActionBodies[A],
+  idempotencyKey: string
+): Promise<CaseActionResults[A]> {
+  return request<CaseActionResults[A]>(casePath(tenantId, caseId, action), {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+    body: JSON.stringify(body)
+  });
+}
+
+/** Oldest first. */
+export async function listCaseEntries<K extends "comments" | "evidence">(
+  tenantId: string,
+  caseId: string,
+  kind: K,
+  cursor: string | null = null
+): Promise<{ items: CaseActionResults[K][]; next_cursor: string | null }> {
+  const params = new URLSearchParams({ limit: "50" });
+  if (cursor !== null) params.set("cursor", cursor);
+  const body = await request<{ data: CaseActionResults[K][]; page: { next_cursor: string | null } }>(
+    `${casePath(tenantId, caseId, kind)}?${params}`
+  );
+  return { items: body.data, next_cursor: body.page.next_cursor };
+}
+
 export async function getDashboardCounts(
   tenantId: string,
   query: { limit?: number; cursor?: string } = {}

@@ -58,7 +58,7 @@ Results re-run on the deployed release on 2026-12-11 unless noted.
 
 | Criterion | Status | Evidence |
 |---|---|---|
-| J1–J6 on the VPS, with real CBA writes | **Met** | `node scripts/ci/journeys-smoke.mjs --writes`: **56/56**. Without writes: 46/46. J2 created a client, J3 created a savings application (left pending, not activated), J4 changed a phone. Each was executed by the worker and read back. |
+| J1–J6 on the VPS, with real CBA writes | **Met** | API level only: the runner calls the API, not the web pages (see section 6). `node scripts/ci/journeys-smoke.mjs --writes`: **56/56**. Without writes: 46/46. J2 created a client, J3 created a savings application (left pending, not activated), J4 changed a phone. Each was executed by the worker and read back. |
 | Executed operations | **Met** | Across every run on the VPS, 18 operations: 6 client create, 6 savings application, 6 phone change. All `SUCCEEDED`; none `FAILED` or `UNKNOWN`; no duplicate client. The last three ran after the #153 re-check was deployed (`8aca653`), in a `--writes` run that passed 56/56. |
 | Access denial | **Met** | `scripts/ci/auth-smoke.sh` passed with real Keycloak tokens: anonymous, tampered token, missing permission, other tenant and wrong password are all refused. `scripts/ci/web-login-smoke.sh` passed: server-side sign-in. J6 covers audit permissions and cross-tenant refusal. |
 | Independent restore | **Met** | Fresh backup `b30-20261211T204309Z` restored by `scripts/restore.sh` into an isolated `--network none` container in **10.50 s**. 25 tables and 1,464 rows matched the backup manifest; 10 external links passed integrity checks; 15 migrations. An earlier drill also ran off-host (about 12 s; #145). |
@@ -106,6 +106,8 @@ explicitly accepted, before any institution pilot.
 
 | Item | Status / note |
 |---|---|
+| **Web pages untested at sign-off** | Found on 2026-12-30, after the decision in section 11. J1–J6 ran through the API; only web sign-in was checked through the pages. The deployed web app has these faults: the Cases page crashes, checkers cannot see what they are approving, every decision goes through the phone-change route, cases cannot be worked, and one institution id is hard-coded. Fixes: #161, #163, #165. They are not deployed until those changes merge and the VPS is updated. |
+| **Case assignee not checked** | The API accepts any assignee id without checking that the person exists, and there is no staff directory route, so the web page asks for a staff ID. |
 | **No CI run** | GitHub Actions unavailable; every result is local or on the VPS. |
 | **Host** | Single shared VPS with no spare CPU. TOVARYN is capped (Fineract 0.6, Keycloak 0.5, API 0.4 CPU, others ≤ 0.25). At 4 concurrent users p95 is 770 ms, and CBA reads about 1.1 s. A pilot needs a larger or dedicated host. |
 | **Host reboot** | Several co-tenant containers have restart policy `no` and stay down after a reboot. They are outside TOVARYN, which does not touch them. |
@@ -124,7 +126,7 @@ explicitly accepted, before any institution pilot.
 
 | Contract | Status |
 |---|---|
-| `schemas/openapi/mvp-read-and-status.openapi.json` | `0.9.1-draft`. Every declared operation is mounted (`tests/contract/route-coverage.test.mjs`). |
+| `schemas/openapi/mvp-read-and-status.openapi.json` | `0.10.0-draft` (the deployed release is `0.9.1-draft`). Every declared operation is mounted (`tests/contract/route-coverage.test.mjs`). |
 | CBA adapter boundary | Neutral `CbaAdapter` seam with capabilities `customer.search`, `customer.read`, `account.list`, `phone.change`, `client.create`, `savings.application.create` and `savings.product.read`. Vendor names stay in `packages/adapter-fineract`. |
 | Deployed-core semantics | Probed, not assumed: client search filters and savings products (`docs/11-Build-Packs/onboarding/r1/integrations.md`), plus B03 fixtures. |
 | Writes | Idempotency keys, maker ≠ checker, expected-version locking. A timeout after a write is `UNKNOWN` and resolved by enquiry, never replayed. |
