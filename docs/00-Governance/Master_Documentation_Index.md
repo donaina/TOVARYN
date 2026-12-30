@@ -241,7 +241,7 @@ The ADR backlog includes:
 | ADR-0012 | AI gateway strategy |
 | ADR-0013 | Audit retention deletion boundary |
 
-ADR-0001 through ADR-0008 and ADR-0011 are accepted only for the reference MVP. ADR-0009, ADR-0010, ADR-0012 and ADR-0013 remain proposed. Production bank deployments require separate review.
+ADR-0001 through ADR-0008 and ADR-0011 are accepted only for the reference MVP. ADR-0009 is accepted only for the reference build with synthetic data. ADR-0010, ADR-0012 and ADR-0013 remain proposed. Production bank deployments require separate review.
 
 Documentation shall not silently substitute technology assumptions for unresolved ADRs.
 

@@ -26,7 +26,7 @@ This register distinguishes **reference decisions already made** from missing fa
 | D09 | Savings product eligibility, fees, account approval/activation and cut-offs | Open; no auto-activation | J3 R0/R4 / Product, Finance, CBA owner |
 | D10 | Financial operation catalog: posting authority, limits, settlement, finality and reversal | Open; no money movement in reference | R0 for each financial operation / Finance, Risk, CBA owner |
 | D11 | Idempotency/status enquiry/reconciliation mechanism per downstream provider | Open outside verified pilot calls | R0/R2 per write / Integration, Operations |
-| D12 | Document bytes store, scan, legal hold and retention design | ADR-0009 proposed | W4 R0 / Data, Security, Legal |
+| D12 | Document bytes store, scan, legal hold and retention design | Storage, encryption and scanner accepted for synthetic use (ADR-0009, 2026-12-30; [r1 pack](../11-Build-Packs/document-management/r1/README.md)). Retention, hold and any real use stay open | W4 R0 / Data, Security, Legal |
 | D13 | Search engine, index security, deletion and rebuild | ADR-0010 proposed | W4 R0 / Architecture, Privacy |
 | D14 | AI gateway/model provider, prompt/data policy and permitted actions | ADR-0012 proposed | W13 R0 / AI, Security, Compliance |
 | D15 | Bank data classification, residency, encryption keys, retention and purge | Generic standards only | R4; earlier for document/data designs / Bank DPO, Security |

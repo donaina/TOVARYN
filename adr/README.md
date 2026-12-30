@@ -35,7 +35,7 @@ Architecture decisions shall be stored under:
 adr/
 ```
 
-Nine records are **Accepted for the reference MVP only** (ADR-0001 through ADR-0008 and ADR-0011). Document storage, search platform, AI gateway and the audit retention deletion boundary remain Proposed. A real bank deployment requires its own review. Filenames identify topics, not universal platform choices.
+Nine records are **Accepted for the reference MVP only** (ADR-0001 through ADR-0008 and ADR-0011). ADR-0009, document storage, is Accepted for the reference build with synthetic data only. Search platform, AI gateway and the audit retention deletion boundary remain Proposed. A real bank deployment requires its own review. Filenames identify topics, not universal platform choices.
 
 | ADR | Decision area |
 |---|---|

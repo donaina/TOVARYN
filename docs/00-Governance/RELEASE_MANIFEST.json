@@ -97,7 +97,7 @@
     },
     {
       "path": "adr/ADR-0009-document-storage.md",
-      "sha256": "ab7c861f5d4a94cd570e3cebe0e2a6719549529690f3b72e46232b6c84b2a114"
+      "sha256": "13c58cd2945c6116c5cba34a4b2363a86d19ac1b083736d0c576d1a531cda831"
     },
     {
       "path": "adr/ADR-0010-search-platform.md",
@@ -117,7 +117,7 @@
     },
     {
       "path": "adr/README.md",
-      "sha256": "232db9b897c932bdc89ca036edea3bb6c452a6e7c87899edd733f6153b46f3c2"
+      "sha256": "aa37f3b881c03bb801bc1c60d32b0c5498a52daaa85e881a1548b62ea54f195a"
     },
     {
       "path": "apps/api/Dockerfile",
@@ -789,7 +789,7 @@
     },
     {
       "path": "docs/00-Governance/Master_Documentation_Index.md",
-      "sha256": "8da21e0b5707e4295473d2c51b752f0c5b54e05784ff559b2ca56aadde4e6760"
+      "sha256": "556aa85dbc29bb35390e581bfd27ab02d9074835cb27fe87bcac3f1050427f69"
     },
     {
       "path": "docs/00-Governance/Release_Baseline_and_Closure.md",
@@ -1453,7 +1453,7 @@
     },
     {
       "path": "docs/09-Implementation/20-Full_Build_Decision_Register.md",
-      "sha256": "a74dc765f55acb9657d14a9b356aaa9c0255db98a4fcc0e1265c34ceb803d011"
+      "sha256": "4fbce7464d919799b673888adf35a9bf83eba17091a4e449b67e29321cc147f5"
     },
     {
       "path": "docs/09-Implementation/21-GitHub_Delivery_Workflow.md",
@@ -1473,7 +1473,7 @@
     },
     {
       "path": "docs/09-Implementation/25-Pending_Work.md",
-      "sha256": "564b515f3878809161b8ab4cf5ff2f0259755250721d4ff9f96ad2c31a73bad9"
+      "sha256": "bccb6de4d1856c4f61b8b1ca91c976271117c4085e4461901b10cc4812e404a1"
     },
     {
       "path": "docs/09-Implementation/CHANGELOG.md",
@@ -1554,6 +1554,30 @@
     {
       "path": "docs/11-Build-Packs/README.md",
       "sha256": "96af775486b02d77357dd4ef3f452c463cd7a8623dc4a5513058c5f170ae2da7"
+    },
+    {
+      "path": "docs/11-Build-Packs/document-management/r1/README.md",
+      "sha256": "ed9726bbad2dd9c7bb355b823dc054243b59035e0ee8e2173e366e9eee7c2354"
+    },
+    {
+      "path": "docs/11-Build-Packs/document-management/r1/data.md",
+      "sha256": "e76a80adfd3880c5557eaf42eb57e36412c77a654004961668213647bfdb60fb"
+    },
+    {
+      "path": "docs/11-Build-Packs/document-management/r1/integrations.md",
+      "sha256": "a98ba9e40b5a21c4b82a2bc8e5577073a303c6fed969b249954da9e069cc4101"
+    },
+    {
+      "path": "docs/11-Build-Packs/document-management/r1/permissions.md",
+      "sha256": "cd7fc8f858e150477e7a02df152985859128be2659e08f83225aa415788f799f"
+    },
+    {
+      "path": "docs/11-Build-Packs/document-management/r1/security-and-operations.md",
+      "sha256": "be7a66653769403c9f76180aa2969b7168916d360b29ccb2e6f6193b1363021d"
+    },
+    {
+      "path": "docs/11-Build-Packs/document-management/r1/state-machine.md",
+      "sha256": "138a80954718f68822f10e21a45d74b5daf519a39022eb634eafc4700eb1c687"
     },
     {
       "path": "docs/11-Build-Packs/onboarding/r1/README.md",
@@ -1748,12 +1772,20 @@
       "sha256": "f9f84986b92cc8905b3385df4867c029533d37d26e02f789180beb08909abd5f"
     },
     {
+      "path": "schemas/events/document-version-state.v0.1.schema.json",
+      "sha256": "417cd99c7edbd8bb3711fb9340aa3b1f96380eb8596796f466592f706b7bd2d2"
+    },
+    {
       "path": "schemas/events/operational-request-outcome.v0.1.schema.json",
       "sha256": "ff09ed768e49d42df23565c0ccb3e4c0988707dbf3140e7141d6c3d3dd102c72"
     },
     {
       "path": "schemas/openapi/README.md",
-      "sha256": "2f08e40859f69f7df2e3b15e8a4ad51917b895dfcf768e46141d08ede7cb4d76"
+      "sha256": "9a44a6fdd66a572a9fdb4ce25f53e182a49bd16d563595a24311f592aa989376"
+    },
+    {
+      "path": "schemas/openapi/document-management-r1.openapi.json",
+      "sha256": "8f42024db32b861ed59acd1e83cfc1e9baedbbccc6482775fe7d6b340317e52d"
     },
     {
       "path": "schemas/openapi/mvp-read-and-status.openapi.json",
@@ -2038,6 +2070,10 @@
     {
       "path": "tests/contract/cba-boundary.test.mjs",
       "sha256": "cd7f26107b3bf419e013b8756a2f84bdfbf0106b34b2be379183b4bb7012d39b"
+    },
+    {
+      "path": "tests/contract/document-draft.test.mjs",
+      "sha256": "be0bbbc0ed35544cd50a0c514fcaf58a9c6d6e4ba68efd3716dba2b4d57456c6"
     },
     {
       "path": "tests/contract/keycloak-realm.test.mjs",

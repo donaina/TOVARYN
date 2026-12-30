@@ -1,0 +1,108 @@
+---
+id: BOS-IMPL-BUILD-PACK-DOCUMENTS-R1-INTEGRATIONS
+title: Document storage, scanner and HTTP contract — r1
+version: 0.1.0
+status: Draft
+owner: Engineering Lead
+category: Build Pack
+parent: Module Build Packs
+last_updated: 2026-12-30
+---
+
+# Document storage, scanner and HTTP contract — r1
+
+## Storage
+
+`DocumentStore` is a neutral interface in `packages/contracts`; the S3 client lives in
+its own package. No product name appears in `apps/`, as with the core banking adapter.
+
+| Operation | S3 call | Notes |
+|---|---|---|
+| `putOnce(key, bytes)` | `PutObject` with `If-None-Match: *` and a checksum | An existing name is an error, never an overwrite |
+| `get(key)` | `GetObject` | Bounded by the recorded size |
+| `head(key)` | `HeadObject` | Used by the comparison check |
+| `list(prefix)` | `ListObjectsV2` | Comparison check only |
+
+There is deliberately no delete, and the credential given to TOVARYN should not allow one.
+
+| Case | Answer to the caller |
+|---|---|
+| No answer in 10 seconds, or a server error | 503; the version stays `AWAITING_CONTENT` |
+| Refused credential or missing bucket | 503, and an alert: configuration fault |
+| Object missing on read | 503, and an alert: possible loss |
+| Bytes fail to open | 503, and a security alert: changed or wrong key |
+
+**Conformance suite** each provider must pass: put and read back; a second put to the
+same name refused, including two at once; 10 MB file; timeout before and after the
+write; wrong credential; one changed byte detected; a public request refused.
+
+**Version to test:** VersityGW 1.12.0, pinned by digest. **Not yet run.** Everything
+above is a requirement, not an observation.
+
+## Scanner
+
+ClamAV over its own TCP protocol (`INSTREAM`), used by the scan worker only.
+
+- Settings: reject encrypted files (`AlertEncrypted yes`), stream limit above 10 MB,
+  `ConcurrentDatabaseReload no`, 3 GiB memory limit.
+- The scanner needs outbound internet for signature updates. It therefore gets its own
+  network and holds no secret. An institution without internet access supplies a mirror.
+
+| Scanner says | Result |
+|---|---|
+| `OK` | `AVAILABLE` |
+| Malware found | `QUARANTINED`, security alert |
+| Encrypted, or limits exceeded | `REFUSED` |
+| Error, timeout or no connection | Stays `SCANNING`; tried again with growing delays; alert after 15 minutes |
+| Signatures older than 48 hours | Scans continue, alert raised; older than 7 days, scanning stops and files wait |
+
+The 15-minute, 48-hour and 7-day figures are proposals for the operations owner.
+A clean scan means nothing known was found. It is not proof that a file is safe.
+
+## HTTP contract
+
+Draft: `schemas/openapi/document-management-r1.openapi.json`. All paths start with
+`/api/v1/tenants/{tenantId}`.
+
+| Operation | Method and path | Success |
+|---|---|---|
+| `listDocumentTypes` | GET `/document-types` | 200 |
+| `listDocuments` | GET `/documents` | 200, newest first, by cursor |
+| `createDocument` | POST `/documents` | 201, first version `AWAITING_CONTENT` |
+| `getDocument` | GET `/documents/{documentId}` | 200 with versions and visible links |
+| `addDocumentVersion` | POST `/documents/{documentId}/versions` | 201 |
+| `putDocumentContent` | PUT `/documents/{documentId}/versions/{versionId}/content` | 202, `SCANNING` |
+| `getDocumentContent` | GET the same path | 200, file bytes |
+| `verifyDocumentVersion` | POST `.../versions/{versionId}/verify` | 200 |
+| `rejectDocumentVersion` | POST `.../versions/{versionId}/reject` | 200 |
+| `linkDocument` | POST `/documents/{documentId}/links` | 201 |
+| `unlinkDocument` | POST `/documents/{documentId}/links/{linkId}/remove` | 200 |
+
+Errors use the standard envelope: 400 field error, 401, 403, 404, 409 conflict, 413 too
+large, 415 file kind not allowed, 429, 503.
+
+**Upload.** The body is the raw file. `Content-Length` is required and checked first,
+and the limit is enforced again while reading. The kind is decided from the first bytes
+of the file; a browser's claim that disagrees is refused with 415.
+
+**Download.** Sent as `Content-Disposition: attachment` with `nosniff`,
+`Cache-Control: no-store` and a locked-down content policy. The whole file is opened and
+its integrity confirmed, and the audit record committed, before the first byte is sent.
+If the audit record cannot be written, there is no download.
+
+**Web proxy.** It accepts 64 KB today. Only the upload path gets the larger limit, and
+only the download path may return `Content-Disposition`.
+
+**Duplicate warning.** `getDocument` marks a version whose bytes match another document
+the caller can open. It is a warning, not a refusal: two people can hold the same form.
+
+## Events
+
+`tovaryn.document.version_state_changed` v0.1 through the existing outbox, at least once,
+deduplicated by event ID. It carries IDs and states only. No consumer in r1.
+
+## Case evidence
+
+`addCaseEvidence` accepts either `document_version_id` or the existing
+`document_reference`, never both. The version must be `AVAILABLE` and openable by the
+caller. The document is linked to the case in the same transaction.
