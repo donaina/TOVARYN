@@ -11,9 +11,9 @@ last_updated: 2026-12-30
 
 # Document management release contract pack — r1
 
-> **Not reviewed. Not approved. No code exists.** This is the R0 design for the
-> owner to accept or change. It depends on
-> [ADR-0009](../../../../adr/ADR-0009-document-storage.md), which is still proposed.
+> **Design decisions accepted by the owner on 2026-12-30, for made-up data only. No
+> code exists.** No independent security, data or operations review has taken place.
+> Storage follows [ADR-0009](../../../../adr/ADR-0009-document-storage.md).
 
 ## What staff will be able to do
 
@@ -97,9 +97,12 @@ Browser -> Caddy -> web (session, same-origin check) -> API
 - `schemas/openapi/document-management-r1.openapi.json` (draft; joins the main contract as each operation is built)
 - `schemas/events/document-version-state.v0.1.schema.json` (draft)
 
-## Decisions needed
+## Decisions
 
-| # | Question | Recommended | Blocks |
+Accepted as recommended by Ayoola Aina, Owner, 2026-12-30, for made-up data only. A pilot
+institution decides each one again.
+
+| # | Question | Accepted answer | Applies to |
 |---|---|---|---|
 | 1 | The four storage questions | See ADR-0009 | All code |
 | 2 | File kinds and size | PDF, JPEG, PNG; 10 MB each | Upload |
@@ -108,7 +111,7 @@ Browser -> Caddy -> web (session, same-origin check) -> API
 | 5 | Which document types exist? | None built in. Each institution approves its own; a made-up list for testing only | Upload on a real deployment |
 | 6 | Is it acceptable that case documents are visible to everyone who can see cases? | Yes for made-up data; decide with D06 before a pilot. Cases have no branch today | Pilot |
 
-## Build order once accepted
+## Build order
 
 One issue and one pull request each, with the feature switched off until the last:
 
@@ -122,7 +125,7 @@ One issue and one pull request each, with the feature switched off until the las
 
 | Gate | Exercise | Result | Reviewer and date |
 |---|---|---|---|
-| R0 design | Review this pack and ADR-0009 | NOT RUN | |
+| R0 design | Review this pack and ADR-0009 | Decisions accepted for made-up data. Independent review NOT RUN | Ayoola Aina, Owner, 2026-12-30 (decisions only) |
 | R1 merge | Lint, types, all tests, build, migration from empty and from 0018 | NOT RUN | |
 | R2 integration | Storage conformance; scanner outage; denial and duplicate tests | NOT RUN | |
 | R3 synthetic release | Journeys, restore, capacity gate | NOT RUN | |

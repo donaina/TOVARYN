@@ -1,8 +1,8 @@
 ---
 id: ADR-0009
 title: Document storage
-version: 0.2.0
-status: Proposed
+version: 1.0.0
+status: Accepted
 owner: Architecture
 category: Architecture Decision Record
 parent: TOVARYN Architecture
@@ -13,9 +13,9 @@ last_updated: 2026-12-30
 
 ## Status
 
-**Proposed. Waiting for the owner's decision.** Version 0.2.0 adds a recommendation
-and its evidence. It approves nothing, and no code may be built on it until the
-decision table below is filled in by a person.
+**Accepted by the owner on 2026-12-30 for the reference build with made-up data
+only.** It does not authorize real documents or a production deployment. An
+institution's security, privacy and legal owners must review it before a pilot.
 
 ## Context
 
@@ -101,10 +101,9 @@ Recommended: **ClamAV** in its own container, reached only by the scan worker.
 - ClamAV is GPL-2.0. It runs as a separate, unmodified service. An institution's
   legal owner should confirm that is acceptable for how TOVARYN is distributed.
 
-## Evidence still required before acceptance
+## Evidence still required
 
-- The owner's decision, below.
-- VersityGW and ClamAV run on arm64 with the conformance and capacity tests in
+- Before documents are switched on: VersityGW and ClamAV run on arm64 with the conformance and capacity tests in
   `docs/11-Build-Packs/document-management/r1/`.
 - For a pilot: the institution's security, privacy and legal owners (D04, D12, D15).
 
@@ -116,14 +115,14 @@ their records stay where they are.
 
 ## Decision
 
-**Pending.**
+Option C, as recommended. The owner accepted all four answers.
 
 | Question | Recommended | Decision | Who and when |
 |---|---|---|---|
-| Storage approach | C: S3 protocol behind `DocumentStore` | | |
-| Encrypt in TOVARYN before storing | Yes | | |
-| Service on the reference server | VersityGW | | |
-| Virus scanner | ClamAV, subject to the capacity gate | | |
+| Storage approach | C: S3 protocol behind `DocumentStore` | Accepted | Ayoola Aina, Owner, 2026-12-30 |
+| Encrypt in TOVARYN before storing | Yes | Accepted | Ayoola Aina, Owner, 2026-12-30 |
+| Service on the reference server | VersityGW | Accepted | Ayoola Aina, Owner, 2026-12-30 |
+| Virus scanner | ClamAV, subject to the capacity gate | Accepted | Ayoola Aina, Owner, 2026-12-30 |
 
 ## Sources
 

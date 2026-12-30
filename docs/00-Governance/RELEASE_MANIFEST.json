@@ -97,7 +97,7 @@
     },
     {
       "path": "adr/ADR-0009-document-storage.md",
-      "sha256": "30cca88c2e65576f48bc62b726df2c71ada75a3e36c65330b86a97f814dad9db"
+      "sha256": "13c58cd2945c6116c5cba34a4b2363a86d19ac1b083736d0c576d1a531cda831"
     },
     {
       "path": "adr/ADR-0010-search-platform.md",
@@ -117,7 +117,7 @@
     },
     {
       "path": "adr/README.md",
-      "sha256": "232db9b897c932bdc89ca036edea3bb6c452a6e7c87899edd733f6153b46f3c2"
+      "sha256": "aa37f3b881c03bb801bc1c60d32b0c5498a52daaa85e881a1548b62ea54f195a"
     },
     {
       "path": "apps/api/Dockerfile",
@@ -789,7 +789,7 @@
     },
     {
       "path": "docs/00-Governance/Master_Documentation_Index.md",
-      "sha256": "8da21e0b5707e4295473d2c51b752f0c5b54e05784ff559b2ca56aadde4e6760"
+      "sha256": "556aa85dbc29bb35390e581bfd27ab02d9074835cb27fe87bcac3f1050427f69"
     },
     {
       "path": "docs/00-Governance/Release_Baseline_and_Closure.md",
@@ -1453,7 +1453,7 @@
     },
     {
       "path": "docs/09-Implementation/20-Full_Build_Decision_Register.md",
-      "sha256": "3a1d5eafe9fea102cf3f5a5e90dfc4d5cb50227b93982624c58c9fa31b2fd5a7"
+      "sha256": "4fbce7464d919799b673888adf35a9bf83eba17091a4e449b67e29321cc147f5"
     },
     {
       "path": "docs/09-Implementation/21-GitHub_Delivery_Workflow.md",
@@ -1473,7 +1473,7 @@
     },
     {
       "path": "docs/09-Implementation/25-Pending_Work.md",
-      "sha256": "c584f9cd777ac96719342bc81a43b8ea2d76a699b15c9d435044b5e7cb81721e"
+      "sha256": "bccb6de4d1856c4f61b8b1ca91c976271117c4085e4461901b10cc4812e404a1"
     },
     {
       "path": "docs/09-Implementation/CHANGELOG.md",
@@ -1557,7 +1557,7 @@
     },
     {
       "path": "docs/11-Build-Packs/document-management/r1/README.md",
-      "sha256": "e28cb1ed4ec3cc99d2ed2ffe3e0e1506891e6cfb00d239d89a3d711f5791317d"
+      "sha256": "ed9726bbad2dd9c7bb355b823dc054243b59035e0ee8e2173e366e9eee7c2354"
     },
     {
       "path": "docs/11-Build-Packs/document-management/r1/data.md",
