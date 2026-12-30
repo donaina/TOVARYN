@@ -17,6 +17,7 @@ import { createOperationReadStore } from "./persistence/operation-read-store.js"
 import { createOperationResolutionService } from "./persistence/operation-resolution-service.js";
 import { createRequestCommandService } from "./persistence/request-command-service.js";
 import { createRequestReadStore } from "./persistence/request-read-store.js";
+import { createRequestReasonStore } from "./persistence/request-reason-store.js";
 import { createStaffStore } from "./persistence/staff-store.js";
 
 export function buildAppOptions(input: {
@@ -30,6 +31,7 @@ export function buildAppOptions(input: {
   if (cbaAdapter !== undefined) {
     options.customers = { verifier, cbaAdapter };
     options.savingsProducts = { verifier, cbaAdapter };
+    options.reference = { verifier, cbaAdapter };
   }
 
   if (pool === undefined) return options;
@@ -63,6 +65,7 @@ export function buildAppOptions(input: {
   options.operations = { verifier, store: createOperationReadStore(pool) };
   options.operationResolution = { verifier, service: createOperationResolutionService(pool) };
   options.staff = { verifier, store: createStaffStore(pool) };
+  options.requestReasons = { verifier, store: createRequestReasonStore(pool) };
   options.metrics = { verifier, pool };
   return options;
 }

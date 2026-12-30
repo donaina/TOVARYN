@@ -127,7 +127,7 @@ explicitly accepted, before any institution pilot.
 | Contract | Status |
 |---|---|
 | `schemas/openapi/mvp-read-and-status.openapi.json` | `0.10.0-draft`, deployed as `6cb924f`. Every declared operation is mounted (`tests/contract/route-coverage.test.mjs`). |
-| CBA adapter boundary | Neutral `CbaAdapter` seam with capabilities `customer.search`, `customer.read`, `account.list`, `phone.change`, `client.create`, `savings.application.create` and `savings.product.read`. Vendor names stay in `packages/adapter-fineract`. |
+| CBA adapter boundary | Neutral `CbaAdapter` seam with capabilities `customer.search`, `customer.read`, `account.list`, `phone.change`, `client.create`, `savings.application.create`, `savings.product.read` and `reference.read`. Vendor names stay in `packages/adapter-fineract`. |
 | Deployed-core semantics | Probed, not assumed: client search filters and savings products (`docs/11-Build-Packs/onboarding/r1/integrations.md`), plus B03 fixtures. |
 | Writes | Idempotency keys, maker ≠ checker, expected-version locking. A timeout after a write is `UNKNOWN` and resolved by enquiry, never replayed. |
 

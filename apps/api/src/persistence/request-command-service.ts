@@ -40,6 +40,8 @@ import {
   UnknownActorError
 } from "./request-workflow-store.js";
 import { UNKNOWN_ASSIGNEE_MESSAGE } from "../domain/staff.js";
+import { isAllowedReason } from "./request-reason-store.js";
+import { UNKNOWN_REASON_MESSAGE } from "../domain/request-reason.js";
 import { findActiveStaff } from "./staff-store.js";
 
 export interface CreateRequestInput {
@@ -308,6 +310,9 @@ export function createRequestCommandService(pool: Pool): RequestCommandService {
                 code: "unknown_actor",
                 message: "The authenticated subject has no staff record in this tenant."
               });
+            }
+            if (!(await isAllowedReason(client, tenantId, input.requestType, input.reasonCode))) {
+              throw new RequestWorkflowRuleError({ code: "unknown_reason", message: UNKNOWN_REASON_MESSAGE });
             }
             const staffId = staffRes.rows[0].id;
             const requestId = randomUUID();

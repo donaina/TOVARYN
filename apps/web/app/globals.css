@@ -246,7 +246,7 @@ details[open] > summary::before { content: "−"; }
 .filters .btn { min-height: 46px; }
 .trail { list-style: none; margin: 28px 0 0; padding: 0; }
 .trail li { border-bottom: 1px solid var(--line); }
-.trail summary { display: grid; grid-template-columns: 1.1em 170px minmax(0, 1fr) minmax(0, 190px) auto; gap: 2px 14px; align-items: center; padding: 12px 0; color: var(--ink); font-weight: 400; }
+.trail summary { display: grid; grid-template-columns: 1.1em 170px minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); gap: 2px 14px; align-items: center; padding: 12px 0; color: var(--ink); font-weight: 400; }
 .trail summary strong { font-weight: 600; }
 .trail .pairs { margin: 4px 0 20px; padding-left: calc(1.1em + 14px); }
 .trail-when, .trail-who { color: var(--muted); }

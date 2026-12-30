@@ -7,18 +7,22 @@ import { useEffect, useState } from "react";
 import { useCustomerNames } from "@/components/customer-names";
 import { useAttempt, useLoad, useStaff } from "@/components/hooks";
 import { Settle, SettledBy } from "@/components/settle";
+import { useReasons } from "@/components/reason-field";
 import { AssignTo, useColleagues, type Colleagues } from "@/components/staff";
 import { Alert, Field, Pair, Sign, Tile, errorText, isSignedOut, requestState } from "@/components/ui";
 import {
   REQUEST_TYPES,
   getOperationalRequest,
+  listLegalForms,
+  listOffices,
   listSavingsProducts,
   moveRequest,
+  readCustomer,
   requestTypeLabel,
   type OperationalRequestDetail,
   type RequestMoves,
 } from "@/lib/api";
-import { day, masked, reason, when, words } from "@/lib/format";
+import { day, masked, when, words } from "@/lib/format";
 import { useApprovals } from "../approvals";
 
 /** What the maker asks for, as one sentence. */
@@ -39,7 +43,7 @@ function statement(request: OperationalRequestDetail, customer: string | null, p
 }
 
 /** What happened after approval, in words that never claim more than is known. */
-function Outcome({ request, colleagues, onSettled }: { request: OperationalRequestDetail; colleagues: Colleagues; onSettled: () => void }) {
+function Outcome({ request, colleagues }: { request: OperationalRequestDetail; colleagues: Colleagues }) {
   if (request.status !== "APPROVED") return null;
   if (request.settled_by_staff && (request.outcome_status === "SUCCEEDED" || request.outcome_status === "FAILED")) {
     return (
@@ -59,18 +63,15 @@ function Outcome({ request, colleagues, onSettled }: { request: OperationalReque
   }
   if (request.outcome_status === "UNKNOWN") {
     return (
-      <>
-        <div className="notice">
-          <div>
-            <h2>This change is not confirmed</h2>
-            <p>
-              The core banking system did not answer after the change was sent. It may have worked. TOVARYN will not send it
-              again. Check the customer’s record before anyone submits another request.
-            </p>
-          </div>
+      <div className="notice">
+        <div>
+          <h2>This change is not confirmed</h2>
+          <p>
+            The core banking system did not answer after the change was sent. It may have worked. TOVARYN will not send it
+            again. Check the customer’s record before anyone submits another request.
+          </p>
         </div>
-        <Settle key={request.id} request={request} colleagues={colleagues} onSettled={onSettled} />
-      </>
+      </div>
     );
   }
   return <div className="good">Approved. The change is being sent to the core banking system.</div>;
@@ -92,6 +93,22 @@ export default function OperationalRequestDetailPage() {
   const reference = request?.customer_reference ?? null;
   const customerName = useCustomerNames([reference]);
   const [product, setProduct] = useState<{ id: number; name: string } | null>(null);
+
+  const reasons = useReasons(request?.request_type ?? null);
+  // What the change would replace. Once it has worked, the old number is gone.
+  const showsPhone = !!request?.command && "new_phone_masked" in request.command && request.outcome_status !== "SUCCEEDED";
+  const current = useLoad(
+    showsPhone && reference !== null ? `${reference}/${request?.updated_at}` : null,
+    () => readCustomer(reference as string),
+    "Could not be read"
+  );
+  const isNewCustomer = !!request?.command && "firstname" in request.command;
+  const offices = useLoad(isNewCustomer ? "offices" : null, listOffices, "");
+  const legalForms = useLoad(isNewCustomer ? "legal-forms" : null, listLegalForms, "");
+  const named = (list: { id: number; name: string }[] | null, id: number) => {
+    const found = list?.find((o) => o.id === id);
+    return found ? `${found.name} (${id})` : id;
+  };
 
   const [note, setNote] = useState("");
   const [deciding, setDeciding] = useState<"approve" | "reject" | null>(null);
@@ -230,12 +247,17 @@ export default function OperationalRequestDetailPage() {
       {decision === null && !waiting && (
         <p className="muted" style={{ marginTop: 14 }}>{requestState(request.status, request.outcome_status)}</p>
       )}
-      {decision === null && <Outcome request={request} colleagues={colleagues} onSettled={() => void reload()} />}
+      {decision === null && <Outcome request={request} colleagues={colleagues} />}
 
       <dl className="tiles">
         {command === undefined && <Tile label="Customer details">You do not have access to them</Tile>}
         {command === null && (
           <Tile label="Details">Not recorded, so this cannot be carried out. You can only reject it.</Tile>
+        )}
+        {showsPhone && (
+          <Tile label="Current phone number">
+            {current.loading ? "Loading…" : current.error ?? (current.data?.phone_masked ? masked(current.data.phone_masked) : "None recorded")}
+          </Tile>
         )}
         {command && "new_phone_masked" in command && (
           <Tile label="New phone number" isNew>{masked(command.new_phone_masked)}</Tile>
@@ -244,8 +266,8 @@ export default function OperationalRequestDetailPage() {
           <>
             <Tile label="New customer" isNew>{command.firstname} {command.lastname}</Tile>
             <Tile label="Active from">{command.active ? day(command.activation_date) : "Not active yet"}</Tile>
-            <Tile label="Office">{command.office_id}</Tile>
-            <Tile label="Legal form">{command.legal_form_id}</Tile>
+            <Tile label="Office">{named(offices.data, command.office_id)}</Tile>
+            <Tile label="Legal form">{named(legalForms.data, command.legal_form_id)}</Tile>
           </>
         )}
         {command && "product_id" in command && (
@@ -261,10 +283,14 @@ export default function OperationalRequestDetailPage() {
             </Link>
           </Tile>
         )}
-        <Tile label="Reason">{request.reason_code ? reason(request.reason_code) : "Not recorded"}</Tile>
+        <Tile label="Reason">{request.reason_code ? reasons.labelOf(request.reason_code) : "Not recorded"}</Tile>
         <Tile label="Evidence">{request.evidence_reference ?? "None"}</Tile>
         {request.assignee_subject !== null && <Tile label="Assigned to">{colleagues.nameOf(request.assignee_subject)}</Tile>}
       </dl>
+
+      {request.status === "APPROVED" && request.outcome_status === "UNKNOWN" && decision === null && (
+        <Settle key={request.id} request={request} colleagues={colleagues} onSettled={() => void reload()} />
+      )}
 
       {(waiting || decision !== null) && (
         <section className="decision" aria-label="Your decision">

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { ForCustomer } from "@/components/customer-form";
+import { ReasonField } from "@/components/reason-field";
 import { Submitted } from "@/components/submitted";
 import { Alert, Field, Tile } from "@/components/ui";
 import { useSubmit } from "@/components/use-submit";
@@ -23,6 +24,7 @@ function PhoneChangeForm({ customer }: { customer: CustomerDetail }) {
     return (
       <Submitted requestId={receipt.request_id} title="Phone change submitted" back={{ href: home, label: `Back to ${customer.display_name}` }}>
         <Tile label="Customer">{customer.display_name}</Tile>
+        <Tile label="Current phone number">{customer.phone_masked === null ? "None recorded" : masked(customer.phone_masked)}</Tile>
         <Tile label="New phone number" isNew>{masked(maskPhone(phone))}</Tile>
         <Tile label="Evidence">{evidence}</Tile>
       </Submitted>
@@ -33,6 +35,9 @@ function PhoneChangeForm({ customer }: { customer: CustomerDetail }) {
     <div className="page narrow">
       <Link href={home} className="back">Back to {customer.display_name}</Link>
       <h1>Change {customer.display_name}’s phone number</h1>
+      <p className="muted" style={{ marginTop: 10 }}>
+        {customer.phone_masked === null ? "No phone number is recorded now." : `The current number is ${masked(customer.phone_masked)}.`}
+      </p>
       {error && <Alert>{error}</Alert>}
       <form
         className="form"
@@ -46,8 +51,7 @@ function PhoneChangeForm({ customer }: { customer: CustomerDetail }) {
       >
         <Field id="new_phone" label="New phone number" type="tel" value={phone} onChange={setPhone} disabled={busy}
           hint="Include the country code. Only the last digits are shown after you submit." />
-        <Field id="reason_code" label="Reason code" value={reason} onChange={setReason} disabled={busy}
-          hint="From your institution’s list, for example customer_request." />
+        <ReasonField requestType="PHONE_CHANGE" example="customer_request" value={reason} onChange={setReason} disabled={busy} />
         <Field id="evidence_reference" label="Evidence reference" value={evidence} onChange={setEvidence} disabled={busy}
           hint="The reference of the document you checked, not the document itself." />
         <div><button type="submit" className="btn primary" disabled={busy}>{busy ? "Submitting…" : "Submit for approval"}</button></div>

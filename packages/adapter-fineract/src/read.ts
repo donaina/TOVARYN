@@ -17,7 +17,9 @@ import type {
   CbaErrorType,
   CbaListAccountsParams,
   CbaReadCustomerParams,
+  CbaListReferenceParams,
   CbaListSavingsProductsParams,
+  CbaReferenceItem,
   CbaReadSavingsProductParams,
   CbaSavingsEligibility,
   CbaSavingsEligibilityParams,
@@ -50,6 +52,8 @@ export interface ReadMethods {
   checkSavingsEligibility: (
     _params: CbaSavingsEligibilityParams
   ) => Promise<CbaSavingsEligibility>;
+  listOffices: (_params: CbaListReferenceParams) => Promise<CbaReferenceItem[]>;
+  listLegalForms: (_params: CbaListReferenceParams) => Promise<CbaReferenceItem[]>;
 }
 
 export class FineractAdapterError extends Error implements CbaAdapterError {
@@ -81,6 +85,22 @@ function maskAccountNumber(accountNo: string | number | undefined): string {
   if (value.length === 0) return "";
   if (value.length <= 4) return value;
   return "*".repeat(value.length - 4) + value.slice(-4);
+}
+
+/** Last four digits, and only when enough others stay hidden. */
+function maskPhone(phone: unknown): string | null {
+  if (typeof phone !== "string" && typeof phone !== "number") return null;
+  const digits = String(phone).replace(/\D/g, "");
+  if (digits === "") return null;
+  return digits.length < 8 ? "*****" : `*****${digits.slice(-4)}`;
+}
+
+/** `{id, name}` entries, ordered by name. Entries without both are left out. */
+function mapReference(list: unknown, nameField: "name" | "value"): CbaReferenceItem[] {
+  return (Array.isArray(list) ? (list as Record<string, unknown>[]) : [])
+    .filter((r) => Number.isSafeInteger(r?.id) && typeof r[nameField] === "string" && r[nameField] !== "")
+    .map((r) => ({ id: String(r.id), name: r[nameField] as string }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 function sourceAttribution(asOf: string): CbaSourceAttribution {
@@ -177,6 +197,8 @@ function mapCustomer(record: unknown, asOf: string): CbaCustomer {
   return {
     ...summary,
     status: typeof statusObj?.value === "string" ? statusObj.value : undefined,
+    // The deployed build leaves `mobileNo` out when none is recorded (issue #185).
+    phone_masked: maskPhone(r.mobileNo),
     operational_context: undefined
   };
 }
@@ -429,12 +451,24 @@ export function createReadMethods(
     };
   }
 
+  async function listOffices(): Promise<CbaReferenceItem[]> {
+    return mapReference(await getJson("offices", "Office list"), "name");
+  }
+
+  // Legal forms have no list of their own; the client template carries them.
+  async function listLegalForms(): Promise<CbaReferenceItem[]> {
+    const body = (await getJson("clients/template", "Legal form list")) as Record<string, unknown> | undefined;
+    return mapReference(body?.clientLegalFormOptions, "value");
+  }
+
   return {
     searchCustomers,
     readCustomer,
     listAccounts,
     listSavingsProducts,
     readSavingsProduct,
-    checkSavingsEligibility
+    checkSavingsEligibility,
+    listOffices,
+    listLegalForms
   };
 }

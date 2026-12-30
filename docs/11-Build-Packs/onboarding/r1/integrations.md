@@ -46,9 +46,24 @@ How the adapter uses this:
 - **Office:** the core does not restrict products by office. An office route checks the office exists (404 otherwise) and returns the whole catalogue. A bank that restricts products by office needs a TOVARYN rule or a different core, and a decision first.
 - **Eligibility:** `GET /savingsproducts/{id}` (404 if unknown), then `GET /clients/{id}` (404 if unknown). Eligible only when the client status code is `clientStatusType.active`. The template endpoint is not used because an unknown product makes it answer 500.
 
+## Office, legal form and phone probe (issue #185, 2026-12-30)
+
+Read-only GETs against the deployed build from inside the API container,
+synthetic data only.
+
+| Request | Result |
+|---|---|
+| `GET /offices` | 200, unpaginated array: one office, `id` 1, `name` "Head Office" |
+| `GET /clients/template` | 200; `clientLegalFormOptions` is `[{id: 1, value: "Person"}, {id: 2, value: "Entity"}]` |
+| `GET /clients/{id}` | `mobileNo` is a string for clients 1 and 2 and **absent** for 4, 5 and 6 |
+
+How the adapter uses this: offices and legal forms are read each time and kept
+nowhere. The phone number is masked inside the adapter to its last four digits,
+or fully when it has fewer than eight; an absent one is null.
+
 ## Capability
 
-`client.create` and `savings.product.read` are declared in `CBA_CAPABILITIES` (`@tovaryn/contracts`). The concrete adapter lives in `packages/adapter-fineract`; business apps depend only on the neutral `CbaAdapter` seam (`packages/contracts`).
+`client.create`, `savings.product.read` and `reference.read` are declared in `CBA_CAPABILITIES` (`@tovaryn/contracts`). The concrete adapter lives in `packages/adapter-fineract`; business apps depend only on the neutral `CbaAdapter` seam (`packages/contracts`).
 
 ## This slice
 

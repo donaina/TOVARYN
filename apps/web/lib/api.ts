@@ -123,6 +123,8 @@ export interface CustomerSearchResponse {
 
 export interface CustomerDetail extends CustomerSummary {
   status?: string;
+  /** The current phone number, masked. Null when none is recorded. */
+  phone_masked: string | null;
   operational_context?: string[];
 }
 
@@ -769,6 +771,30 @@ export async function listAuditEvents(tenantId: string, query: AuditQuery = {}):
   const params = new URLSearchParams(query as Record<string, string>);
   return request<AuditPage>(`/api/v1/tenants/${encodeURIComponent(tenantId)}/audit-events?${params}`);
 }
+
+// ============================================================================
+// Lists the forms choose from (issue #185)
+// ============================================================================
+
+export interface ReferenceItem {
+  id: number;
+  name: string;
+}
+
+const items = async <T>(path: string): Promise<T[]> => (await request<{ items: T[] }>(path)).items;
+
+export const listOffices = () => items<ReferenceItem>("/api/v1/offices");
+export const listLegalForms = () => items<ReferenceItem>("/api/v1/legal-forms");
+
+export interface RequestReason {
+  code: string;
+  label: string;
+  /** False once retired: it names older requests but cannot be chosen. */
+  active: boolean;
+}
+
+export const listRequestReasons = (tenantId: string, requestType: string) =>
+  items<RequestReason>(`/api/v1/tenants/${encodeURIComponent(tenantId)}/request-reasons?request_type=${encodeURIComponent(requestType)}`);
 
 // ============================================================================
 // Notifications (issue #183)

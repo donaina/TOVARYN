@@ -4,7 +4,7 @@
 // This module provides the concrete CbaAdapter implementation with
 // descriptor declaration, dependency health observation, and read-method
 // implementations (customer.search, customer.read, account.list,
-// savings.product.read).
+// savings.product.read, reference.read).
 
 import { readFileSync } from "node:fs";
 
@@ -52,7 +52,8 @@ export const FINERACT_DESCRIPTOR: CbaAdapterDescriptor = {
     { capability: "phone.change", contractVersion: "1.0" },
     { capability: "client.create", contractVersion: "1.0" },
     { capability: "savings.application.create", contractVersion: "1.0" },
-    { capability: "savings.product.read", contractVersion: "1.0" }
+    { capability: "savings.product.read", contractVersion: "1.0" },
+    { capability: "reference.read", contractVersion: "1.0" }
   ]
 };
 
@@ -250,6 +251,18 @@ export function createAdapter(
         throw new FineractAdapterError("CBA adapter is not configured.", "transport_error");
       }
       return readMethods.checkSavingsEligibility(params);
+    },
+    async listOffices(params) {
+      if (!readMethods) {
+        throw new FineractAdapterError("CBA adapter is not configured.", "transport_error");
+      }
+      return readMethods.listOffices(params);
+    },
+    async listLegalForms(params) {
+      if (!readMethods) {
+        throw new FineractAdapterError("CBA adapter is not configured.", "transport_error");
+      }
+      return readMethods.listLegalForms(params);
     },
     async changePhone(params) {
       if (!writeMethods) {

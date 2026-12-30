@@ -13,6 +13,7 @@ import { after, before, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
 
 import { requestFingerprint } from "../../apps/api/src/domain/idempotency.ts";
+import { createRequestReasonStore } from "../../apps/api/src/persistence/request-reason-store.ts";
 import { createRequestCommandService } from "../../apps/api/src/persistence/request-command-service.ts";
 import {
   applyMigrations,
@@ -231,7 +232,7 @@ describe("request command service (PostgreSQL)", { skip: !hasDatabase }, () => {
   beforeEach(async () => {
     await truncateAll(
       pool,
-      `idempotency_record, processed_event, audit_event, outbox_event, operational_request, operation,
+      `request_reason, idempotency_record, processed_event, audit_event, outbox_event, operational_request, operation,
        workflow_approval, workflow_task, workflow_instance, case_record, staff_user, tenant`
     );
     await pool.query(
@@ -244,6 +245,38 @@ describe("request command service (PostgreSQL)", { skip: !hasDatabase }, () => {
          ($2, $3, $5, 'Checker')`,
       [staff.maker, staff.checker, TENANT, MAKER_SUBJECT, CHECKER_SUBJECT]
     );
+  });
+
+  it("accepts only the institution's active reasons once it keeps a list", async () => {
+    const OTHER = "99999999-9999-9999-9999-999999999999";
+    const create = (reasonCode, key, requestType = "PHONE_CHANGE") => service.create(
+      principal({ subject: MAKER_SUBJECT, permissions: ["request.create"] }), TENANT,
+      { customerId: "1001", newPhone: "+10000001234", reasonCode, evidenceReference: "EV-1", requestType },
+      { key, operation: "phone_change.create", fingerprint: key, at: new Date().toISOString() }
+    );
+    await pool.query("INSERT INTO tenant (id, code, display_name) VALUES ($1, 'T2', 'Other Bank')", [OTHER]);
+    await pool.query("INSERT INTO request_reason (tenant_id, request_type, code, label) VALUES ($1, 'PHONE_CHANGE', 'their_reason', 'Theirs')", [OTHER]);
+    assert.equal((await create("anything typed", "reason-key-1")).ok, true, "another institution's list changes nothing here");
+
+    await pool.query(
+      `INSERT INTO request_reason (tenant_id, request_type, code, label, position, status) VALUES
+         ($1, 'PHONE_CHANGE', 'lost_phone', 'Lost phone', 2, 'ACTIVE'),
+         ($1, 'PHONE_CHANGE', 'customer_request', 'Customer asked', 1, 'ACTIVE'),
+         ($1, 'PHONE_CHANGE', 'old_reason', 'Old', 3, 'RETIRED')`,
+      [TENANT]
+    );
+    for (const [i, code] of ["anything typed", "old_reason", "their_reason"].entries()) {
+      const refused = await create(code, `reason-key-2${i}`);
+      assert.equal(refused.error?.error?.code, "unknown_reason", code);
+    }
+    assert.equal((await create("lost_phone", "reason-key-3")).ok, true);
+    // A refusal leaves nothing behind, and a replay is not judged by a later list.
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM operational_request")).rows[0].n, 2);
+    assert.equal((await create("anything typed", "reason-key-1")).replayed, true);
+
+    const list = await createRequestReasonStore(pool).list(TENANT, "PHONE_CHANGE");
+    assert.deepEqual(list.map((r) => [r.code, r.active]), [["customer_request", true], ["lost_phone", true], ["old_reason", false]]);
+    assert.deepEqual(await createRequestReasonStore(pool).list(TENANT, "ONBOARDING_CLIENT"), []);
   });
 
   it("withdraws, persists CANCELLED and writes state, audit, outbox and key together", async () => {

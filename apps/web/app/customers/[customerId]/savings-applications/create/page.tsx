@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { ForCustomer } from "@/components/customer-form";
 import { useLoad } from "@/components/hooks";
+import { ReasonField } from "@/components/reason-field";
 import { Submitted } from "@/components/submitted";
 import { Alert, Field, Tile } from "@/components/ui";
 import { useSubmit } from "@/components/use-submit";
@@ -101,8 +102,7 @@ function SavingsForm({ customer }: { customer: CustomerDetail }) {
           )}
         </Field>
         <Field id="submittedOnDate" label="Application date" type="date" value={date} onChange={setDate} disabled={busy} />
-        <Field id="reason_code" label="Reason code" value={reason} onChange={setReason} disabled={busy}
-          hint="From your institution’s list, for example new_savings_account." />
+        <ReasonField requestType="SAVINGS_APPLICATION" example="new_savings_account" value={reason} onChange={setReason} disabled={busy} />
         <Field id="evidence_reference" label="Evidence reference" value={evidence} onChange={setEvidence} disabled={busy}
           hint="The reference of the document you checked, not the document itself." />
         <div>

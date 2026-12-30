@@ -19,13 +19,10 @@ Merged and deployed on 2026-12-30 (`c7b826b`). Still to check on the VPS: a
 savings application and a new customer sent from the web forms and approved
 through to the core. The savings form could not be sent before #173.
 
-## 2. Staff screens still missing
+## 2. Staff screens
 
-| Screen or feature | What exists | What is missing |
-|---|---|---|
-| Current phone number beside the new one | Nothing | The adapter must read it, masked, after a contract probe |
-| Office and legal form | Typed as numbers | Lists read from the core banking system |
-| Reason codes | Typed | A list per institution |
+Every screen listed here on 2026-12-30 is built and tested locally; none is
+deployed yet.
 
 Built in issue #179: withdraw and assign with a staff list, the reason on a
 request, a customer's cases, and buttons that follow the person's permissions.
@@ -37,6 +34,16 @@ and the audit trail screen.
 
 Built in issue #183: the notifications list, read only. Sending from a screen waits
 for the recipient and consent policy (D16).
+
+Built in issue #185: offices and legal forms chosen by name, the current phone
+number beside the new one, and a list of reasons per institution.
+
+Still open:
+
+- **Reason lists:** each institution must decide and approve its own. Until one is
+  loaded, staff type the reason as before.
+- A screen to maintain the reason list; an operator loads it for now
+  (`docs/07-Database/CHANGELOG.md`, 0018).
 
 ## 3. Technical follow-ups
 

@@ -1,5 +1,24 @@
 # TOVARYN API Changelog
 
+## mvp-read-and-status 0.15.0-draft — 2026-12-30
+
+Forms choose from lists instead of asking for codes (issue #185).
+
+Added:
+
+- `GET /api/v1/offices` and `GET /api/v1/legal-forms`: read from the core banking
+  system through the adapter, behind `customer.read`.
+- `GET /api/v1/tenants/{tenantId}/request-reasons?request_type=`: the
+  institution's own reasons, behind `request.view`. Empty when it keeps none.
+- `phone_masked` on `GET /api/v1/customers/{customerId}`: the current number,
+  masked inside the adapter; null when none is recorded.
+
+Changed:
+
+- Creating a request with a `reason_code` that is not on the institution's active
+  list answers `400` with detail `unknown_reason`. An institution without a list
+  for that request type is unaffected.
+
 ## mvp-read-and-status 0.14.0-draft — 2026-12-30
 
 Added `GET /api/v1/tenants/{tenantId}/notifications` (issue #183): newest first,

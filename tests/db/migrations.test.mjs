@@ -105,7 +105,8 @@ describe("migrations applied to a database that already has data", { skip: !hasD
       "0014_operation_resolution.sql",
       "0015_operation_execution.sql",
       "0016_request_reason.sql",
-      "0017_notification_list_index.sql"
+      "0017_notification_list_index.sql",
+      "0018_request_reason_list.sql"
     ]);
   });
 
