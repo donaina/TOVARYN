@@ -107,7 +107,7 @@ export function Settle({ request, colleagues, onSettled }: {
   return (
     <section className="section" aria-label="Check this change">
       <h2>Check this change</h2>
-      <Look request={request} />
+      <div style={{ margin: "8px 0 12px" }}><Look request={request} /></div>
       {operation.enquiries.map((e, i) => (
         <div key={i} className="entry">
           <div className="muted small">{colleagues.nameOf(e.by)} checked {when(e.at)} and could not tell. Evidence: {e.evidence_reference ?? "none"}</div>

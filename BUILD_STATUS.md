@@ -404,6 +404,23 @@ Faults found and fixed with it:
 
 What is left is in `docs/09-Implementation/25-Pending_Work.md`.
 
+## Staff screens completed (issues #179, #181, #183, #185, 2026-12-30)
+
+Four stacked PRs, not merged or deployed. Verified locally with synthetic data
+only; no run is a CI pass.
+
+- **#179:** withdraw and assign with a staff list, the reason on a request, a
+  customer's cases, and buttons that follow permissions. Migration 0016.
+- **#181:** checking and settling an unconfirmed change, and the audit trail.
+  `/enquire` and `/resolve` are now in the contract.
+- **#183:** notifications list, read only. Migration 0017.
+- **#185:** offices, legal forms and the current phone number read through the
+  adapter (probed read-only on the synthetic core), and a list of reasons per
+  institution. Migration 0018.
+
+Not done: no institution has approved a list of reasons, so staff type them; the
+new adapter reads have not run from the deployed web app.
+
 ## Blocked
 
 - **B08b** Keycloak realm and OIDC session: needs a running identity provider.

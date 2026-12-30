@@ -84,14 +84,14 @@ test("sealed cookies reject tampering, a foreign key and expiry", async () => {
 
 test("session cookies are httpOnly, Secure, SameSite=Lax and scoped to /web", async () => {
   const now = 1_800_000_000;
-  const cookies = await sessionCookies(config, { accessToken: "a", refreshToken: "r", accessExpiresAt: now + 300, refreshExpiresAt: now + 1800 }, now);
+  const cookies = await sessionCookies(config, { accessToken: "synthetic-access", refreshToken: "synthetic-refresh", accessExpiresAt: now + 300, refreshExpiresAt: now + 1800 }, now);
   assert.deepEqual(cookies.map((c) => c.name), [ACCESS_COOKIE, REFRESH_COOKIE]);
   for (const c of cookies) {
     assert.equal(c.httpOnly, true);
     assert.equal(c.secure, true);
     assert.equal(c.sameSite, "lax");
     assert.equal(c.path, "/web");
-    assert.ok(!c.value.includes("a.") && c.value.split(".").length === 5, "value is a JWE, not the token");
+    assert.ok(!c.value.includes("synthetic") && c.value.split(".").length === 5, "value is a JWE, not the token");
   }
   assert.equal(cookies[0].maxAge, 300);
   assert.equal(cookies[1].maxAge, 1800);

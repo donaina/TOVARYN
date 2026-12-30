@@ -43,7 +43,7 @@ function statement(request: OperationalRequestDetail, customer: string | null, p
 }
 
 /** What happened after approval, in words that never claim more than is known. */
-function Outcome({ request, colleagues, onSettled }: { request: OperationalRequestDetail; colleagues: Colleagues; onSettled: () => void }) {
+function Outcome({ request, colleagues }: { request: OperationalRequestDetail; colleagues: Colleagues }) {
   if (request.status !== "APPROVED") return null;
   if (request.settled_by_staff && (request.outcome_status === "SUCCEEDED" || request.outcome_status === "FAILED")) {
     return (
@@ -63,18 +63,15 @@ function Outcome({ request, colleagues, onSettled }: { request: OperationalReque
   }
   if (request.outcome_status === "UNKNOWN") {
     return (
-      <>
-        <div className="notice">
-          <div>
-            <h2>This change is not confirmed</h2>
-            <p>
-              The core banking system did not answer after the change was sent. It may have worked. TOVARYN will not send it
-              again. Check the customer’s record before anyone submits another request.
-            </p>
-          </div>
+      <div className="notice">
+        <div>
+          <h2>This change is not confirmed</h2>
+          <p>
+            The core banking system did not answer after the change was sent. It may have worked. TOVARYN will not send it
+            again. Check the customer’s record before anyone submits another request.
+          </p>
         </div>
-        <Settle key={request.id} request={request} colleagues={colleagues} onSettled={onSettled} />
-      </>
+      </div>
     );
   }
   return <div className="good">Approved. The change is being sent to the core banking system.</div>;
@@ -250,7 +247,7 @@ export default function OperationalRequestDetailPage() {
       {decision === null && !waiting && (
         <p className="muted" style={{ marginTop: 14 }}>{requestState(request.status, request.outcome_status)}</p>
       )}
-      {decision === null && <Outcome request={request} colleagues={colleagues} onSettled={() => void reload()} />}
+      {decision === null && <Outcome request={request} colleagues={colleagues} />}
 
       <dl className="tiles">
         {command === undefined && <Tile label="Customer details">You do not have access to them</Tile>}
@@ -290,6 +287,10 @@ export default function OperationalRequestDetailPage() {
         <Tile label="Evidence">{request.evidence_reference ?? "None"}</Tile>
         {request.assignee_subject !== null && <Tile label="Assigned to">{colleagues.nameOf(request.assignee_subject)}</Tile>}
       </dl>
+
+      {request.status === "APPROVED" && request.outcome_status === "UNKNOWN" && decision === null && (
+        <Settle key={request.id} request={request} colleagues={colleagues} onSettled={() => void reload()} />
+      )}
 
       {(waiting || decision !== null) && (
         <section className="decision" aria-label="Your decision">

@@ -37,7 +37,7 @@
     },
     {
       "path": "BUILD_STATUS.md",
-      "sha256": "929d2c647e3858cd427a90e664c3b1c64a77665b2addde18c3e92714f3433d09"
+      "sha256": "3cdcb587a717eeff9868231ded931f907bb4bbc76b2db80be7d21579be767e9b"
     },
     {
       "path": "CHANGELOG.md",
@@ -521,7 +521,7 @@
     },
     {
       "path": "apps/web/app/customers/[customerId]/page.tsx",
-      "sha256": "822ec8951b5bc78e069327d789cecb31929a0b92d4fc4da70c48c2dfaebe72c0"
+      "sha256": "67bd91c31fc803a97b40b8b41e4473810ef27c9a5627992aa75fdad7c065e865"
     },
     {
       "path": "apps/web/app/customers/[customerId]/phone-change-requests/create/page.tsx",
@@ -545,7 +545,7 @@
     },
     {
       "path": "apps/web/app/globals.css",
-      "sha256": "bbbc878e9a310754ad2c231029692c2578efcbd3b3602363fe2da35699230169"
+      "sha256": "5e28a9ab438ec91b5e0bc02443697e791c36d3208c3e5b6c331896db553c0d59"
     },
     {
       "path": "apps/web/app/healthz/route.ts",
@@ -561,7 +561,7 @@
     },
     {
       "path": "apps/web/app/notifications/page.tsx",
-      "sha256": "baa134f9a5d0d7d965f43fe4dd13348c148b0f3a432ff396af4082f7f73f91d7"
+      "sha256": "9b06c10d1b320adff2363edb31d449e73d9e4f09ad6ea87fcc7b4d2cf8aa6d66"
     },
     {
       "path": "apps/web/app/onboarding/clients/[requestId]/page.tsx",
@@ -573,7 +573,7 @@
     },
     {
       "path": "apps/web/app/operational-requests/[requestId]/page.tsx",
-      "sha256": "8803cd900dd88d9005db6506e5fc5e5b498b56ade4de6fc12101114a546bd4eb"
+      "sha256": "09536f3d39f4b5558529496affe14f919386b67c129b0f8623b460edce199817"
     },
     {
       "path": "apps/web/app/operational-requests/approvals.tsx",
@@ -621,7 +621,7 @@
     },
     {
       "path": "apps/web/components/settle.tsx",
-      "sha256": "8ca8659889342251f0abb6bd64abbd27056721acee1a2c2d895cd455097d639d"
+      "sha256": "a5151fe804521f8e6b4496919a463aa0efda7890a8458d5a3019860ac49f6bd8"
     },
     {
       "path": "apps/web/components/staff.tsx",
@@ -2205,7 +2205,7 @@
     },
     {
       "path": "tests/web/session.test.mjs",
-      "sha256": "1f1b7a2876534bba864234cf175151d977f243beed2dbad693084b3351f32569"
+      "sha256": "24b51a21e2a7c29e5ac8f1f37273f541da3e47541b88cb5c5b4b6157aa892c98"
     },
     {
       "path": "tests/web/support/page-harness.mjs",

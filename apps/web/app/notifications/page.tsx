@@ -28,8 +28,15 @@ const ABOUT: Record<string, { label: string; href: string; needs: string }> = {
   CASE: { label: "Case", href: "/cases/", needs: "case.view" }
 };
 
+const TITLES: Record<string, string> = {
+  "operation.result.succeeded": "Change confirmed",
+  "operation.result.failed": "Change not carried out",
+  "operation.result.unknown": "Change not confirmed"
+};
+
 /** "request.decision.approved" → "Request approved": the last word says what happened. */
 const title = (key: string) => {
+  if (TITLES[key]) return TITLES[key];
   const parts = key.split(".");
   return words([parts[0], parts.at(-1)].join(" "));
 };
@@ -92,7 +99,7 @@ export default function NotificationsPage() {
       {allowed && (
         <>
           <p className="muted" style={{ marginTop: 6 }}>Messages TOVARYN was asked to send, newest first.</p>
-          <div className="filters">
+          <div className="filters" style={{ maxWidth: 340 }}>
             <Field id="status" label="Show" value={status} onChange={setStatus} options={CHOICES} />
           </div>
         </>

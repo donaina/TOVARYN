@@ -170,7 +170,7 @@ export default function CustomerPage() {
         <div>
           <h1>{customer.display_name}</h1>
           <p className="muted" style={{ marginTop: 6 }}>
-            {customer.status ? `${words(customer.status)} customer` : "Customer"}, number <span className="mono">{customer.id}</span>
+            {customer.status ? `${words(customer.status)} customer` : "Customer"}, number <span className="mono">{customer.id}</span>. {customer.phone_masked ? `Phone ${masked(customer.phone_masked)}` : "No phone number recorded"}
           </p>
         </div>
         <div className="row">
