@@ -49,8 +49,8 @@ function caseApi(overrides = {}) {
 
 test("the case list renders what the API returns", async () => {
   const { api, calls } = caseApi();
-  await withPage({ page: "cases", api }, async ({ see, el }) => {
-    await see("CUSTOMER_COMPLAINT");
+  await withPage({ page: "cases/(work)", api }, async ({ see, el }) => {
+    await see("Duplicate debit reported");
     assert.ok(el.querySelector(`a[href="/cases/${CASE_ID}"]`), "each case links to its detail page");
   });
   assert.equal(calls.list[0].tenantId, SESSION.tenantId, "the signed-in institution is used");
@@ -63,7 +63,7 @@ test("the case list loads the next page", async () => {
       ? { cases: [caseView({ caseId: second, summary: "Second page case" })], nextCursor: null }
       : { cases: [caseView()], nextCursor: { openedAt: AT, id: CASE_ID } }
   });
-  await withPage({ page: "cases", api }, async ({ click, see, button, el }) => {
+  await withPage({ page: "cases/(work)", api }, async ({ click, see, button, el }) => {
     await click("Load more");
     await see("Second page case");
     for (const id of [CASE_ID, second]) assert.ok(el.querySelector(`a[href="/cases/${id}"]`), id);
@@ -73,31 +73,31 @@ test("the case list loads the next page", async () => {
 
 test("an empty case list says so", async () => {
   const { api } = caseApi({ list: () => ({ cases: [], nextCursor: null }) });
-  await withPage({ page: "cases", api }, async ({ see }) => { await see("No cases found"); });
+  await withPage({ page: "cases/(work)", api }, async ({ see }) => { await see("No cases here"); });
 });
 
 test("the header names the person, not the institution's id", async () => {
   const { api } = caseApi();
-  await withPage({ page: "cases", api }, async ({ see, text, button }) => {
+  await withPage({ page: "cases/(work)", api }, async ({ see, text, button }) => {
     await see("ada.maker");
-    await see("staff.maker");
-    assert.ok(button("Log out"));
+    await see("Maker");
+    assert.ok(button("Sign out"));
     assert.ok(!text().includes(SESSION.tenantId));
   });
 });
 
 test("a signed-in account with no institution is stopped, with a way out", async () => {
   const { api, calls } = caseApi();
-  await withPage({ page: "cases", api, session: { ...SESSION, tenantId: null } }, async ({ see, button }) => {
+  await withPage({ page: "cases/(work)", api, session: { ...SESSION, tenantId: null } }, async ({ see, button }) => {
     await see("No institution on this account");
-    assert.ok(button("Log out"));
+    assert.ok(button("Sign out"));
   });
   assert.equal(calls.list.length, 0);
 });
 
 test("a signed-out visitor is sent to sign in", async () => {
   const { api } = caseApi();
-  await withPage({ page: "cases", api, session: { authenticated: false, mode: "oidc" } }, async ({ navigated }) => {
+  await withPage({ page: "cases/(work)", api, session: { authenticated: false, mode: "oidc" } }, async ({ navigated }) => {
     assert.ok(navigated.includes("/login"));
   });
 });
@@ -105,17 +105,17 @@ test("a signed-out visitor is sent to sign in", async () => {
 test("a mistake in the create-case form keeps what was typed", async () => {
   const { api, calls } = caseApi();
   await withPage({ page: "cases/create", api }, async ({ fill, click, see, el }) => {
-    await see("Create case");
+    await see("Open a case");
     await fill("#customerReference", "CUST-77");
     await fill("#summary", "   ");
-    await click("Create case");
-    await see("Summary is required.");
+    await click("Open case");
+    await see("Say what happened first.");
     assert.equal(el.querySelector("#customerReference").value, "CUST-77");
 
     await fill("#summary", "Card charged twice");
     await fill("#slaDueAt", "2027-01-05T09:30");
-    await click("Create case");
-    await see("Case created");
+    await click("Open case");
+    await see("Case opened");
   });
   assert.equal(calls.create[0].tenantId, SESSION.tenantId);
   assert.equal(calls.create[0].request.slaDueAt, new Date("2027-01-05T09:30").toISOString());
@@ -160,6 +160,7 @@ function requestApi(requestType, { detail = {}, permissions, session = CHECKER }
       status: "PENDING_APPROVAL", outcomeStatus: "NOT_ATTEMPTED", createdAt: AT, updatedAt: AT, resolvedAt: null,
       evidenceReference: "EVID-9", operationId: null, externalReference: null, ...detail
     }),
+    // Nothing is unconfirmed unless a test says so.
     list: async () => ({ items: [], nextCursor: null })
   };
   return {
@@ -171,11 +172,11 @@ function requestApi(requestType, { detail = {}, permissions, session = CHECKER }
 }
 
 for (const [requestType, label, shown, route] of [
-  ["PHONE_CHANGE", "Phone number change", "*****1234", "phone-change-requests"],
+  ["PHONE_CHANGE", "Phone number change", "•••••1234", "phone-change-requests"],
   ["ONBOARDING_CLIENT", "New customer", "Amara Synthetic", "onboarding/clients"],
   ["SAVINGS_APPLICATION", "Savings application", "Application date", "savings-applications"]
 ]) {
-  for (const [button, action, done] of [["Approve", "approve", "Request approved"], ["Reject", "reject", "Request rejected"]]) {
+  for (const [button, action, done] of [["Approve request", "approve", "Request approved"], ["Reject", "reject", "Request rejected"]]) {
     test(`${requestType}: the checker sees the change and ${action}s it on its own route`, async () => {
       const setup = requestApi(requestType);
       await withPage(setup, async ({ see, fill, click, requests }) => {
@@ -199,13 +200,13 @@ for (const [requestType, label, shown, route] of [
 test("no decision is offered when this person cannot make it", async () => {
   const cases = [
     [requestApi("PHONE_CHANGE", { session: SESSION }), "someone else must decide it"],
-    [requestApi("PHONE_CHANGE", { detail: { status: "REJECTED" } }), "already been decided"],
+    [requestApi("PHONE_CHANGE", { detail: { status: "REJECTED" } }), "Rejected"],
     [requestApi("PHONE_CHANGE", { permissions: ["request.view", "workflow.approve"] }), "do not have access to the customer details"]
   ];
   for (const [setup, reason] of cases) {
     await withPage(setup, async ({ see, button, text }) => {
       await see(reason);
-      assert.equal(button("Approve"), undefined);
+      assert.equal(button("Approve request"), undefined);
       assert.equal(button("Reject"), undefined);
       if (reason.startsWith("do not")) assert.ok(!text().includes("1001"));
     });
@@ -215,7 +216,7 @@ test("no decision is offered when this person cannot make it", async () => {
 test("a request with no stored change can only be rejected", async () => {
   await withPage(requestApi("PHONE_CHANGE", { detail: { command: null } }), async ({ see, button }) => {
     await see("You can only reject it");
-    assert.equal(button("Approve").disabled, true);
+    assert.equal(button("Approve request").disabled, true);
     assert.equal(button("Reject").disabled, false);
   });
 });
@@ -224,14 +225,15 @@ test("the queue names each type and loads past the first page", async () => {
   const setup = requestApi("PHONE_CHANGE");
   const row = (requestId, requestType) => ({
     requestId, requestType, status: "PENDING_APPROVAL", outcomeStatus: "NOT_ATTEMPTED", version: 0,
-    assigneeSubject: null, createdAt: AT, updatedAt: AT, slaDueAt: null
+    assigneeSubject: null, createdAt: AT, updatedAt: AT, slaDueAt: null,
+    makerSubject: "staff-1", makerName: "Ada Maker", branchReference: null, customerReference: null, applicantName: null
   });
-  setup.api.requests.store.list = async (q) => q.cursor
+  setup.api.requests.store.list = async (q) => q.outcomeStatus ? { items: [], nextCursor: null } : q.cursor
     ? { items: [row("22222222-0000-0000-0000-000000000009", "SAVINGS_APPLICATION")], nextCursor: null }
     : { items: [row(REQUEST_ID, "ONBOARDING_CLIENT")], nextCursor: { createdAt: AT, id: REQUEST_ID } };
   await withPage({ ...setup, page: "operational-requests", params: {} }, async ({ see, click, button, el }) => {
-    await see("New customer");
-    assert.equal(el.querySelector(`a[href="/operational-requests/${REQUEST_ID}"]`).textContent, "New customer");
+    await see("1+ waiting");
+    assert.match(el.querySelector(`a[href="/operational-requests/${REQUEST_ID}"]`).textContent, /New customer/);
     await click("Load more");
     await see("Savings application");
     assert.equal(button("Load more"), undefined);
@@ -260,12 +262,13 @@ function liveCase(initial = {}, permissions = CASE_PERMISSIONS) {
   const base = (caseId, n) => ({ tenantId: SESSION.tenantId, caseId, n });
   return {
     live,
-    page: "cases/[caseId]",
+    page: "cases/(work)/[caseId]",
     params: { caseId: CASE_ID },
     api: {
       cases: {
         verifier: verifierFor(permissions),
         service: {
+          list: async () => ({ cases: [view()], nextCursor: null }),
           get: async () => view(),
           command: async (_p, _t, _id, command) => {
             const result = applyCaseCommand(live.state, command);
@@ -290,16 +293,16 @@ function liveCase(initial = {}, permissions = CASE_PERMISSIONS) {
 test("a case can be worked from new to closed and reopened", async () => {
   const setup = liveCase();
   const { live } = setup;
-  await withPage(setup, async ({ see, click, fill, button }) => {
+  await withPage(setup, async ({ see, shows, click, fill, button }) => {
     await click("Assign to me");
-    await see("ASSIGNED");
+    await shows("[data-status=ASSIGNED]");
     assert.equal(live.state.assigneeSubject, "staff-1");
     await click("Start work");
-    await see("IN_PROGRESS");
+    await shows("[data-status=IN_PROGRESS]");
     await click("Wait for outside input");
-    await see("PENDING_EXTERNAL_INPUT");
+    await shows("[data-status=PENDING_EXTERNAL_INPUT]");
     await click("Resume work");
-    await see("IN_PROGRESS");
+    await shows("[data-status=IN_PROGRESS]");
 
     await fill("#assignee", "staff-7");
     await click("Assign");
@@ -310,12 +313,12 @@ test("a case can be worked from new to closed and reopened", async () => {
     assert.equal(live.state.status, "IN_PROGRESS");
     await fill("#resolution", "Duplicate debit reversed by the bank");
     await click("Resolve case");
-    await see("RESOLVED");
+    await shows("[data-status=RESOLVED]");
     await click("Close case");
-    await see("CLOSED");
+    await shows("[data-status=CLOSED]");
     assert.equal(button("Add comment"), undefined, "a closed case takes no comments");
     await click("Reopen case");
-    await see("IN_PROGRESS");
+    await shows("[data-status=IN_PROGRESS]");
   });
   assert.equal(live.state.version, 8);
 });
@@ -326,7 +329,7 @@ test("comments and evidence appear once added", async () => {
     await see("No comments yet.");
     await fill("#comment", "Called the branch");
     await click("Add comment");
-    await see("You ·");
+    await see("You, ");
     assert.equal(el.querySelector("#comment").value, "");
     await click("Add evidence");
     await see("Evidence needs a document reference and a title.");
@@ -349,7 +352,7 @@ test("retrying a failed comment keeps the text and reuses its key", async () => 
     await see("internal error");
     assert.equal(el.querySelector("#comment").value, "Called the branch");
     await click("Add comment");
-    await see("You ·");
+    await see("You, ");
   });
   assert.equal(setup.live.keys.length, 2);
   assert.equal(setup.live.keys[0], setup.live.keys[1]);
@@ -357,15 +360,15 @@ test("retrying a failed comment keeps the text and reuses its key", async () => 
 
 test("a case changed by someone else is reloaded, not overwritten", async () => {
   const setup = liveCase();
-  await withPage(setup, async ({ see, click }) => {
+  await withPage(setup, async ({ see, shows, click }) => {
     await see("Start work");
     setup.live.state = { ...setup.live.state, priority: "HIGH", version: 5 };
     await click("Start work");
     await see("Someone else changed this case");
-    await see("HIGH");
+    await see("High");
     assert.equal(setup.live.state.status, "NEW");
     await click("Start work");
-    await see("IN_PROGRESS");
+    await shows("[data-status=IN_PROGRESS]");
   });
 });
 
@@ -382,8 +385,8 @@ test("a refused case action says so and keeps the case on screen", async () => {
 test("every step the case page offers is one the lifecycle allows", async () => {
   for (const status of CASE_STATUSES) {
     const setup = liveCase({ status });
-    await withPage(setup, async ({ see, el }) => {
-      await see("Actions");
+    await withPage(setup, async ({ shows, el }) => {
+      await shows("[aria-label=Actions]");
       const labels = [...el.querySelectorAll("button")].map((b) => b.textContent);
       const offers = (to, ...names) =>
         assert.equal(names.some((n) => labels.includes(n)), canTransition(status, to), `${status} to ${to}`);
@@ -393,4 +396,173 @@ test("every step the case page offers is one the lifecycle allows", async () => 
       offers("CLOSED", "Close case");
     });
   }
+});
+
+// ── The redesigned screens (issue #173) ──────────────────────────────────────
+
+const PEOPLE = { 1001: "Mariana Osei", 1002: "Kenji Alvarez" };
+const source = { system: "core", as_of: AT };
+const customersApi = {
+  verifier: verifierFor(["customer.read"], CHECKER),
+  cbaAdapter: {
+    readCustomer: async ({ customerId: id }) => ({ id, display_name: PEOPLE[id], status: "Active", source }),
+    listAccounts: async ({ customerId: id }) => [{ id: "7", customer_id: id, masked_account_number: "*****0412", product_name: "Everyday savings", currency: "EUR", status: "Active", source }]
+  }
+};
+const queueRow = (n, overrides = {}) => ({
+  requestId: `22222222-0000-0000-0000-00000000000${n}`, requestType: "PHONE_CHANGE", status: "PENDING_APPROVAL",
+  outcomeStatus: "NOT_ATTEMPTED", version: 0, assigneeSubject: null, createdAt: AT, updatedAt: AT, slaDueAt: null,
+  makerSubject: "staff-1", makerName: "Ada Maker", branchReference: null, customerReference: "1001", applicantName: null,
+  ...overrides
+});
+
+test("after a decision the next request is one this person may decide", async () => {
+  const setup = requestApi("PHONE_CHANGE");
+  setup.api.customers = customersApi;
+  setup.api.requests.store.list = async (q) => ({
+    items: q.outcomeStatus ? [] : [queueRow(2), queueRow(3, { makerSubject: CHECKER.subject }), queueRow(4, { customerReference: "1002" })],
+    nextCursor: null
+  });
+  await withPage(setup, async ({ see, fill, click, el }) => {
+    await see("3 waiting");
+    await see("Kenji Alvarez");
+    await see("You submitted this");
+    await fill("#decision_note", "Checked against the form");
+    await click("Approve request");
+    await see("Request approved");
+    await see("2 waiting");
+    const next = [...el.querySelectorAll("a")].find((a) => a.textContent === "Next request");
+    assert.equal(next.getAttribute("href"), "/operational-requests/22222222-0000-0000-0000-000000000004");
+  });
+});
+
+test("a change the core never confirmed is not shown as done or failed", async () => {
+  const setup = requestApi("PHONE_CHANGE", { detail: { status: "APPROVED", outcomeStatus: "UNKNOWN" } });
+  await withPage(setup, async ({ see, button, text }) => {
+    await see("This change is not confirmed");
+    await see("It may have worked");
+    assert.doesNotMatch(text(), /confirmed this change|could not be carried out/);
+    assert.equal(button("Approve request"), undefined);
+  });
+});
+
+test("a customer's page lists that customer's requests only", async () => {
+  const asked = [];
+  const verifier = verifierFor(["request.view", "customer.read"], CHECKER);
+  const api = {
+    customers: customersApi,
+    requests: {
+      verifier,
+      store: {
+        list: async (q) => {
+          asked.push(q);
+          return { items: [queueRow(2, { status: "APPROVED", outcomeStatus: "SUCCEEDED" })], nextCursor: null };
+        }
+      }
+    }
+  };
+  await withPage({ page: "customers/[customerId]", params: { customerId: "1001" }, session: CHECKER, api }, async ({ see }) => {
+    await see("Mariana Osei");
+    await see("•••••0412");
+    await see("Approved and done");
+  });
+  assert.ok(asked.length > 0);
+  for (const q of asked) assert.equal(q.customerReference, "1001");
+});
+
+test("a new customer is sent with the date format its date is written in, once", async () => {
+  const sent = [];
+  const refused = { first: true };
+  const api = {
+    onboardingCommands: {
+      verifier: verifierFor(["request.create"]),
+      service: {
+        create: async (...args) => {
+          sent.push(args);
+          if (refused.first) {
+            refused.first = false;
+            throw new Error("synthetic failure");
+          }
+          return { ok: true, replayed: false, state: { requestId: REQUEST_ID, status: "PENDING_APPROVAL", version: 0, createdAt: AT } };
+        }
+      }
+    }
+  };
+  await withPage({ page: "onboarding/clients/create", api }, async ({ see, fill, click, el, requests }) => {
+    await see("New customer");
+    await fill("#firstname", "Amara");
+    await fill("#lastname", "Synthetic");
+    await fill("#officeId", "one");
+    await fill("#legalFormId", "1");
+    await fill("#activationDate", "2026-12-30");
+    await fill("#reason_code", "new_customer");
+    await fill("#evidence_reference", "DOC-1");
+    await click("Submit for approval");
+    await see("must be a whole number");
+    assert.equal(el.querySelector("#firstname").value, "Amara");
+    await fill("#officeId", "1");
+    await click("Submit for approval");
+    await see("internal error");
+    await click("Submit for approval");
+    await see("New customer submitted");
+    const posts = requests.filter((r) => r.method === "POST");
+    assert.equal(posts.length, 2);
+    for (const { body } of posts) {
+      assert.equal(body.dateFormat, "yyyy-MM-dd");
+      assert.equal(body.activationDate, "2026-12-30");
+    }
+    assert.equal(posts[0].key, posts[1].key, "a retry reuses its idempotency key");
+  });
+});
+
+test("home counts what is waiting and names the oldest request someone else submitted", async () => {
+  const verifier = verifierFor(["request.view", "customer.read"], CHECKER);
+  const store = {
+    list: async (q) => ({ items: q.outcomeStatus ? [] : [queueRow(3, { makerSubject: CHECKER.subject }), queueRow(4)], nextCursor: null })
+  };
+  await withPage({ page: "dashboard", session: CHECKER, api: { customers: customersApi, requests: { verifier, store } } }, async ({ see, el }) => {
+    await see("2 requests are waiting for a decision");
+    await see("You submitted 1 of them, so someone else decides that one.");
+    await see("Mariana Osei");
+    const start = [...el.querySelectorAll("a")].find((a) => a.textContent === "Start with the oldest");
+    assert.equal(start.getAttribute("href"), "/operational-requests/22222222-0000-0000-0000-000000000004");
+  });
+});
+
+test("a savings application reaches the API with its product, date format and evidence", async () => {
+  const created = [];
+  const verifier = verifierFor(["customer.read", "request.create"]);
+  const cbaAdapter = {
+    ...customersApi.cbaAdapter,
+    listSavingsProducts: async () => [{ id: "3", name: "Goal saver", short_name: "GOAL", currency: "KES", is_active: true, activation_policy: "approval_required", source }],
+    checkSavingsEligibility: async () => ({ eligible: true, reason_code: "eligible", source })
+  };
+  const api = {
+    customers: { verifier, cbaAdapter },
+    savingsProducts: { verifier, cbaAdapter },
+    savingsCommands: {
+      verifier,
+      service: {
+        create: async (_principal, _tenant, input) => {
+          created.push(input);
+          return { ok: true, replayed: false, state: { requestId: REQUEST_ID, status: "PENDING_APPROVAL", version: 0, createdAt: AT } };
+        }
+      }
+    }
+  };
+  await withPage({ page: "customers/[customerId]/savings-applications/create", params: { customerId: "1001" }, api }, async ({ see, fill, click }) => {
+    await see("Goal saver");
+    await fill("#productId", "3");
+    await see("This customer may apply.");
+    await fill("#submittedOnDate", "2026-12-30");
+    await fill("#reason_code", "new_savings_account");
+    await fill("#evidence_reference", "DOC-1");
+    await click("Submit for approval");
+    await see("Savings application submitted");
+  });
+  assert.equal(created.length, 1);
+  assert.equal(created[0].customerId, "1001");
+  assert.equal(created[0].commandPayload.product_id, 3);
+  assert.equal(created[0].commandPayload.date_format, "yyyy-MM-dd");
+  assert.equal(created[0].commandPayload.submitted_on_date, "2026-12-30");
 });

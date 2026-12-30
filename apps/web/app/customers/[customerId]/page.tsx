@@ -1,283 +1,159 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter, useParams } from "next/navigation";
+// One customer: who they are, their accounts, and every request about them.
+
 import Link from "next/link";
-import { useAuth } from "@/components/auth-provider";
-import { readCustomer, type CustomerDetail } from "@/lib/api";
+import { useParams } from "next/navigation";
 
-export default function CustomerDetailPage() {
-  const { isAuthenticated } = useAuth();
-  const router = useRouter();
-  const params = useParams();
-  const customerId = params.customerId as string | undefined;
+import { useLoad, useStaff } from "@/components/hooks";
+import { Alert, Pair, Sign, requestState } from "@/components/ui";
+import {
+  listCustomerAccounts,
+  listOperationalRequests,
+  readCustomer,
+  requestTypeLabel,
+  type AccountSummary,
+  type CustomerDetail,
+  type OperationalRequestQueueItem,
+} from "@/lib/api";
+import { masked, when, words } from "@/lib/format";
 
-  if (!isAuthenticated) {
-    router.push("/login");
-    return null;
+/** The API lists oldest first; read a customer's whole history, up to this many. */
+const REQUESTS_MAX = 500;
+
+async function customerRequests(tenantId: string, customerId: string) {
+  const items: OperationalRequestQueueItem[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await listOperationalRequests(tenantId, { customer_reference: customerId, limit: 100, cursor });
+    items.push(...page.items);
+    cursor = page.next_cursor ?? undefined;
+  } while (cursor && items.length < REQUESTS_MAX);
+  return { items: items.reverse(), complete: !cursor };
+}
+
+function Accounts({ customerId }: { customerId: string }) {
+  const { data, loading, error } = useLoad<AccountSummary[]>(customerId, () => listCustomerAccounts(customerId), "The accounts could not be loaded.");
+  return (
+    <section id="accounts">
+      <h2>Accounts</h2>
+      {loading && <p className="muted" style={{ marginTop: 12 }}>Loading accounts…</p>}
+      {error && <Alert>{error}</Alert>}
+      {data?.length === 0 && <p className="muted" style={{ marginTop: 12 }}>No accounts yet.</p>}
+      {data && data.length > 0 && (
+        <>
+          <div className="table-scroll">
+            <table className="table">
+              <thead><tr><th scope="col">Product</th><th scope="col">Number</th><th scope="col">Currency</th><th scope="col">Status</th></tr></thead>
+              <tbody>
+                {data.map((a) => (
+                  <tr key={a.id}>
+                    <th scope="row">{a.product_name ?? "Account"}</th>
+                    <td className="mono">{masked(a.masked_account_number)}</td>
+                    <td>{a.currency ?? "Not given"}</td>
+                    <td>{a.status ? words(a.status) : "Not given"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="muted small" style={{ marginTop: 14 }}>From the core banking system, read {when(data[0].source.as_of)}.</p>
+        </>
+      )}
+    </section>
+  );
+}
+
+function Requests({ tenantId, customerId }: { tenantId: string; customerId: string }) {
+  const { data, loading, error } = useLoad(
+    `${tenantId}/${customerId}`,
+    () => customerRequests(tenantId, customerId),
+    "The requests could not be loaded."
+  );
+  return (
+    <section id="requests" className="side">
+      <h2>Requests</h2>
+      {loading && <p className="muted" style={{ marginTop: 12 }}>Loading requests…</p>}
+      {error && <Alert>{error}</Alert>}
+      {data?.items.length === 0 && <p className="muted" style={{ marginTop: 12 }}>No requests about this customer yet.</p>}
+      {data?.items.map((r) => (
+        <div key={r.id} className="request-line">
+          <Sign status={r.status} size={24} />
+          <div>
+            <Link href={`/operational-requests/${r.id}`}>{requestTypeLabel(r.request_type)}</Link>
+            <div className="muted small">{requestState(r.status, r.outcome_status)}, {when(r.updated_at)}</div>
+          </div>
+        </div>
+      ))}
+      {data && !data.complete && <p className="muted small" style={{ marginTop: 12 }}>Only the first {REQUESTS_MAX} requests are shown.</p>}
+      {data && data.items.length > 0 && (
+        <p className="muted small" style={{ marginTop: 14 }}>A full square means two people signed. An empty half has no approval.</p>
+      )}
+    </section>
+  );
+}
+
+export default function CustomerPage() {
+  const { tenantId } = useStaff();
+  const customerId = useParams().customerId as string;
+  const { data: customer, loading, error, status } = useLoad<CustomerDetail>(
+    tenantId === null ? null : customerId,
+    () => readCustomer(customerId),
+    "This customer could not be loaded."
+  );
+  if (tenantId === null) return null;
+
+  const back = <Link href="/customers" className="back">Back to search</Link>;
+  if (loading) return <div className="page">{back}<p className="muted">Loading customer…</p></div>;
+  if (status === 404) {
+    return <div className="page">{back}<h1>Customer not found</h1><p className="muted">There is no customer with number {customerId}.</p></div>;
   }
+  if (customer === null) return <div className="page">{back}<Alert>{error}</Alert></div>;
 
-  const [customer, setCustomer] = useState<CustomerDetail | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [notFound, setNotFound] = useState(false);
-
-  useEffect(() => {
-    if (!customerId) {
-      setError("Missing customer ID.");
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    setNotFound(false);
-    readCustomer(customerId).then(
-      (detail) => {
-        setCustomer(detail);
-        setLoading(false);
-      },
-      (err) => {
-        setLoading(false);
-        if ((err as { status?: number }).status === 401) {
-          router.push("/login");
-          return;
-        }
-        if ((err as { status?: number }).status === 404) {
-          setNotFound(true);
-          return;
-        }
-        setError(err instanceof Error ? err.message : "Failed to load customer.");
-      }
-    );
-  }, [customerId, router]);
-
-  if (loading) {
-    return (
-      <div style={{ maxWidth: "900", margin: "0 auto", padding: "0 1rem 3rem" }}>
-        <p style={{ color: "#6b7280" }}>Loading customer…</p>
-      </div>
-    );
-  }
-
-  if (notFound) {
-    return (
-      <div style={{ maxWidth: "900", margin: "0 auto", padding: "0 1rem 3rem" }}>
-        <h1 style={{ fontSize: "1.5rem" }}>Customer not found</h1>
-        <p style={{ color: "#6b7280" }}>
-          No customer with ID{" "}
-          <code
-            style={{
-              background: "#f3f4f6",
-              padding: "0.1rem 0.4rem",
-              borderRadius: "0.25rem",
-            }}
-          >
-            {customerId}
-          </code>
-          was found.
-        </p>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div style={{ maxWidth: "900", margin: "0 auto", padding: "0 1rem 3rem" }}>
-        <div
-          style={{
-            background: "#fef2f2",
-            border: "1px solid #fee2e2",
-            color: "#991b1b",
-            padding: "0.75rem",
-            borderRadius: "0.375rem",
-            marginBottom: "1rem",
-          }}
-        >
-          {error}
+  const base = `/customers/${encodeURIComponent(customer.id)}`;
+  return (
+    <div className="page">
+      {back}
+      <div className="head">
+        <div>
+          <h1>{customer.display_name}</h1>
+          <p className="muted" style={{ marginTop: 6 }}>
+            {customer.status ? `${words(customer.status)} customer` : "Customer"}, number <span className="mono">{customer.id}</span>
+          </p>
+        </div>
+        <div className="row">
+          <Link href={`${base}/phone-change-requests/create`} className="btn">Change phone number</Link>
+          <Link href={`${base}/savings-applications/create`} className="btn">Apply for savings</Link>
+          <Link href={`/cases/create?customer=${encodeURIComponent(customer.id)}`} className="btn primary">Open a case</Link>
         </div>
       </div>
-    );
-  }
 
-  if (!customer) {
-    return null;
-  }
+      {customer.source.stale && (
+        <Alert>These details are from {when(customer.source.as_of)} and may be out of date.</Alert>
+      )}
 
-  return (
-    <div style={{ maxWidth: "900", margin: "0 auto", padding: "0 1rem 3rem" }}>
-      <nav style={{ marginBottom: "1.5rem" }}>
-        <Link
-          href="/customers"
-          style={{ color: "#2563eb", textDecoration: "none", fontSize: "0.95rem" }}
-        >
-          ← Back to search
-        </Link>
-        <span style={{ marginLeft: "0.5rem", color: "#6b7280" }}>·</span>
-        <Link
-          href={`/customers/${customer.id}/accounts`}
-          style={{ color: "#2563eb", textDecoration: "none", fontSize: "0.95rem" }}
-        >
-          Linked accounts
-        </Link>
-        <span style={{ marginLeft: "0.5rem", color: "#6b7280" }}>·</span>
-        <Link
-          href={`/customers/${customer.id}/phone-change-requests/create`}
-          style={{ color: "#2563eb", textDecoration: "none", fontSize: "0.95rem" }}
-        >
-          Request phone change
-        </Link>
-        <span style={{ marginLeft: "0.5rem", color: "#6b7280" }}>·</span>
-        <Link
-          href={`/customers/${customer.id}/savings-applications/create`}
-          style={{ color: "#2563eb", textDecoration: "none", fontSize: "0.95rem" }}
-        >
-          Apply for savings account
-        </Link>
-        <span style={{ marginLeft: "0.5rem", color: "#6b7280" }}>·</span>
-        <Link
-          href={`/customers/${customer.id}/savings-applications`}
-          style={{ color: "#2563eb", textDecoration: "none", fontSize: "0.95rem" }}
-        >
-          Savings applications
-        </Link>
-      </nav>
-
-      <h1 style={{ fontSize: "1.75rem", marginBottom: "0.25rem" }}>
-        {customer.display_name}
-      </h1>
-      <p style={{ color: "#6b7280", marginBottom: "1.5rem" }}>
-        Customer ID:{" "}
-        <code
-          style={{
-            background: "#f3f4f6",
-            padding: "0.1rem 0.4rem",
-            borderRadius: "0.25rem",
-          }}
-        >
-          {customer.id}
-        </code>
-      </p>
-
-      <section style={{ marginBottom: "1.5rem" }}>
-        <h2
-          style={{ fontSize: "1.125rem", marginBottom: "0.5rem", fontWeight: 600 }}
-        >
-          Source attribution
-        </h2>
-        <dl
-          style={{
-            display: "grid",
-            gridTemplateColumns: "140px 1fr",
-            gap: "0.5rem",
-          }}
-        >
-          <dt style={{ color: "#6b7280", fontSize: "0.875rem" }}>System</dt>
-          <dd style={{ fontSize: "0.95rem" }}>{customer.source.system}</dd>
-          <dt style={{ color: "#6b7280", fontSize: "0.875rem" }}>Observed at</dt>
-          <dd style={{ fontSize: "0.95rem" }}>{customer.source.as_of}</dd>
-          {customer.source.stale && (
-            <>
-              <dt style={{ color: "#6b7280", fontSize: "0.875rem" }}>
-                Freshness
-              </dt>
-              <dd
-                style={{
-                  color: "#991b1b",
-                  fontSize: "0.9rem",
-                  fontWeight: 500,
-                }}
-              >
-                Stale
-              </dd>
-            </>
+      <div className="profile">
+        <div className="wide">
+          <Accounts customerId={customer.id} />
+          {(customer.identifiers?.length ?? 0) > 0 && (
+            <section className="section">
+              <h2>Identifiers</h2>
+              <dl className="pairs">
+                {customer.identifiers?.map((i) => (
+                  <Pair key={`${i.type}-${i.masked_value}`} label={words(i.type)}><span className="mono">{masked(i.masked_value)}</span></Pair>
+                ))}
+              </dl>
+            </section>
           )}
-        </dl>
-      </section>
-
-      {customer.status && (
-        <section style={{ marginBottom: "1.5rem" }}>
-          <h2
-            style={{ fontSize: "1.125rem", marginBottom: "0.5rem", fontWeight: 600 }}
-          >
-            Status
-          </h2>
-          <p style={{ fontSize: "0.95rem", color: "#374151" }}>
-            {customer.status}
-          </p>
-        </section>
-      )}
-
-      {customer.operational_context && customer.operational_context.length > 0 && (
-        <section style={{ marginBottom: "1.5rem" }}>
-          <h2
-            style={{ fontSize: "1.125rem", marginBottom: "0.5rem", fontWeight: 600 }}
-          >
-            Operational context
-          </h2>
-          <ul
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              gap: "0.5rem",
-              listStyle: "none",
-              padding: 0,
-              margin: 0,
-            }}
-          >
-            {customer.operational_context.map((ctx) => (
-              <li
-                key={ctx}
-                style={{
-                  background: "#e5e7eb",
-                  color: "#111827",
-                  padding: "0.25rem 0.6rem",
-                  borderRadius: "0.375rem",
-                  fontSize: "0.875rem",
-                }}
-              >
-                {ctx}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {customer.identifiers && customer.identifiers.length > 0 && (
-        <section>
-          <h2
-            style={{ fontSize: "1.125rem", marginBottom: "0.5rem", fontWeight: 600 }}
-          >
-            Identifiers
-          </h2>
-          <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
-            {customer.identifiers.map((id) => (
-              <li
-                key={`${id.type}-${id.masked_value}`}
-                style={{ marginBottom: "0.375rem" }}
-              >
-                <span
-                  style={{
-                    display: "inline-block",
-                    minWidth: 100,
-                    color: "#6b7280",
-                    fontSize: "0.875rem",
-                  }}
-                >
-                  {id.type}
-                </span>
-                <span
-                  style={{
-                    fontFamily: "ui-monospace, SFMono-Regular, monospace",
-                    fontSize: "0.9rem",
-                  }}
-                >
-                  {id.masked_value}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+          {(customer.operational_context?.length ?? 0) > 0 && (
+            <section className="section">
+              <h2>Notes from the core banking system</h2>
+              <p style={{ marginTop: 10 }}>{customer.operational_context?.join(", ")}</p>
+            </section>
+          )}
+        </div>
+        <Requests tenantId={tenantId} customerId={customer.id} />
+      </div>
     </div>
   );
 }

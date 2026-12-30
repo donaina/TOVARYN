@@ -5,6 +5,7 @@
 // that disagrees with the API's response shape fails here, not in front of staff.
 // Only the edges are faked: the browser DOM, the session, and the data stores.
 
+import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -36,7 +37,16 @@ const STUBS = {
     export const redirect = (to) => { globalThis.__nav.pushed.push(to); };`
 };
 
+/** The layouts Next.js would put around a page, outermost first. */
+function layoutsOf(page) {
+  const parts = page.split("/");
+  return parts
+    .map((_, i) => path.join(WEB, "app", ...parts.slice(0, i + 1), "layout.tsx"))
+    .filter((file) => existsSync(file));
+}
+
 async function bundle(page, outfile) {
+  const layouts = layoutsOf(page);
   await build({
     stdin: {
       contents: `
@@ -45,10 +55,13 @@ async function bundle(page, outfile) {
         import { AuthProvider } from "@/components/auth-provider";
         import { Nav } from "@/components/nav";
         import Page from ${JSON.stringify(path.join(WEB, "app", page, "page.tsx"))};
+        ${layouts.map((file, i) => `import Layout${i} from ${JSON.stringify(file)};`).join("\n")}
+        const layouts = [${layouts.map((_, i) => `Layout${i}`).join(", ")}];
         export { act };
         export function mount(el) {
           const root = createRoot(el);
-          root.render(createElement(AuthProvider, null, createElement(Nav), createElement(Page)));
+          root.render(createElement(AuthProvider, null, createElement(Nav),
+            layouts.reduceRight((inner, Layout) => createElement(Layout, null, inner), createElement(Page))));
           return root;
         }`,
       resolveDir: WEB,
@@ -129,7 +142,7 @@ export async function withPage({ page, params = {}, session = SESSION, api = {} 
     } finally {
       pending--;
     }
-    requests.push({ method: init.method ?? "GET", path: target, status: res.status, body: init.body ? JSON.parse(init.body) : undefined });
+    requests.push({ method: init.method ?? "GET", path: target, status: res.status, key: init.headers?.["Idempotency-Key"], body: init.body ? JSON.parse(init.body) : undefined });
     return res;
   });
 
@@ -160,6 +173,7 @@ export async function withPage({ page, params = {}, session = SESSION, api = {} 
       requests,
       navigated: globalThis.__nav.pushed,
       button,
+      shows: (selector) => until(() => el.querySelector(selector), selector),
       see: (wanted) => until(() => text().includes(wanted), JSON.stringify(wanted)),
       click: async (label) => {
         const target = await until(() => button(label), `button ${label}`);

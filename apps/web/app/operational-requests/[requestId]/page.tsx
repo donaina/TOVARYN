@@ -1,335 +1,286 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import type { CSSProperties, ReactNode } from "react";
-import { useRouter, useParams } from "next/navigation";
 import Link from "next/link";
-import { useAuth } from "@/components/auth-provider";
+import { useParams, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+
+import { useCustomerNames } from "@/components/customer-names";
+import { useAttempt, useLoad, useStaff } from "@/components/hooks";
+import { Alert, Field, Pair, Sign, Tile, errorText, isSignedOut, requestState } from "@/components/ui";
 import {
   REQUEST_TYPES,
-  generateIdempotencyKey,
-  readCustomer,
   getOperationalRequest,
   listSavingsProducts,
   requestTypeLabel,
-  type DecisionReceipt,
   type OperationalRequestDetail,
 } from "@/lib/api";
+import { day, masked, when, words } from "@/lib/format";
+import { useApprovals } from "../approvals";
 
-const page: CSSProperties = { maxWidth: 900, margin: "0 auto", padding: "0 1rem 3rem" };
-const heading: CSSProperties = { fontSize: "1.125rem", marginBottom: "0.5rem", fontWeight: 600 };
-const muted: CSSProperties = { color: "#6b7280", fontSize: "0.875rem" };
-const link: CSSProperties = { color: "#2563eb", textDecoration: "none" };
-
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <>
-      <dt style={muted}>{label}</dt>
-      <dd style={{ margin: 0, fontSize: "0.95rem", overflowWrap: "anywhere" }}>{children}</dd>
-    </>
-  );
+/** What the maker asks for, as one sentence. */
+function statement(request: OperationalRequestDetail, customer: string | null, product: string | null): string {
+  const maker = request.maker.display_name;
+  const { command } = request;
+  if (command && "new_phone_masked" in command) {
+    const last = command.new_phone_masked.replace(/\D/g, "");
+    return `${maker} asks to change ${customer}’s phone number${last ? ` to one ending ${last}` : ""}.`;
+  }
+  if (command && "firstname" in command) {
+    return `${maker} asks to add ${command.firstname} ${command.lastname} as a customer.`;
+  }
+  if (command && "product_id" in command) {
+    return `${maker} asks to apply for ${product ?? `product ${command.product_id}`} for ${customer}.`;
+  }
+  return `${maker} submitted this request.`;
 }
 
-function Rows({ children }: { children: ReactNode }) {
-  return (
-    <dl style={{ display: "grid", gridTemplateColumns: "minmax(110px, 170px) 1fr", gap: "0.5rem", margin: 0 }}>
-      {children}
-    </dl>
-  );
+/** What happened after approval, in words that never claim more than is known. */
+function Outcome({ request }: { request: OperationalRequestDetail }) {
+  if (request.status !== "APPROVED") return null;
+  if (request.outcome_status === "SUCCEEDED") {
+    return <div className="good">The core banking system confirmed this change{request.resolved_at ? ` on ${when(request.resolved_at)}` : ""}.</div>;
+  }
+  if (request.outcome_status === "FAILED") {
+    return <Alert>This was approved but could not be carried out. Submit a new request if it is still needed.</Alert>;
+  }
+  if (request.outcome_status === "UNKNOWN") {
+    return (
+      <div className="notice">
+        <div>
+          <h2>This change is not confirmed</h2>
+          <p>
+            The core banking system did not answer after the change was sent. It may have worked. TOVARYN will not send it
+            again. Check the customer’s record before anyone submits another request.
+          </p>
+        </div>
+      </div>
+    );
+  }
+  return <div className="good">Approved. The change is being sent to the core banking system.</div>;
 }
-
-const when = (value: string) => new Date(value).toLocaleString();
 
 export default function OperationalRequestDetailPage() {
-  const { isAuthenticated, tenantId, subject } = useAuth();
+  const { tenantId, subject } = useStaff();
   const router = useRouter();
-  const params = useParams();
-  const requestId = params.requestId as string | undefined;
+  const requestId = useParams().requestId as string | undefined;
+  const approvals = useApprovals();
+  const attempt = useAttempt();
 
-  const [request, setRequest] = useState<OperationalRequestDetail | null>(null);
-  const [customerName, setCustomerName] = useState<string | null>(null);
-  const [productName, setProductName] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [notFound, setNotFound] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { data: request, loading, error, status, setData } = useLoad<OperationalRequestDetail>(
+    tenantId !== null && requestId ? requestId : null,
+    () => getOperationalRequest(requestId as string),
+    "This request could not be loaded."
+  );
+  const reference = request?.customer_reference ?? null;
+  const customerName = useCustomerNames([reference]);
+  const [product, setProduct] = useState<{ id: number; name: string } | null>(null);
 
-  const [decisionNote, setDecisionNote] = useState("");
+  const [note, setNote] = useState("");
   const [deciding, setDeciding] = useState<"approve" | "reject" | null>(null);
-  const [result, setResult] = useState<{ action: "approve" | "reject"; receipt: DecisionReceipt } | null>(null);
+  const [decision, setDecision] = useState<"approve" | "reject" | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isAuthenticated || tenantId === null) {
-      router.push("/login");
-      return;
-    }
-    if (!requestId) {
-      setError("Missing request ID.");
-      setLoading(false);
-      return;
-    }
-    let current = true;
-    setLoading(true);
-    setError(null);
-    setNotFound(false);
-    setCustomerName(null);
-    setProductName(null);
+    setNote("");
+    setDecision(null);
+    setProblem(null);
+  }, [requestId]);
 
-    getOperationalRequest(requestId).then(
-      (detail) => {
-        if (!current) return;
-        setRequest(detail);
-        setLoading(false);
-        // Names help the checker, but the references alone are enough to go on.
-        if (detail.customer_reference) {
-          readCustomer(detail.customer_reference).then(
-            (customer) => { if (current) setCustomerName(customer.display_name); },
-            () => {}
-          );
-        }
-        const command = detail.command;
-        if (command && "product_id" in command) {
-          listSavingsProducts().then(
-            (products) => {
-              if (current) setProductName(products.find((p) => p.id === command.product_id)?.name ?? null);
-            },
-            () => {}
-          );
-        }
+  // The name helps the checker, but the product number alone is enough to go on.
+  const productId = request?.command && "product_id" in request.command ? request.command.product_id : null;
+  useEffect(() => {
+    if (productId === null) return;
+    let current = true;
+    listSavingsProducts().then(
+      (list) => {
+        const found = list.find((p) => p.id === productId);
+        if (current && found) setProduct({ id: productId, name: found.name });
       },
-      (err) => {
-        if (!current) return;
-        setLoading(false);
-        const status = (err as { status?: number }).status;
-        if (status === 401) {
-          router.push("/login");
-          return;
-        }
-        if (status === 404) {
-          setNotFound(true);
-          return;
-        }
-        setError(err instanceof Error ? err.message : "Failed to load request.");
-      }
+      () => {}
     );
     return () => { current = false; };
-  }, [requestId, router, isAuthenticated, tenantId]);
+  }, [productId]);
 
-  const back = (
-    <nav style={{ marginBottom: "1.5rem" }}>
-      <Link href="/operational-requests" style={link}>← Back to queue</Link>
-    </nav>
-  );
-  const errorBox = error && (
-    <div
-      role="alert"
-      style={{
-        background: "#fef2f2",
-        border: "1px solid #fee2e2",
-        color: "#991b1b",
-        padding: "0.75rem",
-        borderRadius: "0.375rem",
-        marginBottom: "1rem",
-      }}
-    >
-      {error}
-    </div>
-  );
-
-  if (loading) return <div style={page}><p style={muted}>Loading request…</p></div>;
-
-  if (notFound) {
-    return (
-      <div style={page}>
-        {back}
-        <h1 style={{ fontSize: "1.5rem" }}>Request not found</h1>
-        <p style={muted}>There is no request with ID {requestId}.</p>
-      </div>
+  const page = (content: React.ReactNode) => {
+    const body = (
+      <>
+        <Link href="/operational-requests" className={approvals ? "back phone-only" : "back"}>Back to approvals</Link>
+        {content}
+      </>
     );
-  }
+    return approvals ? <article>{body}</article> : <article className="page">{body}</article>;
+  };
 
-  if (!request) return <div style={page}>{back}{errorBox}</div>;
+  if (tenantId === null) return null;
+  if (loading) return page(<p className="muted">Loading request…</p>);
+  if (status === 404) return page(<><h1>Request not found</h1><p className="muted">There is no request with ID {requestId}.</p></>);
+  if (request === null) return page(<Alert>{error ?? "Missing request ID."}</Alert>);
 
-  if (result) {
-    return (
-      <div style={page}>
-        {back}
-        <h1 style={{ fontSize: "1.75rem", marginBottom: "0.25rem" }}>
-          {result.action === "approve" ? "Request approved" : "Request rejected"}
-        </h1>
-        <p style={{ ...muted, marginBottom: "1.5rem" }}>{requestTypeLabel(request.request_type)}</p>
-        {result.action === "approve" && (
-          <p>The change has been approved but may not have been carried out yet. Reopen this request to check its outcome.</p>
-        )}
-        <Rows>
-          <Row label="Request ID">{result.receipt.request_id}</Row>
-          {result.receipt.operation_id && <Row label="Operation ID">{result.receipt.operation_id}</Row>}
-          <Row label="Your note">{decisionNote}</Row>
-        </Rows>
-      </div>
-    );
-  }
-
-  const command = request.command;
+  const { command } = request;
   const type = REQUEST_TYPES[request.request_type];
-  const customer = request.customer_reference;
+  const customer = reference === null ? null : (customerName[reference] ?? `customer ${reference}`);
+  const productName = product !== null && product.id === productId ? product.name : null;
+  const mine = request.maker.subject === subject;
+  const waiting = request.status === "PENDING_APPROVAL";
+  const due = approvals?.items.find((i) => i.id === request.id)?.sla_due_at;
+  const next = approvals?.nextAfter(request.id) ?? null;
 
   // Why this person cannot decide, or null when they can.
   let blocked: string | null = null;
-  if (request.status !== "PENDING_APPROVAL") {
-    blocked = "This request has already been decided or withdrawn.";
-  } else if (request.maker.subject === subject) {
-    blocked = "You submitted this request, so someone else must decide it.";
-  } else if (type === undefined) {
-    blocked = "This type of request cannot be decided here.";
-  } else if (command === undefined) {
-    blocked = "You do not have access to the customer details, so you cannot decide this request.";
-  }
+  if (mine) blocked = "You submitted this request, so someone else must decide it.";
+  else if (type === undefined) blocked = "This type of request cannot be decided here.";
+  else if (command === undefined) blocked = "You do not have access to the customer details, so you cannot decide this request.";
+
+  const reload = () => getOperationalRequest(request.id).then(setData, () => {});
 
   const decide = (action: "approve" | "reject") => {
     if (type === undefined) return;
-    if (!decisionNote.trim()) {
-      setError("A decision note is required.");
+    const decision_note = note.trim();
+    if (!decision_note) {
+      setProblem("Say why you are approving or rejecting first.");
       return;
     }
-    setError(null);
+    setProblem(null);
     setDeciding(action);
-    type[action](
-      request.id,
-      { expected_version: request.version, decision_note: decisionNote.trim() },
-      generateIdempotencyKey()
-    ).then(
-      (receipt) => {
+    const body = { expected_version: request.version, decision_note };
+    type[action](request.id, body, attempt.keyFor([request.id, action, body])).then(
+      () => {
+        attempt.done();
         setDeciding(null);
-        setResult({ action, receipt });
+        setDecision(action);
+        approvals?.markDecided(request.id, action === "approve" ? "APPROVED" : "REJECTED");
       },
       (err) => {
         setDeciding(null);
-        if ((err as { status?: number }).status === 401) {
+        if (isSignedOut(err)) {
           router.push("/login");
           return;
         }
-        setError(err instanceof Error ? err.message : `Failed to ${action} the request.`);
+        if ((err as { code?: string }).code === "BANKOS_RESOURCE_VERSION_CONFLICT") {
+          setProblem("Someone else changed this request. It has been reloaded; check it and try again.");
+          void reload();
+          return;
+        }
+        setProblem(errorText(err, "Your decision was not saved. Try again."));
       }
     );
   };
 
-  return (
-    <div style={page}>
-      {back}
-      <h1 style={{ fontSize: "1.75rem", marginBottom: "0.25rem" }}>{requestTypeLabel(request.request_type)}</h1>
-      <p style={{ ...muted, marginBottom: "1.5rem" }}>
-        Submitted by {request.maker.display_name} on {when(request.created_at)}
+  const signed = decision === null ? request.status : decision === "approve" ? "APPROVED" : "REJECTED";
+
+  return page(
+    <>
+      <p className="muted" style={{ fontSize: 15 }}>
+        {requestTypeLabel(request.request_type)}, submitted {when(request.created_at)}
+        {waiting && due ? `. Decide by ${when(due)}` : ""}
       </p>
+      <h2 className="statement">{statement(request, customer, productName)}</h2>
 
-      {errorBox}
+      {decision === null && !waiting && (
+        <p className="muted" style={{ marginTop: 14 }}>{requestState(request.status, request.outcome_status)}</p>
+      )}
+      {decision === null && <Outcome request={request} />}
 
-      <section style={{ marginBottom: "1.5rem" }}>
-        <h2 style={heading}>What will change</h2>
-        {command === undefined && <p style={muted}>You do not have access to the customer details.</p>}
+      <dl className="tiles">
+        {command === undefined && <Tile label="Customer details">You do not have access to them</Tile>}
         {command === null && (
-          <p>The details of this change were not recorded, so it cannot be carried out. You can only reject it.</p>
+          <Tile label="Details">Not recorded, so this cannot be carried out. You can only reject it.</Tile>
         )}
-        {command !== undefined && (
-          <Rows>
-            {customer && (
-              <Row label="Customer">
-                <Link href={`/customers/${encodeURIComponent(customer)}`} style={link}>
-                  {customerName ? `${customerName} (${customer})` : customer}
-                </Link>
-              </Row>
-            )}
-            {command && "new_phone_masked" in command && (
-              <Row label="New phone number">{command.new_phone_masked}</Row>
-            )}
-            {command && "firstname" in command && (
-              <>
-                <Row label="Name">{command.firstname} {command.lastname}</Row>
-                <Row label="Active on creation">{command.active ? "Yes" : "No"}</Row>
-                <Row label="Activation date">{command.activation_date}</Row>
-                <Row label="Office ID">{command.office_id}</Row>
-                <Row label="Legal form ID">{command.legal_form_id}</Row>
-              </>
-            )}
-            {command && "product_id" in command && (
-              <>
-                <Row label="Product">
-                  {productName ? `${productName} (${command.product_id})` : command.product_id}
-                </Row>
-                <Row label="Application date">{command.submitted_on_date}</Row>
-              </>
-            )}
-            <Row label="Evidence reference">{request.evidence_reference ?? "None"}</Row>
-          </Rows>
+        {command && "new_phone_masked" in command && (
+          <Tile label="New phone number" isNew>{masked(command.new_phone_masked)}</Tile>
         )}
-      </section>
-
-      <section style={{ marginBottom: "1.5rem" }}>
-        <h2 style={heading}>Progress</h2>
-        <Rows>
-          <Row label="Status">{request.status}</Row>
-          <Row label="Outcome">{request.outcome_status}</Row>
-          <Row label="Last updated">{when(request.updated_at)}</Row>
-          {request.resolved_at && <Row label="Resolved">{when(request.resolved_at)}</Row>}
-          <Row label="Request ID">{request.id}</Row>
-          {request.operation_id && <Row label="Operation ID">{request.operation_id}</Row>}
-          {request.external_reference && <Row label="External reference">{request.external_reference}</Row>}
-        </Rows>
-      </section>
-
-      <section>
-        <h2 style={heading}>Decision</h2>
-        {blocked !== null ? (
-          <p style={muted}>{blocked}</p>
-        ) : (
+        {command && "firstname" in command && (
           <>
-            <label htmlFor="decision_note" style={{ display: "block", fontSize: "0.875rem", fontWeight: 500 }}>
-              Decision note
-            </label>
-            <textarea
-              id="decision_note"
-              value={decisionNote}
-              onChange={(e) => setDecisionNote(e.target.value)}
-              disabled={deciding !== null}
-              rows={3}
-              style={{
-                width: "100%",
-                padding: "0.5rem",
-                border: "1px solid #d1d5db",
-                borderRadius: "0.375rem",
-                fontSize: "0.95rem",
-                boxSizing: "border-box",
-              }}
-            />
-            <p style={muted}>Say why you approve or reject. Leave out customer details.</p>
-            <div style={{ display: "flex", gap: "0.75rem", marginTop: "0.75rem" }}>
-              {(["approve", "reject"] as const).map((action) => {
-                const disabled = deciding !== null || (action === "approve" && command === null);
-                return (
-                  <button
-                    key={action}
-                    type="button"
-                    onClick={() => decide(action)}
-                    disabled={disabled}
-                    style={{
-                      background: disabled ? "#9ca3af" : action === "approve" ? "#15803d" : "#dc2626",
-                      color: "#ffffff",
-                      border: "none",
-                      padding: "0.6rem 1.25rem",
-                      borderRadius: "0.375rem",
-                      fontSize: "0.95rem",
-                      cursor: disabled ? "not-allowed" : "pointer",
-                    }}
-                  >
-                    {action === "approve"
-                      ? deciding === "approve" ? "Approving…" : "Approve"
-                      : deciding === "reject" ? "Rejecting…" : "Reject"}
-                  </button>
-                );
-              })}
-            </div>
+            <Tile label="New customer" isNew>{command.firstname} {command.lastname}</Tile>
+            <Tile label="Active from">{command.active ? day(command.activation_date) : "Not active yet"}</Tile>
+            <Tile label="Office">{command.office_id}</Tile>
+            <Tile label="Legal form">{command.legal_form_id}</Tile>
           </>
         )}
-      </section>
-    </div>
+        {command && "product_id" in command && (
+          <>
+            <Tile label="Savings product" isNew>{productName ? `${productName} (${command.product_id})` : command.product_id}</Tile>
+            <Tile label="Application date">{day(command.submitted_on_date)}</Tile>
+          </>
+        )}
+        {reference !== null && (
+          <Tile label="Customer">
+            <Link href={`/customers/${encodeURIComponent(reference)}`}>
+              {customerName[reference] ? `${customerName[reference]} (${reference})` : reference}
+            </Link>
+          </Tile>
+        )}
+        <Tile label="Evidence">{request.evidence_reference ?? "None"}</Tile>
+      </dl>
+
+      {(waiting || decision !== null) && (
+        <section className="decision" aria-label="Your decision">
+          <div className="signers">
+            <Sign status={signed} size={84} />
+            <dl>
+              <dt>Submitted by</dt>
+              <dd>{request.maker.display_name}{mine ? " (you)" : ""}</dd>
+              <dt>{decision === null ? "Second person" : words(signed)}</dt>
+              <dd>{decision === null ? (blocked === null ? "Waiting for you" : "Waiting") : "By you"}</dd>
+            </dl>
+          </div>
+          <div className="decide">
+            {decision !== null ? (
+              <div role="status">
+                <h3>{decision === "approve" ? "Request approved" : "Request rejected"}</h3>
+                <p>
+                  {decision === "approve"
+                    ? "The change is being sent to the core banking system. It is not done until that system confirms it."
+                    : "Nothing will be changed. Your note is kept with the request."}
+                </p>
+                <div className="row">
+                  {next !== null && <Link href={`/operational-requests/${next}`} className="btn primary">Next request</Link>}
+                  {decision === "approve" && (
+                    <button type="button" className="btn on-dark" onClick={() => void reload().then(() => setDecision(null))}>
+                      Check the outcome
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : blocked !== null ? (
+              <p>{blocked}</p>
+            ) : (
+              <>
+                {problem && <Alert>{problem}</Alert>}
+                <div className="on-dark-field">
+                  <Field
+                    id="decision_note"
+                    label="Why are you approving or rejecting?"
+                    value={note}
+                    onChange={setNote}
+                    rows={2}
+                    disabled={deciding !== null}
+                    hint="Leave out customer details. This note is kept in the audit record."
+                  />
+                </div>
+                <div className="row">
+                  <button type="button" className="btn primary" disabled={deciding !== null || command === null} onClick={() => decide("approve")}>
+                    {deciding === "approve" ? "Approving…" : "Approve request"}
+                  </button>
+                  <button type="button" className="btn on-dark" disabled={deciding !== null} onClick={() => decide("reject")}>
+                    {deciding === "reject" ? "Rejecting…" : "Reject"}
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </section>
+      )}
+
+      <details style={{ marginTop: 20 }}>
+        <summary>Reference numbers</summary>
+        <dl className="pairs">
+          <Pair label="Request ID"><span className="mono">{request.id}</span></Pair>
+          {request.operation_id && <Pair label="Operation ID"><span className="mono">{request.operation_id}</span></Pair>}
+          {request.external_reference && <Pair label="Core banking reference"><span className="mono">{request.external_reference}</span></Pair>}
+          <Pair label="Last updated">{when(request.updated_at)}</Pair>
+        </dl>
+      </details>
+    </>
   );
 }

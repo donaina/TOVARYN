@@ -60,15 +60,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // institution stops here: every page needs one, and none may be assumed.
   let content = children;
   if (session === null) {
-    content = <p style={{ color: "#6b7280" }}>Loading…</p>;
+    content = <p className="page muted">Loading…</p>;
   } else if (value.isAuthenticated && value.tenantId === null) {
     content = (
-      <main>
-        <h1 style={{ fontSize: "1.5rem" }}>No institution on this account</h1>
-        <p>Your sign-in worked, but this account is not linked to an institution. Ask an administrator to fix it.</p>
-        <button type="button" onClick={submitLogout}>
-          Log out
-        </button>
+      <main className="page narrow">
+        <h1>No institution on this account</h1>
+        <p style={{ margin: "12px 0 24px" }}>
+          Your sign-in worked, but this account is not linked to an institution. Ask an administrator to fix it.
+        </p>
+        <button type="button" className="btn" onClick={submitLogout}>Sign out</button>
       </main>
     );
   }
