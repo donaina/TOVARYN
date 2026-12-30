@@ -26,7 +26,6 @@ through to the core. The savings form could not be sent before #173.
 | Current phone number beside the new one | Nothing | The adapter must read it, masked, after a contract probe |
 | Office and legal form | Typed as numbers | Lists read from the core banking system |
 | Reason codes | Typed | A list per institution |
-| Notifications | Route and worker | The screen |
 
 Built in issue #179: withdraw and assign with a staff list, the reason on a
 request, a customer's cases, and buttons that follow the person's permissions.
@@ -35,6 +34,9 @@ provider holds the roles.
 
 Built in issue #181: checking and settling an unconfirmed change on its request,
 and the audit trail screen.
+
+Built in issue #183: the notifications list, read only. Sending from a screen waits
+for the recipient and consent policy (D16).
 
 ## 3. Technical follow-ups
 

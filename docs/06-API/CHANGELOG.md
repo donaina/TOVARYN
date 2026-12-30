@@ -1,5 +1,12 @@
 # TOVARYN API Changelog
 
+## mvp-read-and-status 0.14.0-draft — 2026-12-30
+
+Added `GET /api/v1/tenants/{tenantId}/notifications` (issue #183): newest first,
+paged, filtered by `status` or `business_reference_id`, behind
+`notification.view`. Same body as the single read, so the address stays masked
+and the variable values and message text are never returned.
+
 ## mvp-read-and-status 0.13.0-draft — 2026-12-30
 
 Staff can settle a change the core banking system never confirmed (issue #181).

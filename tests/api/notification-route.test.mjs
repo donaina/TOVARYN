@@ -67,7 +67,7 @@ function view(overrides = {}) {
 }
 
 function fakeService(overrides = {}) {
-  const calls = { create: [], get: [] };
+  const calls = { create: [], get: [], list: [] };
   const service = {
     create: async (...args) => {
       calls.create.push(args);
@@ -76,6 +76,10 @@ function fakeService(overrides = {}) {
     get: async (...args) => {
       calls.get.push(args);
       return overrides.get === undefined ? view() : overrides.get;
+    },
+    list: async (query) => {
+      calls.list.push(query);
+      return overrides.list ?? { views: [view()], nextCursor: null };
     },
     recordReceipt: async () => {
       throw new Error("recordReceipt is not exposed over HTTP in B27a");
@@ -382,4 +386,41 @@ test("the read model exposes delivery history and the receipt without contact da
     const serialized = JSON.stringify(payload);
     assert.doesNotMatch(serialized, /synthetic\.customer@example\.test/);
   });
+});
+
+// ── List (issue #183) ────────────────────────────────────────────────────────
+
+test("listing notifications needs notification.view and the caller's own institution", async () => {
+  for (const [who, tenant] of [[principal({ permissions: ["notification.send"] }), TENANT], [principal(), OTHER_TENANT]]) {
+    const { service, calls } = fakeService();
+    await withServer(service, { verify: async () => who }, async (base) => {
+      assert.equal((await fetch(notificationsUrl(base, tenant), { headers: auth() })).status, 403);
+      assert.equal((await fetch(notificationsUrl(base, tenant))).status, 401);
+    });
+    assert.equal(calls.list.length, 0);
+  }
+});
+
+test("the list passes its filters on, pages, and shows no contact data or message values", async () => {
+  const { service, calls } = fakeService({ list: { views: [view()], nextCursor: { createdAt: AT, id: NOTIFICATION_ID } } });
+  await withServer(service, { verify: async () => principal() }, async (base) => {
+    const first = await (await fetch(`${notificationsUrl(base)}?status=FAILED&business_reference_id=${REQUEST_ID}&limit=1`, { headers: auth() })).json();
+    assert.equal(first.data[0].recipient_masked, "s***@example.test");
+    assert.equal("variables" in first.data[0] || "recipient_reference" in first.data[0], false);
+    assert.equal(first.page.has_more, true);
+    const next = await fetch(`${notificationsUrl(base)}?cursor=${first.page.next_cursor}`, { headers: auth() });
+    assert.equal(next.status, 200);
+  });
+  assert.deepEqual(calls.list[0], { tenantId: TENANT, limit: 1, cursor: null, status: "FAILED", businessReferenceId: REQUEST_ID });
+  assert.deepEqual(calls.list[1], { tenantId: TENANT, limit: 50, cursor: { createdAt: AT, id: NOTIFICATION_ID } });
+});
+
+test("the list refuses unknown and malformed filters", async () => {
+  const { service, calls } = fakeService();
+  await withServer(service, { verify: async () => principal() }, async (base) => {
+    for (const bad of ["status=LOST", "limit=0", "limit=201", "limit=x", "cursor=nope", "business_reference_id=1", "recipient=a", "status=FAILED&status=QUEUED"]) {
+      assert.equal((await fetch(`${notificationsUrl(base)}?${bad}`, { headers: auth() })).status, 400, bad);
+    }
+  });
+  assert.equal(calls.list.length, 0);
 });

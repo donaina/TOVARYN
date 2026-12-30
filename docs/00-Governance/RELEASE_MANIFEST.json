@@ -185,7 +185,7 @@
     },
     {
       "path": "apps/api/src/domain/notification.ts",
-      "sha256": "0208242756a699bc3a3ecb51e64d730b4512bdf95a4ef7a6e07be0893c1d2eb5"
+      "sha256": "0ea739c4d00d098c678628c5ebdf7dcea8d058c50829e63e3b4f778cb448d8c5"
     },
     {
       "path": "apps/api/src/domain/onboarding-policy.ts",
@@ -261,7 +261,7 @@
     },
     {
       "path": "apps/api/src/http/notification-routes.ts",
-      "sha256": "8047d7c72ecaaad8ecafbd6b0cfb557ca1bcbb23e07f1860a4bc0c7f2e6a7c30"
+      "sha256": "a6443d9ec5beb8c1bb1412a9a6bce32d6ee3bbf3e2d36e8de2149bae35ae5657"
     },
     {
       "path": "apps/api/src/http/onboarding-command-routes.ts",
@@ -345,7 +345,7 @@
     },
     {
       "path": "apps/api/src/persistence/notification-store.ts",
-      "sha256": "68496f01c2ab2ba0738c6ac8018b01ab86eaf12ed5196d9f22e950951a7317b9"
+      "sha256": "b32b0e966b4a997e53292679990f71b8a657c4d5e5288c5485122351cf72d3c9"
     },
     {
       "path": "apps/api/src/persistence/operation-executor.ts",
@@ -548,6 +548,10 @@
       "sha256": "70d7f656346301e65c5165ee6b7ab5934b801a6c59e3c0a417c36d9edd3e5ddd"
     },
     {
+      "path": "apps/web/app/notifications/page.tsx",
+      "sha256": "baa134f9a5d0d7d965f43fe4dd13348c148b0f3a432ff396af4082f7f73f91d7"
+    },
+    {
       "path": "apps/web/app/onboarding/clients/[requestId]/page.tsx",
       "sha256": "c42bf36ec09c319ca9eddf70dbf18d9f8cb6f74903fd27b4a1294063b6827d12"
     },
@@ -597,7 +601,7 @@
     },
     {
       "path": "apps/web/components/nav.tsx",
-      "sha256": "354f983faafb8237ae29de09ec654bd98dfbf2f290d2e8d2981e78ea775e43a6"
+      "sha256": "228eadc161433f93cc15c750242291dd90b97d2d0259a9fcfe57c32daf76a2cd"
     },
     {
       "path": "apps/web/components/settle.tsx",
@@ -625,7 +629,7 @@
     },
     {
       "path": "apps/web/lib/api.ts",
-      "sha256": "bcb631263cc151b57a49822411e46d155bcb948a5d9fe4a3b07c362c34f4e00a"
+      "sha256": "bcc718b576410f576c33e9cd382bf437c98cc260a637631e1abcdb60cba50e10"
     },
     {
       "path": "apps/web/lib/auth.ts",
@@ -746,6 +750,10 @@
     {
       "path": "db/migrations/0016_request_reason.sql",
       "sha256": "a2499248afaaaeca93cb825d90a9af08440a112692aeda8b15bb926b5a8198c1"
+    },
+    {
+      "path": "db/migrations/0017_notification_list_index.sql",
+      "sha256": "23aa0c9132630336118a4783819ff779ef34f1432b2474dd951150478315e7dd"
     },
     {
       "path": "db/migrations/README.md",
@@ -1209,11 +1217,11 @@
     },
     {
       "path": "docs/06-API/18-Notifications.md",
-      "sha256": "65ce798fe83a7c584b9da974fef5a7a231cb12b62a87d667bd9234dad5439c1f"
+      "sha256": "f27fc75608cc38cfd0e4f05736a7369001b2a0ce708e351489a8c229f69fbff2"
     },
     {
       "path": "docs/06-API/CHANGELOG.md",
-      "sha256": "027c9f1e3fd4742d3f702a3023e0ad1c1344b7d43d1c336d34c313fb2a3a6962"
+      "sha256": "5c53358005d608c1712ac4da375bf6fa5e8a154e558cdf22cbfd7270ed9b40f2"
     },
     {
       "path": "docs/06-API/README.md",
@@ -1277,7 +1285,7 @@
     },
     {
       "path": "docs/07-Database/CHANGELOG.md",
-      "sha256": "e927f3cb962685513559f0a68accb7aa4efa27dd23d0a71a833e8431a3eb82be"
+      "sha256": "fc50afb3de2b9d3f51c8c85a15cb36f25e8dc1d9729dfbd0afa34aa1596d3731"
     },
     {
       "path": "docs/07-Database/README.md",
@@ -1445,7 +1453,7 @@
     },
     {
       "path": "docs/09-Implementation/25-Pending_Work.md",
-      "sha256": "4cafe6e3d9a137ce880fa54c133f8c1e465a3ad4621b61f161fe1e9ea2872053"
+      "sha256": "dda14c42f17f348bf0e7d04bc5680e520ea78ae6bc1d8c959d2371774caae286"
     },
     {
       "path": "docs/09-Implementation/CHANGELOG.md",
@@ -1729,7 +1737,7 @@
     },
     {
       "path": "schemas/openapi/mvp-read-and-status.openapi.json",
-      "sha256": "2072a6ab758b0ede6f19e448f9ba9ccbe55d0dc4a94689503e644f5799b98bdf"
+      "sha256": "1b83c4f54aaf4f9d22de1bd0a6c7a62de8ffddb343e05009dabff51fe8924e66"
     },
     {
       "path": "scripts/apply-login-theme.sh",
@@ -1901,7 +1909,7 @@
     },
     {
       "path": "tests/api/notification-route.test.mjs",
-      "sha256": "435d44a01d5380f3b268ea331031d0686bb0a3fac0597823d7b28a6038047e9a"
+      "sha256": "d235e576b53504dd390b3ce26b180341a662ac0235ff44ecfe34a63b1fc1e03b"
     },
     {
       "path": "tests/api/notification-worker-status.test.mjs",
@@ -2057,11 +2065,11 @@
     },
     {
       "path": "tests/db/migrations.test.mjs",
-      "sha256": "dc46cf619e9445d8cc0df229df0997adde07983856a224a0eedbad286a28d76c"
+      "sha256": "2d04f233dfdab105ec29e24cd5aec5f1aa0c5c5c0e6bd87812b4d425110a6adc"
     },
     {
       "path": "tests/db/notification-store.test.mjs",
-      "sha256": "deb2944f3224207e1dcabe6dc6ef6bd038d3ec435f69435eaddd72c0838eca4a"
+      "sha256": "d17c5519b9b742d1542144eb0a981b741790de4d8a49fc244e55e4fc5d20e699"
     },
     {
       "path": "tests/db/notification-worker-status.test.mjs",
@@ -2169,7 +2177,7 @@
     },
     {
       "path": "tests/web/pages.test.mjs",
-      "sha256": "8a84ce884b21778c1bb879cac590e155fa5536adafe2837e487c81a245d1203c"
+      "sha256": "447842805f0191475c6d4ff6bd8ab6991b0a2516c9750def423c3eb70269e058"
     },
     {
       "path": "tests/web/session.test.mjs",

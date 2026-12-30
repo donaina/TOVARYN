@@ -800,3 +800,56 @@ test("the audit trail is not asked for by someone who may not see it", async () 
     assert.equal(requests.filter((r) => r.path.includes("audit-events")).length, 0);
   });
 });
+
+// ── Notifications (issue #183) ───────────────────────────────────────────────
+
+const notification = (n, overrides = {}) => ({
+  notificationId: `66666666-0000-0000-0000-00000000000${n}`, tenantId: SESSION.tenantId, channel: "EMAIL", audience: "CUSTOMER", outcomeBasis: "KNOWN",
+  recipientMasked: "s***@example.test", templateKey: "request.decision.approved", templateVersion: 1, status: "PROVIDER_ACCEPTED", priority: "NORMAL",
+  businessReferenceType: "OPERATIONAL_REQUEST", businessReferenceId: REQUEST_ID, expiresAt: null, attemptCount: 1, lastError: null,
+  correlationId: "corr-1", createdBySubject: "staff-2", createdAt: AT, updatedAt: AT, acceptedAt: AT, deliveredAt: null, failedAt: null,
+  expiredAt: null, cancelledAt: null, receipt: null,
+  deliveries: [{ attemptNumber: 1, provider: "sandbox", status: "ACCEPTED", providerReference: "r1", errorCode: null, errorMessage: null, acceptedAt: AT, failedAt: null, createdAt: AT }],
+  ...overrides
+});
+
+test("a notification the provider took is not shown as delivered, and failures can be listed", async () => {
+  const asked = [];
+  const api = {
+    notifications: {
+      verifier: verifierFor(["notification.view", "request.view", "staff.view"]),
+      service: {
+        list: async (q) => {
+          asked.push(q);
+          if (q.status === "FAILED") {
+            return { views: [notification(2, { status: "FAILED", attemptCount: 3, deliveries: [{ attemptNumber: 3, provider: "sandbox", status: "FAILED", providerReference: null, errorCode: "mailbox_full", errorMessage: "Mailbox full", acceptedAt: null, failedAt: AT, createdAt: AT }] })], nextCursor: null };
+          }
+          return q.cursor ? { views: [notification(3, { templateKey: "request.decision.rejected" })], nextCursor: null } : { views: [notification(1)], nextCursor: { createdAt: AT, id: notification(1).notificationId } };
+        }
+      }
+    }
+  };
+  await withPage({ page: "notifications", api }, async ({ see, shows, fill, click, text, el }) => {
+    await see("Request approved");
+    await see("s•••@example.test");
+    const row = await shows(".trail summary");
+    assert.match(row.textContent, /Sent, delivery not confirmed/);
+    assert.ok(el.querySelector(`.trail a[href="/operational-requests/${REQUEST_ID}"]`));
+    await see("Bola Checker");
+    await click("Load more");
+    await see("Request rejected");
+    await fill("#status", "FAILED");
+    await see("Not delivered after 3 attempts");
+    await see("Failed: Mailbox full");
+    assert.doesNotMatch(text(), /Request rejected/);
+  });
+  assert.deepEqual(asked.map((q) => q.status), [undefined, undefined, "FAILED"]);
+});
+
+test("notifications are not asked for by someone who may not see them", async () => {
+  const api = { notifications: { verifier: verifierFor(["case.view"]), service: { list: async () => { throw new Error("asked"); } } } };
+  await withPage({ page: "notifications", api }, async ({ see, requests }) => {
+    await see("Your role does not include notifications.");
+    assert.equal(requests.filter((r) => r.path.includes("/notifications")).length, 0);
+  });
+});

@@ -192,6 +192,34 @@ describe("notification store and dispatcher (PostgreSQL)", { skip: !hasDatabase 
     );
   });
 
+  it("lists an institution's notifications newest first, page by page", async () => {
+    const ids = [];
+    for (const n of [1, 2, 3]) {
+      const made = await service.create(principal(), TENANT, request(), idemFor(nextKey("list"), { n }));
+      ids.push(made.view.notificationId);
+    }
+    // Two share a moment, so the id has to break the tie.
+    await pool.query("UPDATE notification_request SET created_at = '2026-10-20T10:00:00Z' WHERE id = ANY($1)", [ids.slice(0, 2)]);
+    await pool.query("UPDATE notification_request SET status = 'FAILED' WHERE id = $1", [ids[0]]);
+    await pool.query(
+      `INSERT INTO notification_delivery (id, notification_id, attempt_number, provider, status, error_code, failed_at)
+       VALUES (gen_random_uuid(), $1, 1, 'fake-provider', 'FAILED', 'mailbox_full', now())`,
+      [ids[0]]
+    );
+
+    const first = await service.list({ tenantId: TENANT, limit: 2 });
+    const second = await service.list({ tenantId: TENANT, limit: 2, cursor: first.nextCursor });
+    const older = ids.slice(0, 2).sort().reverse();
+    assert.deepEqual([...first.views, ...second.views].map((v) => v.notificationId), [ids[2], ...older]);
+    assert.equal(second.nextCursor, null);
+
+    const failed = await service.list({ tenantId: TENANT, limit: 10, status: "FAILED" });
+    assert.deepEqual(failed.views.map((v) => [v.notificationId, v.deliveries.map((d) => d.errorCode)]), [[ids[0], ["mailbox_full"]]]);
+    assert.equal((await service.list({ tenantId: TENANT, limit: 10, businessReferenceId: BUSINESS_ID })).views.length, 3);
+    assert.equal((await service.list({ tenantId: TENANT, limit: 10, businessReferenceId: TENANT })).views.length, 0);
+    assert.equal((await service.list({ tenantId: OTHER_TENANT, limit: 10 })).views.length, 0);
+  });
+
   // ── Create and atomic coupling ────────────────────────────────────────────
 
   it("writes the request, outbox intent and audit event in one transaction", async () => {
