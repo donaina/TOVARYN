@@ -209,7 +209,7 @@
     },
     {
       "path": "apps/api/src/domain/request-read.ts",
-      "sha256": "e89707447caf5a589cc2ff2ec7b9bc62a58c4055551243e25338aee5f584bef5"
+      "sha256": "9f8aabf1bc0b34930a63716c9ed004f4ece073ce64851c28c9890827c4e18f64"
     },
     {
       "path": "apps/api/src/domain/request-workflow.ts",
@@ -277,7 +277,7 @@
     },
     {
       "path": "apps/api/src/http/request-routes.ts",
-      "sha256": "9d4a7b6292896f0b3554ddf2ae05025cbf12d12a3da0b7486100584df3885904"
+      "sha256": "34f2382a6e862daed2249fcad6b5913514a9e3577f06534f7ebd864a37275fc2"
     },
     {
       "path": "apps/api/src/http/savings-command-routes.ts",
@@ -369,7 +369,7 @@
     },
     {
       "path": "apps/api/src/persistence/request-read-store.ts",
-      "sha256": "bfb52ff09a3b54ee1c6fd27e981b134a000387df6f736f28bcc61ddf5d5873c7"
+      "sha256": "1bf30c8a22547b9bdd1666681bfbe77c4dca3b0558939a5b9762218f2df68e88"
     },
     {
       "path": "apps/api/src/persistence/request-workflow-store.ts",
@@ -1101,7 +1101,7 @@
     },
     {
       "path": "docs/06-API/14-Request_Workflow_State_Machine.md",
-      "sha256": "758eef4a02c2dde6c61c8e98d39e54043030124c6166bf3640214ff288811317"
+      "sha256": "08f67fbca8d09bef834a5aaf40f452fb1db055cb875ff438996d83f1dfe7aae2"
     },
     {
       "path": "docs/06-API/15-Audit_Event_Query.md",
@@ -1121,7 +1121,7 @@
     },
     {
       "path": "docs/06-API/CHANGELOG.md",
-      "sha256": "61bb023ea4430ba199de70ea5bc36d8fc033a5e536f3d02e1c54407daf34eba6"
+      "sha256": "594afef997c304450f2b42f17382153d2ba4119e0d7901d81003748515033500"
     },
     {
       "path": "docs/06-API/README.md",
@@ -1605,7 +1605,7 @@
     },
     {
       "path": "schemas/openapi/mvp-read-and-status.openapi.json",
-      "sha256": "d95225355927709d2d694b31704e06ceff79c4de2799e3fe67bdf7b351a0e620"
+      "sha256": "b3f91244424bc389acbd06bdfb564c09bcfd64c97e613d9455dea29be9a85244"
     },
     {
       "path": "scripts/backup.sh",
@@ -1817,7 +1817,7 @@
     },
     {
       "path": "tests/api/request-read-route.test.mjs",
-      "sha256": "8f8e75198a39c51d9b06f3956743a5af1734abf0c1e6bb04daf92d84b3f0c4be"
+      "sha256": "f5e3808e9e3569710bd221cc4470313d1e136c2d949f29de97312f3fa1cbad96"
     },
     {
       "path": "tests/api/request-workflow.test.mjs",
@@ -1877,7 +1877,7 @@
     },
     {
       "path": "tests/contract/openapi.test.mjs",
-      "sha256": "4147c9e55105508cefb4d412fbff8d0174e28d79ba07d70b9842d56a7af7cbc0"
+      "sha256": "d8cad72c77219b876538361f1e09b0e395e501caf3dd033bdff4e07bab26af32"
     },
     {
       "path": "tests/contract/outbox-event-names.test.mjs",
@@ -1957,7 +1957,7 @@
     },
     {
       "path": "tests/db/request-read-store.test.mjs",
-      "sha256": "88e9d904bba0a3522496c9c3727827ef4205f30d7ece3c415219b8746f584c12"
+      "sha256": "0736925d0424266d0d170b103109e60f0e96580ba64ea9992a64c0be6a98a6ff"
     },
     {
       "path": "tests/db/request-workflow-store.test.mjs",

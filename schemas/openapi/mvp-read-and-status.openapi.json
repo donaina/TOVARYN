@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "TOVARYN MVP Read and Status API",
-    "version": "0.10.0-draft",
+    "version": "0.11.0-draft",
     "description": "Proposed contracts for authorized customer/account enquiry, operation status, and the reference pilot customer phone-change request with maker-checker approval, rejection and withdrawal, plus the request/approval queue (B04a). Adds onboarding (client creation) and savings application contracts (B04) following the same maker-checker pattern, grounded in deployed-version core-banking contract probes (B03). The audit-evidence query implemented by B12, the minimal case lifecycle implemented by B25a, and the internal comments and append-only evidence references implemented by B25b are also described. The customer, account, phone-change, onboarding and savings application endpoints are not implemented and require institution policy and adapter verification; the audit query and the case endpoints are implemented against TOVARYN-owned storage."
   },
   "tags": [
@@ -466,6 +466,33 @@
               "type": "string"
             },
             "description": "Staff subject currently assigned to the request."
+          },
+          {
+            "name": "outcome_status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NOT_ATTEMPTED",
+                "PENDING",
+                "SUCCEEDED",
+                "FAILED",
+                "UNKNOWN"
+              ]
+            },
+            "description": "Execution outcome filter. UNKNOWN means the core did not answer; it is never a final result."
+          },
+          {
+            "name": "customer_reference",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "description": "Requests about one customer. Also needs customer.read, and results stay within the caller's branches."
           },
           {
             "name": "limit",
@@ -5138,7 +5165,8 @@
             "type": "object",
             "required": [
               "request_type",
-              "version"
+              "version",
+              "maker"
             ],
             "properties": {
               "request_type": {
@@ -5163,6 +5191,36 @@
                   "null"
                 ],
                 "format": "date-time"
+              },
+              "maker": {
+                "type": "object",
+                "required": [
+                  "subject",
+                  "display_name"
+                ],
+                "properties": {
+                  "subject": {
+                    "type": "string"
+                  },
+                  "display_name": {
+                    "type": "string"
+                  }
+                },
+                "description": "Staff member who submitted the request. They cannot decide it."
+              },
+              "customer_reference": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Present only when the caller also holds customer.read and may open this request's branch. Null when the request creates the customer."
+              },
+              "applicant_name": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Name on a new-customer request; null for other types. Present under the same conditions as customer_reference."
               }
             }
           }

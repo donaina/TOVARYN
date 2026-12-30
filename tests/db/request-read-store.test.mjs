@@ -166,8 +166,13 @@ describe("request read store (PostgreSQL)", { skip: !hasDatabase }, () => {
 
     const [first] = page.items;
     assert.deepEqual(Object.keys(first).sort(), [
+      "applicantName",
       "assigneeSubject",
+      "branchReference",
       "createdAt",
+      "customerReference",
+      "makerName",
+      "makerSubject",
       "outcomeStatus",
       "requestId",
       "requestType",
@@ -176,8 +181,42 @@ describe("request read store (PostgreSQL)", { skip: !hasDatabase }, () => {
       "updatedAt",
       "version"
     ]);
-    assert.equal("customerReference" in first, false);
+    assert.equal(first.makerName, "Maker");
     assert.equal("externalReference" in first, false);
+  });
+
+  it("names the applicant on a new-customer request and nothing else from a command", async () => {
+    await pool.query(
+      `UPDATE operational_request SET request_type = 'ONBOARDING_CLIENT', command_payload = $2 WHERE id = $1`,
+      [REQ1, JSON.stringify({
+        firstname: "Amara", lastname: "Synthetic", active: true, office_id: 1, legal_form_id: 1,
+        date_format: "yyyy-MM-dd", locale: "en", activation_date: "2026-10-19"
+      })]
+    );
+    await pool.query(
+      `UPDATE operational_request SET customer_reference = '1001', command_payload = $2 WHERE id = $1`,
+      [REQ2, JSON.stringify({ mobile_no: "+2348000001234" })]
+    );
+    const { items } = await store.list({ tenantId: TENANT, limit: 25 });
+    assert.deepEqual(items.map((i) => [i.customerReference, i.applicantName]), [
+      [null, "Amara Synthetic"], ["1001", null], [null, null]
+    ]);
+    assert.doesNotMatch(JSON.stringify(items), /1234/);
+  });
+
+  it("filters by outcome, customer and branch", async () => {
+    await pool.query(
+      `UPDATE operational_request SET customer_reference = '1001', branch_reference = $2 WHERE id = $1`,
+      [REQ1, "branch-1"]
+    );
+    await pool.query(`UPDATE operational_request SET customer_reference = '1001' WHERE id = ANY($1::uuid[])`, [[REQ2, REQ_OTHER]]);
+    const ids = async (query) =>
+      (await store.list({ tenantId: TENANT, limit: 25, ...query })).items.map((i) => i.requestId);
+
+    assert.deepEqual(await ids({ outcomeStatus: "SUCCEEDED" }), [REQ2]);
+    assert.deepEqual(await ids({ customerReference: "1001" }), [REQ1, REQ2]);
+    assert.deepEqual(await ids({ customerReference: "1001", branchReferences: ["branch-2"] }), [REQ2]);
+    assert.deepEqual(await ids({ customerReference: "1001", branchReferences: ["branch-1"] }), [REQ1, REQ2]);
   });
 
   it("filters by status, request type and assignee", async () => {

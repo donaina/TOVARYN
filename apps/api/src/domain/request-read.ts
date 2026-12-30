@@ -17,6 +17,7 @@
 
 import { parseStoredCommand } from "./operation-execution.js";
 import {
+  OUTCOME_STATUSES,
   REQUEST_WORKFLOW_STATUSES,
   type OutcomeStatus,
   type RequestWorkflowStatus
@@ -26,6 +27,7 @@ export const REQUEST_PAGE_LIMIT_DEFAULT = 25;
 export const REQUEST_PAGE_LIMIT_MAX = 100;
 export const REQUEST_TYPE_MAX_LENGTH = 120;
 export const REQUEST_ASSIGNEE_MAX_LENGTH = 200;
+export const REQUEST_CUSTOMER_MAX_LENGTH = 200;
 
 export interface RequestCursor {
   createdAt: string;
@@ -109,7 +111,13 @@ export function summarizeStoredCommand(
   }
 }
 
-/** The only request fields the queue exposes. No customer/account reference. */
+/**
+ * The only request fields the queue exposes.
+ *
+ * `customerReference` and `applicantName` are customer data. The route returns
+ * them only to a caller with `customer.read`, and only for requests in a branch
+ * the caller may open. `branchReference` is used for that check, never returned.
+ */
 export interface RequestQueueItem {
   requestId: string;
   requestType: string;
@@ -120,6 +128,12 @@ export interface RequestQueueItem {
   createdAt: string;
   updatedAt: string;
   slaDueAt: string | null;
+  makerSubject: string;
+  makerName: string;
+  branchReference: string | null;
+  customerReference: string | null;
+  /** The name on a new-customer request, which has no customer reference yet. */
+  applicantName: string | null;
 }
 
 export interface RequestQueueQuery {
@@ -129,6 +143,10 @@ export interface RequestQueueQuery {
   status?: RequestWorkflowStatus;
   requestType?: string;
   assigneeSubject?: string;
+  outcomeStatus?: OutcomeStatus;
+  customerReference?: string;
+  /** Limit results to these branches, plus requests that name no branch. */
+  branchReferences?: readonly string[];
 }
 
 export interface RequestQueuePage {
@@ -167,6 +185,10 @@ export function decodeRequestCursor(raw: string): RequestCursor | null {
   if (!ISO_UTC.test(t) || !UUID.test(i) || Number.isNaN(Date.parse(t))) return null;
 
   return { createdAt: t, id: i };
+}
+
+export function isOutcomeStatus(value: string): value is OutcomeStatus {
+  return (OUTCOME_STATUSES as readonly string[]).includes(value);
 }
 
 export function isRequestWorkflowStatus(value: string): value is RequestWorkflowStatus {

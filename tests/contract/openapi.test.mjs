@@ -527,6 +527,9 @@ test("B04a request queue is read-only, bounded and filter-compatible with the co
 
   const item = spec.components.schemas.OperationalRequestQueueItem;
   assert.equal(item.allOf[0].$ref, "#/components/schemas/OperationalRequest");
-  assert.deepEqual(item.allOf[1].required, ["request_type", "version"]);
+  assert.deepEqual(item.allOf[1].required, ["request_type", "version", "maker"]);
+  assert.deepEqual(byName.outcome_status.schema.enum, [...OUTCOME_STATUSES]);
+  assert.match(byName.customer_reference.description, /customer\.read/);
+  assert.match(item.allOf[1].properties.customer_reference.description, /customer\.read/);
   assert.equal(item.allOf[1].properties.version.minimum, 0);
 });

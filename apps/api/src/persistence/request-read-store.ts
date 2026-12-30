@@ -2,9 +2,9 @@
 //
 // Two properties matter here:
 //   * every query is tenant-scoped in SQL, not filtered after loading;
-//   * the queue selects only the fields in `RequestQueueItem`. Customer/account
-//     references and operation/CBA references are not selected, so they cannot
-//     leak through a future response mapper.
+//   * the queue selects only the fields in `RequestQueueItem`. Account and
+//     operation/CBA references are not selected, so they cannot leak through a
+//     future response mapper. The route decides who sees the customer fields.
 //
 // The detail query adds the latest operation's id and external reference. The
 // OpenAPI `OperationalRequest` schema allows those fields; the queue does not.
@@ -54,6 +54,11 @@ interface QueueRow {
   created_at: Date;
   updated_at: Date;
   sla_due_at: Date | null;
+  maker_subject: string;
+  maker_name: string;
+  branch_reference: string | null;
+  customer_reference: string | null;
+  applicant_payload: unknown;
 }
 
 const DETAIL_SQL = `
@@ -95,8 +100,14 @@ SELECT r.id,
        r.assignee_subject,
        r.created_at,
        r.updated_at,
-       r.sla_due_at
-  FROM operational_request r`;
+       r.sla_due_at,
+       maker.external_subject AS maker_subject,
+       maker.display_name     AS maker_name,
+       r.branch_reference,
+       r.customer_reference,
+       CASE WHEN r.request_type = 'ONBOARDING_CLIENT' THEN r.command_payload END AS applicant_payload
+  FROM operational_request r
+  JOIN staff_user maker ON maker.id = r.created_by`;
 
 function iso(value: Date | null): string | null {
   return value === null ? null : value.toISOString();
@@ -125,6 +136,7 @@ function toDetail(row: DetailRow): RequestDetail {
 }
 
 function toQueueItem(row: QueueRow): RequestQueueItem {
+  const applicant = summarizeStoredCommand(row.request_type, null, row.applicant_payload);
   return {
     requestId: row.id,
     requestType: row.request_type,
@@ -134,7 +146,12 @@ function toQueueItem(row: QueueRow): RequestQueueItem {
     assigneeSubject: row.assignee_subject,
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),
-    slaDueAt: iso(row.sla_due_at)
+    slaDueAt: iso(row.sla_due_at),
+    makerSubject: row.maker_subject,
+    makerName: row.maker_name,
+    branchReference: row.branch_reference,
+    customerReference: row.customer_reference,
+    applicantName: applicant !== null && "firstname" in applicant ? `${applicant.firstname} ${applicant.lastname}` : null
   };
 }
 
@@ -161,6 +178,12 @@ export function createRequestReadStore(pool: Pool): RequestReadStore {
       add("r.status", query.status);
       add("r.request_type", query.requestType);
       add("r.assignee_subject", query.assigneeSubject);
+      add("r.outcome_status", query.outcomeStatus);
+      add("r.customer_reference", query.customerReference);
+      if (query.branchReferences !== undefined) {
+        values.push(query.branchReferences);
+        conditions.push(`(r.branch_reference IS NULL OR r.branch_reference = ANY($${values.length}::text[]))`);
+      }
 
       if (query.cursor !== undefined && query.cursor !== null) {
         const at = values.length + 1;
