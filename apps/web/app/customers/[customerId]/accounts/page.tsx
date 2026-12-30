@@ -139,56 +139,58 @@ export default function CustomerAccountsPage() {
 
       {accounts.length > 0 && (
         <>
-          <table style={{ width: "100%", borderCollapse: "collapse" }}>
-            <thead>
-              <tr style={{ textAlign: "left", borderBottom: "2px solid #e5e7eb" }}>
-                <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>Account</th>
-                <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>Masked number</th>
-                <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>Product</th>
-                <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>Currency</th>
-                <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>Status</th>
-                <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>Source</th>
-              </tr>
-            </thead>
-            <tbody>
-              {accounts.map((account) => (
-                <tr key={account.id} style={{ borderBottom: "1px solid #f3f4f6" }}>
-                  <td style={{ padding: "0.75rem", fontSize: "0.95rem" }}>
-                    <code
+          <div style={{ overflowX: "auto" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse" }}>
+              <thead>
+                <tr style={{ textAlign: "left", borderBottom: "2px solid #e5e7eb" }}>
+                  <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>Account</th>
+                  <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>Masked number</th>
+                  <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>Product</th>
+                  <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>Currency</th>
+                  <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>Status</th>
+                  <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>Source</th>
+                </tr>
+              </thead>
+              <tbody>
+                {accounts.map((account) => (
+                  <tr key={account.id} style={{ borderBottom: "1px solid #f3f4f6" }}>
+                    <td style={{ padding: "0.75rem", fontSize: "0.95rem" }}>
+                      <code
+                        style={{
+                          background: "#f3f4f6",
+                          padding: "0.1rem 0.4rem",
+                          borderRadius: "0.25rem",
+                        }}
+                      >
+                        {account.id}
+                      </code>
+                    </td>
+                    <td
                       style={{
-                        background: "#f3f4f6",
-                        padding: "0.1rem 0.4rem",
-                        borderRadius: "0.25rem",
+                        padding: "0.75rem",
+                        fontSize: "0.95rem",
+                        fontFamily: "ui-monospace, SFMono-Regular, monospace",
                       }}
                     >
-                      {account.id}
-                    </code>
-                  </td>
-                  <td
-                    style={{
-                      padding: "0.75rem",
-                      fontSize: "0.95rem",
-                      fontFamily: "ui-monospace, SFMono-Regular, monospace",
-                    }}
-                  >
-                    {account.masked_account_number}
-                  </td>
-                  <td style={{ padding: "0.75rem", fontSize: "0.95rem" }}>
-                    {account.product_name ?? "—"}
-                  </td>
-                  <td style={{ padding: "0.75rem", fontSize: "0.95rem" }}>
-                    {account.currency ?? "—"}
-                  </td>
-                  <td style={{ padding: "0.75rem", fontSize: "0.95rem" }}>
-                    {account.status ?? "—"}
-                  </td>
-                  <td style={{ padding: "0.75rem", fontSize: "0.875rem", color: "#6b7280" }}>
-                    {account.source.system}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                      {account.masked_account_number}
+                    </td>
+                    <td style={{ padding: "0.75rem", fontSize: "0.95rem" }}>
+                      {account.product_name ?? "—"}
+                    </td>
+                    <td style={{ padding: "0.75rem", fontSize: "0.95rem" }}>
+                      {account.currency ?? "—"}
+                    </td>
+                    <td style={{ padding: "0.75rem", fontSize: "0.95rem" }}>
+                      {account.status ?? "—"}
+                    </td>
+                    <td style={{ padding: "0.75rem", fontSize: "0.875rem", color: "#6b7280" }}>
+                      {account.source.system}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           <p style={{ marginTop: "0.75rem", fontSize: "0.875rem", color: "#6b7280" }}>
             Account numbers are masked as received from the core banking adapter.
           </p>

@@ -57,25 +57,6 @@ export default function CreateOnboardingClientPage() {
     );
   }
 
-  if (error) {
-    return (
-      <div style={{ maxWidth: "900", margin: "0 auto", padding: "0 1rem 3rem" }}>
-        <div
-          style={{
-            background: "#fef2f2",
-            border: "1px solid #fee2e2",
-            color: "#991b1b",
-            padding: "0.75rem",
-            borderRadius: "0.375rem",
-            marginBottom: "1rem",
-          }}
-        >
-          {error}
-        </div>
-      </div>
-    );
-  }
-
   // Submission result screen
   if (submitted && receipt) {
     return (

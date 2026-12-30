@@ -6,10 +6,8 @@ import { useRouter, useParams } from "next/navigation";
 import { useAuth } from "@/components/auth-provider";
 import { getCase, type CaseWire } from "@/lib/api";
 
-const TENANT_ID = "11111111-1111-1111-1111-111111111111";
-
 export default function CaseDetailPage() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, tenantId } = useAuth();
   const router = useRouter();
   const params = useParams();
 
@@ -20,7 +18,7 @@ export default function CaseDetailPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isAuthenticated) {
+    if (!isAuthenticated || tenantId === null) {
       router.push("/login");
       return;
     }
@@ -31,7 +29,7 @@ export default function CaseDetailPage() {
     }
     setLoading(true);
     setError(null);
-    getCase(caseId, TENANT_ID).then(
+    getCase(caseId, tenantId).then(
       (c) => {
         setItem(c);
         setLoading(false);
@@ -49,7 +47,7 @@ export default function CaseDetailPage() {
         setError(err instanceof Error ? err.message : "Failed to load case.");
       }
     );
-  }, [router, isAuthenticated, caseId]);
+  }, [router, isAuthenticated, tenantId, caseId]);
 
   if (loading) {
     return (
@@ -109,12 +107,6 @@ export default function CaseDetailPage() {
       </nav>
 
       <h1 style={{ fontSize: "1.75rem", marginBottom: "0.25rem" }}>Case detail</h1>
-      <p style={{ color: "#6b7280", marginBottom: "1.5rem" }}>
-        Tenant ID:{" "}
-        <code style={{ background: "#f3f4f6", padding: "0.1rem 0.4rem", borderRadius: "0.25rem" }}>
-          {TENANT_ID}
-        </code>
-      </p>
 
       <section style={{ marginBottom: "1.5rem" }}>
         <h2 style={{ fontSize: "1.125rem", marginBottom: "0.5rem", fontWeight: 600 }}>

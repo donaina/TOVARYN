@@ -13,10 +13,8 @@ import {
   type OperationalRequest,
 } from "@/lib/api";
 
-const TENANT_ID = "11111111-1111-1111-1111-111111111111";
-
 export default function OnboardingClientDetailPage() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, tenantId } = useAuth();
   const router = useRouter();
   const params = useParams();
   const requestId = params.requestId as string | undefined;
@@ -34,7 +32,7 @@ export default function OnboardingClientDetailPage() {
   const [decisionResult, setDecisionResult] = useState<{ action: string; receipt: any } | null>(null);
 
   useEffect(() => {
-    if (!isAuthenticated) {
+    if (!isAuthenticated || tenantId === null) {
       router.push("/login");
       return;
     }
@@ -68,7 +66,7 @@ export default function OnboardingClientDetailPage() {
     );
 
     // Load queue to find version for optimistic locking
-    listOperationalRequests(TENANT_ID).then(
+    listOperationalRequests(tenantId).then(
       (page) => {
         const item = page.items.find((i) => i.id === requestId);
         if (item) {
@@ -79,7 +77,7 @@ export default function OnboardingClientDetailPage() {
         // Non-fatal: version lookup failed; user can enter manually if needed
       }
     );
-  }, [requestId, router, isAuthenticated]);
+  }, [requestId, router, isAuthenticated, tenantId]);
 
   if (loading) {
     return (

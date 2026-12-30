@@ -591,9 +591,17 @@ export async function listCases(
   if (query.assignee_subject) params.set("assignee_subject", query.assignee_subject);
   if (query.limit !== undefined) params.set("limit", String(query.limit));
   if (query.cursor) params.set("cursor", query.cursor);
-  return request<CasePage>(
-    `/api/v1/tenants/${encodeURIComponent(tenantId)}/cases?${params}`
-  );
+  // Cases use the { data, page } envelope, unlike the request queue's { items }.
+  const body = await request<{
+    data: CaseWire[];
+    page: { next_cursor: string | null; has_more: boolean; filters: Record<string, string> };
+  }>(`/api/v1/tenants/${encodeURIComponent(tenantId)}/cases?${params}`);
+  return {
+    items: body.data,
+    next_cursor: body.page.next_cursor,
+    has_more: body.page.has_more,
+    filters: body.page.filters
+  };
 }
 
 export async function getCase(caseId: string, tenantId: string): Promise<CaseWire> {

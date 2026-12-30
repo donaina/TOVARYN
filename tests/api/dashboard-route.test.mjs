@@ -213,7 +213,7 @@ test("aggregates case counts by status, SLA state and age bucket", async () => {
         ...CASE_VIEW().state,
         caseId: "33333333-0000-0000-0000-000000000007",
         status: "NEW",
-        slaDueAt: "2026-12-20T10:00:00.000Z",
+        slaDueAt: "2099-12-20T10:00:00.000Z",
         openedAt: now
       }
     }),

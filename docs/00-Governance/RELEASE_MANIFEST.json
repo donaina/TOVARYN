@@ -457,19 +457,19 @@
     },
     {
       "path": "apps/web/app/cases/[caseId]/page.tsx",
-      "sha256": "90c2327f7c3472395d0f94015c9e28aabc39fcb25f02d743423daaf3e543ed1c"
+      "sha256": "8493c7f8b19df915aa435e2da53aad46fd58b4d84fdacf1b64a44880050106f3"
     },
     {
       "path": "apps/web/app/cases/create/page.tsx",
-      "sha256": "2791c8870bea3dfaf1d2eb0393a6272d406deb1787ce65fceace9d5b9887a447"
+      "sha256": "51158505dc36c62bfb1f24c5770e30f5ebfaef79cb84712a834c75ac10ea98b6"
     },
     {
       "path": "apps/web/app/cases/page.tsx",
-      "sha256": "b6d752c2849a8037acddff7914722db13b957a2173fc68ac6f4c7a807e21e15b"
+      "sha256": "8df1ed55921521922d28d8e47c8be0c55d24114bae5b110ae364a59ae537412a"
     },
     {
       "path": "apps/web/app/customers/[customerId]/accounts/page.tsx",
-      "sha256": "e30d862da76e46765b9a89a7748165af0f1c93655f8715b51a0237152ce5064e"
+      "sha256": "bcbce72612df62ec53ae9111521f847dcfe7813e735255d25a38bf3fb9d16712"
     },
     {
       "path": "apps/web/app/customers/[customerId]/page.tsx",
@@ -477,19 +477,19 @@
     },
     {
       "path": "apps/web/app/customers/[customerId]/phone-change-requests/create/page.tsx",
-      "sha256": "4cec93b248a5d642c8947570cdd2600ccfb139bfbc8884ee4d87613d3f464612"
+      "sha256": "6aaa135aa8e466677f7a4e24a7a253b1430c314c9110b79b327327c6057b8c13"
     },
     {
       "path": "apps/web/app/customers/[customerId]/savings-applications/create/page.tsx",
-      "sha256": "837d2eaa84aa5be28473532a2a490f4b4a8f8a73739520fd080f6173560b7ff6"
+      "sha256": "dbcaa8c55ff628649c7adb174dd6c4c9ac3a7dd9d0607347cdf0bdd72dfb74a9"
     },
     {
       "path": "apps/web/app/customers/[customerId]/savings-applications/page.tsx",
-      "sha256": "d3b869e268a627080d3ededb6f408fe3a685ae3f14d2377632ad340b4cb00903"
+      "sha256": "10baceb9e6805932e52059c499df303b81b322b8ac4a601bcac65bc434a98353"
     },
     {
       "path": "apps/web/app/customers/customer-search.tsx",
-      "sha256": "f50a68e904b7498712cf37384671d7aaf3384a0c85a6f2b82142c9e46a37076e"
+      "sha256": "5ae6593e8a6667628149ff63975e4988a4295eb5d0be98db260cdd3ee71f64f1"
     },
     {
       "path": "apps/web/app/customers/page.tsx",
@@ -497,7 +497,7 @@
     },
     {
       "path": "apps/web/app/dashboard/page.tsx",
-      "sha256": "966ee5f13118002cc1f77112a05fba322bb7effa85211b8f552bb34f9872a538"
+      "sha256": "01dec1633b75105f64aeb0d9b0303e49b12bc169bb28e2a1603591eff8e520b9"
     },
     {
       "path": "apps/web/app/healthz/route.ts",
@@ -513,19 +513,19 @@
     },
     {
       "path": "apps/web/app/onboarding/clients/[requestId]/page.tsx",
-      "sha256": "6bf613a7ac929e6735cd7e8a3deb20c84b85974201b16f7c3c2be85e30d35e70"
+      "sha256": "2021f7914e7151f2a9976751cb996384e775175fe87444530ca63b75b0ee7684"
     },
     {
       "path": "apps/web/app/onboarding/clients/create/page.tsx",
-      "sha256": "d71706f58e8c760778a3692226133ce57175a404594fffccb4f63d91bdd914d7"
+      "sha256": "676609a560879a11cebe5ffb250b2695ca087cd20026e57d071336fcec69c360"
     },
     {
       "path": "apps/web/app/operational-requests/[requestId]/page.tsx",
-      "sha256": "f3a98ff3286eac4594fbb6897de1da5e5ec8950b3a2f2d0c38f24d688194ae76"
+      "sha256": "07c085409be7c5bcd58d6764e753b6fe60f5c856ae5779ad412cf0c34ec53750"
     },
     {
       "path": "apps/web/app/operational-requests/page.tsx",
-      "sha256": "91fe36a4062c53c187a342d62c3d5ecfde442c2755d0669423cac74323ffed61"
+      "sha256": "22fd44f3c1fa3c6939864cd59706e37d1d9100b3719caaf3d397d6e10223c468"
     },
     {
       "path": "apps/web/app/page.tsx",
@@ -533,15 +533,15 @@
     },
     {
       "path": "apps/web/components/auth-provider.tsx",
-      "sha256": "4c9d954e2088c9e6ac61f906a3932fe64a550693811341e79d522edcbad7123b"
+      "sha256": "53168c3a69f3b34ac4831f3e3afc10723a6156a60780f7bee1b2de62f125803a"
     },
     {
       "path": "apps/web/components/nav.tsx",
-      "sha256": "73d827ee011565314c7551adf6a2f88eed941215aa922f31007cd7c73e9d414e"
+      "sha256": "01e20b1c0042e1da21a0923ccd6508fc17bad74d06e669f411f0d72c0b2688da"
     },
     {
       "path": "apps/web/lib/api.ts",
-      "sha256": "054d236363ea31312efeaa9d264762565fda0b2898c3458848f651c2ecac1536"
+      "sha256": "659c7c66940a7611adab668734315efe5a11bbed75f229e4fbbea83054b9ea54"
     },
     {
       "path": "apps/web/lib/auth.ts",
@@ -1545,11 +1545,11 @@
     },
     {
       "path": "package-lock.json",
-      "sha256": "63dc4870f109b8dd1b43e984cbb3e2b15b93b9a3fedfe641d827fc971b3bacf9"
+      "sha256": "d2ddde303d35d4e454718d7c8dd78ca476bfee73ff6073694d7364490e582a10"
     },
     {
       "path": "package.json",
-      "sha256": "7a07664a934cef7968a0916865c95c97f66e83711fea7d4868fd65c0f65d0c1e"
+      "sha256": "e13eea450aec305599e682283995707bd3800028d8ce458311374adc6d2d7559"
     },
     {
       "path": "packages/adapter-fineract/package.json",
@@ -1745,7 +1745,7 @@
     },
     {
       "path": "tests/api/dashboard-route.test.mjs",
-      "sha256": "32df776dd075386affd25aa68d9f6a66d452d05e08ebffb99cc3c7b57b88b6de"
+      "sha256": "f0be5b7cf68bc19b891a7482c3c5484f25f4abaffe0c4dbef9275c5869d04ce4"
     },
     {
       "path": "tests/api/errors.test.mjs",
@@ -2028,8 +2028,16 @@
       "sha256": "31ea9bb23c4e2724211a3f4736b1a395a6dc5dfc46c689cacfedf13b82e7d36c"
     },
     {
+      "path": "tests/web/pages.test.mjs",
+      "sha256": "d8bba66af66cecfaf46d195784bfec59b942e6d70fea788baa0f197e256a8e94"
+    },
+    {
       "path": "tests/web/session.test.mjs",
       "sha256": "1f1b7a2876534bba864234cf175151d977f243beed2dbad693084b3351f32569"
+    },
+    {
+      "path": "tests/web/support/page-harness.mjs",
+      "sha256": "491f2ccd0e14cd265ac3bfb2c2538b0b4f3995a9fd709881da462d4710df3312"
     },
     {
       "path": "tsconfig.base.json",

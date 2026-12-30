@@ -9,10 +9,8 @@ import {
   type OperationalRequestQueueItem,
 } from "@/lib/api";
 
-const TENANT_ID = "11111111-1111-1111-1111-111111111111";
-
 export default function CustomerSavingsApplicationsPage() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, tenantId } = useAuth();
   const router = useRouter();
   const params = useParams();
   const customerId = params.customerId as string | undefined;
@@ -22,7 +20,7 @@ export default function CustomerSavingsApplicationsPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isAuthenticated) {
+    if (!isAuthenticated || tenantId === null) {
       router.push("/login");
       return;
     }
@@ -34,7 +32,7 @@ export default function CustomerSavingsApplicationsPage() {
     setLoading(true);
     setError(null);
     // Savings applications use request_type "SAVINGS_APPLICATION".
-    listOperationalRequests(TENANT_ID, {
+    listOperationalRequests(tenantId, {
       request_type: "SAVINGS_APPLICATION",
     }).then(
       (page) => {
@@ -50,7 +48,7 @@ export default function CustomerSavingsApplicationsPage() {
         setError(err instanceof Error ? err.message : "Failed to load savings applications.");
       }
     );
-  }, [customerId, router, isAuthenticated]);
+  }, [customerId, router, isAuthenticated, tenantId]);
 
   if (loading) {
     return (
@@ -120,74 +118,76 @@ export default function CustomerSavingsApplicationsPage() {
       )}
 
       {items.length > 0 && (
-        <table style={{ width: "100%", borderCollapse: "collapse", marginBottom: "1.5rem" }}>
-          <thead>
-            <tr style={{ textAlign: "left", borderBottom: "2px solid #e5e7eb" }}>
-              <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>
-                Request ID
-              </th>
-              <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>
-                Workflow status
-              </th>
-              <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>
-                Outcome status
-              </th>
-              <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>
-                Version
-              </th>
-              <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>
-                Created
-              </th>
-              <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>
-                Action
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((item) => (
-              <tr
-                key={item.id}
-                style={{ borderBottom: "1px solid #e5e7eb" }}
-              >
-                <td style={{ padding: "0.5rem", fontFamily: "ui-monospace, SFMono-Regular, monospace", fontSize: "0.9rem" }}>
-                  {item.id}
-                </td>
-                <td style={{ padding: "0.5rem", fontSize: "0.9rem" }}>
-                  <span
-                    style={{
-                      display: "inline-block",
-                      padding: "0.125rem 0.5rem",
-                      borderRadius: "0.25rem",
-                      background: "#e5e7eb",
-                      color: "#111827",
-                      fontSize: "0.8rem",
-                      fontWeight: 600,
-                    }}
-                  >
-                    {item.status}
-                  </span>
-                </td>
-                <td style={{ padding: "0.5rem", fontSize: "0.9rem" }}>
-                  <span style={{ color: "#6b7280" }}>{item.outcome_status}</span>
-                </td>
-                <td style={{ padding: "0.5rem", fontSize: "0.9rem" }}>{item.version}</td>
-                <td style={{ padding: "0.5rem", fontSize: "0.9rem" }}>{item.created_at}</td>
-                <td style={{ padding: "0.5rem" }}>
-                  <Link
-                    href={`/operational-requests/${item.id}`}
-                    style={{
-                      color: "#2563eb",
-                      textDecoration: "none",
-                      fontSize: "0.9rem",
-                    }}
-                  >
-                    View status history
-                  </Link>
-                </td>
+        <div style={{ overflowX: "auto" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", marginBottom: "1.5rem" }}>
+            <thead>
+              <tr style={{ textAlign: "left", borderBottom: "2px solid #e5e7eb" }}>
+                <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>
+                  Request ID
+                </th>
+                <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>
+                  Workflow status
+                </th>
+                <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>
+                  Outcome status
+                </th>
+                <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>
+                  Version
+                </th>
+                <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>
+                  Created
+                </th>
+                <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>
+                  Action
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {items.map((item) => (
+                <tr
+                  key={item.id}
+                  style={{ borderBottom: "1px solid #e5e7eb" }}
+                >
+                  <td style={{ padding: "0.5rem", fontFamily: "ui-monospace, SFMono-Regular, monospace", fontSize: "0.9rem" }}>
+                    {item.id}
+                  </td>
+                  <td style={{ padding: "0.5rem", fontSize: "0.9rem" }}>
+                    <span
+                      style={{
+                        display: "inline-block",
+                        padding: "0.125rem 0.5rem",
+                        borderRadius: "0.25rem",
+                        background: "#e5e7eb",
+                        color: "#111827",
+                        fontSize: "0.8rem",
+                        fontWeight: 600,
+                      }}
+                    >
+                      {item.status}
+                    </span>
+                  </td>
+                  <td style={{ padding: "0.5rem", fontSize: "0.9rem" }}>
+                    <span style={{ color: "#6b7280" }}>{item.outcome_status}</span>
+                  </td>
+                  <td style={{ padding: "0.5rem", fontSize: "0.9rem" }}>{item.version}</td>
+                  <td style={{ padding: "0.5rem", fontSize: "0.9rem" }}>{item.created_at}</td>
+                  <td style={{ padding: "0.5rem" }}>
+                    <Link
+                      href={`/operational-requests/${item.id}`}
+                      style={{
+                        color: "#2563eb",
+                        textDecoration: "none",
+                        fontSize: "0.9rem",
+                      }}
+                    >
+                      View status history
+                    </Link>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );
