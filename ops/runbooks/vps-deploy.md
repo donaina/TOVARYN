@@ -48,6 +48,13 @@ open browser session ended at the same time, so expect to sign in again after it
 A changed `Caddyfile` needs `docker compose up -d --force-recreate caddy`:
 the file is bind-mounted, and `tar` replaces it with a new inode.
 
+The sign-in theme (issue #174) needs two steps the first time only:
+`docker compose up -d --wait keycloak` to add its mount, which signs nobody in
+until Keycloak is healthy again (about a minute), then
+`scripts/apply-login-theme.sh`, because an existing realm ignores changes to the
+realm file. To undo it, run the same `kcadm.sh update` with `loginTheme=`.
+Not yet run on the VPS.
+
 `tar` overwrites tracked files only; `infra/compose/.env` and
 `infra/compose/secrets/` persist between releases.
 
