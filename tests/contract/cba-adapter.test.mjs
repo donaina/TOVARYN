@@ -717,3 +717,32 @@ test("unconfigured adapter savings product reads throw transport_error", async (
   await assert.rejects(adapter.readSavingsProduct({ tenantId: "t", productId: "1" }), (e) => e.type === "transport_error");
   await assert.rejects(adapter.checkSavingsEligibility({ tenantId: "t", productId: "1", customerId: "1" }), (e) => e.type === "transport_error");
 });
+
+// ── Offices, legal forms and the current phone (issue #185) ──────────────────
+
+test("offices and legal forms become id and name only, by name", async () => {
+  const { adapter, calls } = productAdapter({
+    offices: [200, [{ id: 2, name: "North", hierarchy: ".2." }, { id: 1, name: "Head Office", hierarchy: "." }, { id: 3 }]],
+    "clients/template": [200, { officeOptions: [], clientLegalFormOptions: [{ id: 1, code: "legalFormType.person", value: "Person" }, { id: 2, code: "legalFormType.entity", value: "Entity" }] }]
+  });
+  assert.deepEqual(await adapter.listOffices({ tenantId: "t" }), [{ id: "1", name: "Head Office" }, { id: "2", name: "North" }]);
+  assert.deepEqual(await adapter.listLegalForms({ tenantId: "t" }), [{ id: "2", name: "Entity" }, { id: "1", name: "Person" }]);
+  assert.deepEqual(calls, ["offices", "clients/template"]);
+  assert.ok(FINERACT_DESCRIPTOR.capabilities.some((c) => c.capability === "reference.read"));
+});
+
+test("a failed list is an error, never an empty list", async () => {
+  const { adapter } = productAdapter({ offices: [500, {}], "clients/template": [403, {}] });
+  await assert.rejects(adapter.listOffices({ tenantId: "t" }), (e) => e.type === "server_error");
+  await assert.rejects(adapter.listLegalForms({ tenantId: "t" }), (e) => e.type === "authorization");
+  await assert.rejects(createAdapter({}, {}).listOffices({ tenantId: "t" }), (e) => e.type === "transport_error");
+});
+
+test("the current phone number leaves the adapter masked, or null when there is none", async () => {
+  for (const [mobileNo, masked] of [["+254 700 001 234", "*****1234"], ["12345", "*****"], [undefined, null], ["", null]]) {
+    const { adapter } = productAdapter({ "clients/5": [200, { id: 5, displayName: "A B", mobileNo }] });
+    const customer = await adapter.readCustomer({ tenantId: "t", customerId: "5" });
+    assert.equal(customer.phone_masked, masked);
+    if (mobileNo) assert.doesNotMatch(JSON.stringify(customer), /700|12345/);
+  }
+});

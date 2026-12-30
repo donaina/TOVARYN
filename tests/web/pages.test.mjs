@@ -425,7 +425,7 @@ const source = { system: "core", as_of: AT };
 const customersApi = {
   verifier: verifierFor(["customer.read"], CHECKER),
   cbaAdapter: {
-    readCustomer: async ({ customerId: id }) => ({ id, display_name: PEOPLE[id], status: "Active", source }),
+    readCustomer: async ({ customerId: id }) => ({ id, display_name: PEOPLE[id], status: "Active", phone_masked: "*****5566", source }),
     listAccounts: async ({ customerId: id }) => [{ id: "7", customer_id: id, masked_account_number: "*****0412", product_name: "Everyday savings", currency: "EUR", status: "Active", source }]
   }
 };
@@ -493,9 +493,18 @@ test("a customer's page lists that customer's requests only", async () => {
 test("a new customer is sent with the date format its date is written in, once", async () => {
   const sent = [];
   const refused = { first: true };
+  const verifier = verifierFor(["request.create", "request.view", "customer.read"]);
   const api = {
+    reference: {
+      verifier,
+      cbaAdapter: {
+        listOffices: async () => [{ id: "1", name: "Head Office" }, { id: "4", name: "North branch" }],
+        listLegalForms: async () => [{ id: "1", name: "Person" }]
+      }
+    },
+    requestReasons: { verifier, store: { list: async () => [{ code: "new_customer", label: "Opened at the branch", active: true }, { code: "old", label: "Retired reason", active: false }] } },
     onboardingCommands: {
-      verifier: verifierFor(["request.create"]),
+      verifier,
       service: {
         create: async (...args) => {
           sent.push(args);
@@ -509,18 +518,18 @@ test("a new customer is sent with the date format its date is written in, once",
     }
   };
   await withPage({ page: "onboarding/clients/create", api }, async ({ see, fill, click, el, requests }) => {
-    await see("New customer");
+    await see("North branch");
+    await see("Opened at the branch");
+    assert.doesNotMatch(el.textContent, /Retired reason/);
     await fill("#firstname", "Amara");
     await fill("#lastname", "Synthetic");
-    await fill("#officeId", "one");
-    await fill("#legalFormId", "1");
     await fill("#activationDate", "2026-12-30");
     await fill("#reason_code", "new_customer");
     await fill("#evidence_reference", "DOC-1");
     await click("Submit for approval");
-    await see("must be a whole number");
+    await see("Choose the customer’s office.");
     assert.equal(el.querySelector("#firstname").value, "Amara");
-    await fill("#officeId", "1");
+    await fill("#officeId", "4");
     await click("Submit for approval");
     await see("internal error");
     await click("Submit for approval");
@@ -530,6 +539,9 @@ test("a new customer is sent with the date format its date is written in, once",
     for (const { body } of posts) {
       assert.equal(body.dateFormat, "yyyy-MM-dd");
       assert.equal(body.activationDate, "2026-12-30");
+      assert.equal(body.officeId, 4);
+      assert.equal(body.legalFormId, 1, "the only legal form needs no choosing");
+      assert.equal(body.reason_code, "new_customer");
     }
     assert.equal(posts[0].key, posts[1].key, "a retry reuses its idempotency key");
   });
@@ -851,5 +863,60 @@ test("notifications are not asked for by someone who may not see them", async ()
   await withPage({ page: "notifications", api }, async ({ see, requests }) => {
     await see("Your role does not include notifications.");
     assert.equal(requests.filter((r) => r.path.includes("/notifications")).length, 0);
+  });
+});
+
+// ── Lists and the current phone (issue #185) ─────────────────────────────────
+
+const REASONS = [{ code: "customer_request", label: "Customer asked in person", active: false }];
+
+test("the checker sees the current number beside the new one, and the institution's words for the reason", async () => {
+  const setup = requestApi("PHONE_CHANGE");
+  const { verifier } = setup.api.requests;
+  setup.api.customers = { verifier, cbaAdapter: customersApi.cbaAdapter };
+  setup.api.requestReasons = { verifier, store: { list: async () => REASONS } };
+  await withPage(setup, async ({ see }) => {
+    await see("Current phone number•••••5566");
+    await see("New phone number•••••1234");
+    await see("ReasonCustomer asked in person");
+  });
+});
+
+for (const [what, readCustomer, shown] of [
+  ["no number", async ({ customerId: id }) => ({ id, display_name: PEOPLE[id], phone_masked: null, source }), "None recorded"],
+  ["a failed read", async () => { throw Object.assign(new Error("down"), { type: "transport_error" }); }, null]
+]) {
+  test(`${what} is said plainly and does not stop the decision`, async () => {
+    const setup = requestApi("PHONE_CHANGE");
+    setup.api.customers = { verifier: setup.api.requests.verifier, cbaAdapter: { ...customersApi.cbaAdapter, readCustomer } };
+    await withPage(setup, async ({ see, text }) => {
+      await see("Approve request");
+      if (shown) await see(`Current phone number${shown}`);
+      else assert.doesNotMatch(text(), /None recorded/, "unknown is not the same as none");
+    });
+  });
+}
+
+test("once the change has worked, the number it replaced is not claimed", async () => {
+  const setup = requestApi("PHONE_CHANGE", { detail: { status: "APPROVED", outcomeStatus: "SUCCEEDED" } });
+  setup.api.customers = { verifier: setup.api.requests.verifier, cbaAdapter: customersApi.cbaAdapter };
+  await withPage(setup, async ({ see, text }) => {
+    await see("confirmed this change");
+    assert.doesNotMatch(text(), /Current phone number/);
+  });
+});
+
+test("a new customer cannot be sent when the offices cannot be read", async () => {
+  const verifier = verifierFor(["request.create", "request.view", "customer.read"]);
+  const down = async () => { throw Object.assign(new Error("down"), { type: "transport_error" }); };
+  const api = { reference: { verifier, cbaAdapter: { listOffices: down, listLegalForms: down } } };
+  await withPage({ page: "onboarding/clients/create", api }, async ({ see, shows, fill, click, requests }) => {
+    const alert = await shows("[role=alert]");
+    assert.ok(alert.textContent.length > 0);
+    await fill("#firstname", "Amara");
+    await fill("#lastname", "Synthetic");
+    await click("Submit for approval");
+    await see("Choose the customer’s office.");
+    assert.equal(requests.filter((r) => r.method === "POST").length, 0);
   });
 });

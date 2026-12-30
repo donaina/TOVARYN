@@ -18,7 +18,8 @@ export const CBA_CAPABILITIES = [
   "phone.change",
   "client.create",
   "savings.application.create",
-  "savings.product.read"
+  "savings.product.read",
+  "reference.read"
 ] as const;
 
 export type CbaCapability = (typeof CBA_CAPABILITIES)[number];
@@ -55,6 +56,20 @@ export interface CbaAdapter {
   listSavingsProducts(_params: CbaListSavingsProductsParams): Promise<CbaSavingsProduct[]>;
   readSavingsProduct(_params: CbaReadSavingsProductParams): Promise<CbaSavingsProduct>;
   checkSavingsEligibility(_params: CbaSavingsEligibilityParams): Promise<CbaSavingsEligibility>;
+  /** Offices a new customer can belong to. */
+  listOffices(_params: CbaListReferenceParams): Promise<CbaReferenceItem[]>;
+  /** What a new customer can be, such as a person or a company. */
+  listLegalForms(_params: CbaListReferenceParams): Promise<CbaReferenceItem[]>;
+}
+
+export interface CbaListReferenceParams {
+  tenantId: string;
+}
+
+/** One entry of a list the CBA owns. The id is what its commands expect. */
+export interface CbaReferenceItem {
+  id: string;
+  name: string;
 }
 
 /**
@@ -94,6 +109,8 @@ export interface CbaCustomerSummary {
 /** Full customer record, extending the summary with status and context. */
 export interface CbaCustomer extends CbaCustomerSummary {
   status?: string;
+  /** Current phone number, masked by the adapter. Null when none is recorded. */
+  phone_masked: string | null;
   operational_context?: string[];
 }
 

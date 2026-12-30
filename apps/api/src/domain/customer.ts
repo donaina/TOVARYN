@@ -72,6 +72,7 @@ export function customerDetailToWire(detail: CustomerDetail): Record<string, unk
   return {
     ...customerSummaryToWire(detail),
     ...(detail.status !== undefined ? { status: detail.status } : {}),
+    phone_masked: detail.phone_masked ?? null,
     ...(detail.operational_context !== undefined
       ? { operational_context: detail.operational_context }
       : {})

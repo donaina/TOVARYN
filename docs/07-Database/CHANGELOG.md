@@ -1,5 +1,18 @@
 # TOVARYN Database Changelog
 
+## 0018_request_reason_list — 2026-12-30
+
+Issue #185. `request_reason`: each institution's reasons per request type. It is
+created empty, and an institution without active rows keeps free text. The
+contents need the institution's approval. Rows are retired
+(`status = 'RETIRED'`), not deleted, so older requests keep their label. There is
+no screen to maintain the list yet; an operator loads it:
+
+```sql
+INSERT INTO request_reason (tenant_id, request_type, code, label, position)
+VALUES ('<tenant id>', 'PHONE_CHANGE', '<code>', '<label staff see>', 1);
+```
+
 ## 0017_notification_list_index — 2026-12-30
 
 Issue #183. `notification_request_recent_idx` for an institution's notifications,
