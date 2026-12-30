@@ -432,6 +432,10 @@
       "sha256": "5c60db7caaf12f59671541f4851d9770e3638af2499cd716ff013ddc49856598"
     },
     {
+      "path": "apps/web/AGENTS.md",
+      "sha256": "991f2267edb86e68210e620b8709ac69247f8160ab6c5237b9aa63d0187c82c9"
+    },
+    {
       "path": "apps/web/Dockerfile",
       "sha256": "c22fd7ab84cf5ca6f418d439468e7acdbc5aff95550e64df5a9c89e559aa4944"
     },
@@ -465,7 +469,7 @@
     },
     {
       "path": "apps/web/app/cases/page.tsx",
-      "sha256": "8df1ed55921521922d28d8e47c8be0c55d24114bae5b110ae364a59ae537412a"
+      "sha256": "f1e417047c667ffc19f5f3afbf3c9deccaeb5d489c6eea0361aa4e7a05c876d3"
     },
     {
       "path": "apps/web/app/customers/[customerId]/accounts/page.tsx",
@@ -525,7 +529,7 @@
     },
     {
       "path": "apps/web/app/operational-requests/page.tsx",
-      "sha256": "b263001c063e5d08f67acd2ee27e5c0da83793c836e95fab57af8d65459f691a"
+      "sha256": "f450ddd049299c9dc1b8685a249f12f864ade83e006d5c1c072b341c65100aa8"
     },
     {
       "path": "apps/web/app/page.tsx",
@@ -553,7 +557,7 @@
     },
     {
       "path": "apps/web/lib/server/session.ts",
-      "sha256": "6486299228818441b87911e8fc05195fb7473f7b581c3d632125c20dc94598ba"
+      "sha256": "cc2990b5196cdfa034b659cdd4c2a75cc11be75c29cf47cb5357910fa3c21451"
     },
     {
       "path": "apps/web/next-env.d.ts",
@@ -2029,7 +2033,7 @@
     },
     {
       "path": "tests/web/pages.test.mjs",
-      "sha256": "3be536b296571ba4d9b9d7356f4a68b64e3b9bdca280ca29e0809cf51c17cafa"
+      "sha256": "dd188c7e867797bba3ef9a70e4bc6966ead8c7804db47ecc2bbd1cddac421f17"
     },
     {
       "path": "tests/web/session.test.mjs",

@@ -108,77 +108,22 @@ export default function OperationalRequestsQueuePage() {
           <table style={{ width: "100%", borderCollapse: "collapse", marginBottom: "1.5rem" }}>
             <thead>
               <tr style={{ textAlign: "left", borderBottom: "2px solid #e5e7eb" }}>
-                <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>
-                  Request ID
-                </th>
-                <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>
-                  Status
-                </th>
-                <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>
-                  Outcome status
-                </th>
-                <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>
-                  Request type
-                </th>
-                <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>
-                  Version
-                </th>
-                <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>
-                  Assignee
-                </th>
-                <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>
-                  Created
-                </th>
-                <th style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>
-                  Action
-                </th>
+                {["Request", "Submitted", "Assigned to", "Request ID"].map((title) => (
+                  <th key={title} style={{ padding: "0.5rem", fontSize: "0.875rem", color: "#6b7280" }}>{title}</th>
+                ))}
               </tr>
             </thead>
             <tbody>
               {items.map((item) => (
-                <tr
-                  key={item.id}
-                  style={{ borderBottom: "1px solid #e5e7eb" }}
-                >
-                  <td style={{ padding: "0.5rem", fontFamily: "ui-monospace, SFMono-Regular, monospace", fontSize: "0.9rem" }}>
-                    {item.id}
-                  </td>
-                  <td style={{ padding: "0.5rem", fontSize: "0.9rem" }}>
-                    <span
-                      style={{
-                        display: "inline-block",
-                        padding: "0.125rem 0.5rem",
-                        borderRadius: "0.25rem",
-                        background: "#e5e7eb",
-                        color: "#111827",
-                        fontSize: "0.8rem",
-                        fontWeight: 600,
-                      }}
-                    >
-                      {item.status}
-                    </span>
-                  </td>
-                  <td style={{ padding: "0.5rem", fontSize: "0.9rem" }}>
-                    <span style={{ color: "#6b7280" }}>{item.outcome_status}</span>
-                  </td>
-                  <td style={{ padding: "0.5rem", fontSize: "0.9rem" }}>{requestTypeLabel(item.request_type)}</td>
-                  <td style={{ padding: "0.5rem", fontSize: "0.9rem" }}>{item.version}</td>
-                  <td style={{ padding: "0.5rem", fontSize: "0.9rem" }}>
-                    {item.assignee_subject ?? "—"}
-                  </td>
-                  <td style={{ padding: "0.5rem", fontSize: "0.9rem" }}>{item.created_at}</td>
+                <tr key={item.id} style={{ borderBottom: "1px solid #e5e7eb", fontSize: "0.9rem" }}>
                   <td style={{ padding: "0.5rem" }}>
-                    <Link
-                      href={`/operational-requests/${item.id}`}
-                      style={{
-                        color: "#2563eb",
-                        textDecoration: "none",
-                        fontSize: "0.9rem",
-                      }}
-                    >
-                      View details
+                    <Link href={`/operational-requests/${item.id}`} style={{ color: "#2563eb", textDecoration: "none" }}>
+                      {requestTypeLabel(item.request_type)}
                     </Link>
                   </td>
+                  <td style={{ padding: "0.5rem" }}>{new Date(item.created_at).toLocaleString()}</td>
+                  <td style={{ padding: "0.5rem" }}>{item.assignee_subject ?? "Nobody"}</td>
+                  <td style={{ padding: "0.5rem", color: "#6b7280" }}>{item.id}</td>
                 </tr>
               ))}
             </tbody>

@@ -60,13 +60,13 @@ test("the case list loads the next page", async () => {
   const second = "44444444-0000-0000-0000-000000000004";
   const { api } = caseApi({
     list: (q) => q.cursor
-      ? { cases: [caseView({ caseId: second })], nextCursor: null }
+      ? { cases: [caseView({ caseId: second, summary: "Second page case" })], nextCursor: null }
       : { cases: [caseView()], nextCursor: { openedAt: AT, id: CASE_ID } }
   });
-  await withPage({ page: "cases", api }, async ({ click, see, button }) => {
+  await withPage({ page: "cases", api }, async ({ click, see, button, el }) => {
     await click("Load more");
-    await see(second);
-    await see(CASE_ID);
+    await see("Second page case");
+    for (const id of [CASE_ID, second]) assert.ok(el.querySelector(`a[href="/cases/${id}"]`), id);
     assert.equal(button("Load more"), undefined);
   });
 });
@@ -229,8 +229,9 @@ test("the queue names each type and loads past the first page", async () => {
   setup.api.requests.store.list = async (q) => q.cursor
     ? { items: [row("22222222-0000-0000-0000-000000000009", "SAVINGS_APPLICATION")], nextCursor: null }
     : { items: [row(REQUEST_ID, "ONBOARDING_CLIENT")], nextCursor: { createdAt: AT, id: REQUEST_ID } };
-  await withPage({ ...setup, page: "operational-requests", params: {} }, async ({ see, click, button }) => {
+  await withPage({ ...setup, page: "operational-requests", params: {} }, async ({ see, click, button, el }) => {
     await see("New customer");
+    assert.equal(el.querySelector(`a[href="/operational-requests/${REQUEST_ID}"]`).textContent, "New customer");
     await click("Load more");
     await see("Savings application");
     assert.equal(button("Load more"), undefined);
