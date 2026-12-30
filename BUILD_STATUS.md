@@ -386,7 +386,10 @@ Every staff screen uses one stylesheet (`apps/web/app/globals.css`) and shared
 components. Approvals and cases show the list beside the open item; Home leads
 with waiting requests and changes the core never confirmed. Accounts and savings
 applications moved onto the customer's page; their old addresses redirect there.
-Built and viewed locally with synthetic data; **not deployed**.
+Deployed to the reference VPS on 2026-12-30 as `c7b826b`, with the Keycloak
+sign-in theme (#174). On the VPS: smoke, auth, web sign-in (maker and checker)
+and J1–J6 without core writes (46/46) pass. Not yet done there: sending a savings
+application or a new customer from the web form and following it to the core.
 
 Faults found and fixed with it:
 

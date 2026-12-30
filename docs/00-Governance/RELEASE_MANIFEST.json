@@ -37,7 +37,7 @@
     },
     {
       "path": "BUILD_STATUS.md",
-      "sha256": "cb0b5aa509298572f3b83d6ac2f9c460e16ae138d1b6bb0c79d74c21197864bc"
+      "sha256": "929d2c647e3858cd427a90e664c3b1c64a77665b2addde18c3e92714f3433d09"
     },
     {
       "path": "CHANGELOG.md",
@@ -1417,7 +1417,7 @@
     },
     {
       "path": "docs/09-Implementation/25-Pending_Work.md",
-      "sha256": "1bc925f6b9dba47c16831c80cf4eeb2c0324fd52ab5dd3ada9c8cb18dca0481c"
+      "sha256": "7f05a8cd26e2fff8f32475da602be22e0ca3b42a93f09dbf456b1e6b228ad2b4"
     },
     {
       "path": "docs/09-Implementation/CHANGELOG.md",
@@ -1637,7 +1637,7 @@
     },
     {
       "path": "ops/runbooks/vps-deploy.md",
-      "sha256": "ba9dde9bcf771af17be655d64bb09e4a6b1dedbe73fc98b0e4441f1b5cb9b453"
+      "sha256": "aaaa5274313dad0ceadfccc2dc93d79c325fb637bf7366e105516275bce36126"
     },
     {
       "path": "package-lock.json",
