@@ -432,10 +432,6 @@
       "sha256": "5c60db7caaf12f59671541f4851d9770e3638af2499cd716ff013ddc49856598"
     },
     {
-      "path": "apps/web/AGENTS.md",
-      "sha256": "991f2267edb86e68210e620b8709ac69247f8160ab6c5237b9aa63d0187c82c9"
-    },
-    {
       "path": "apps/web/Dockerfile",
       "sha256": "c22fd7ab84cf5ca6f418d439468e7acdbc5aff95550e64df5a9c89e559aa4944"
     },
