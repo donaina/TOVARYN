@@ -35,6 +35,7 @@ describe("document service (PostgreSQL)", { skip: !hasDatabase }, () => {
   let keys;
   let sequence = 0;
   let beforePut;
+  let free;
 
   before(async () => {
     pool = await createScratchDatabase(DB);
@@ -69,7 +70,9 @@ describe("document service (PostgreSQL)", { skip: !hasDatabase }, () => {
         objects.set(key, Buffer.from(bytes));
       }
     };
-    service = createDocumentService({ pool, store, keys, access: createDocumentAccess(pool, async (_t, id) => id === "7") });
+    free = 100;
+    const space = { minFreeBytes: 50, freeBytes: async () => free };
+    service = createDocumentService({ pool, store, keys, space, access: createDocumentAccess(pool, async (_t, id) => id === "7") });
   });
 
   const create = (who = person(), body = request(), key = `key-${sequence++}-abcdef`, fingerprint = JSON.stringify(body)) =>
@@ -82,6 +85,18 @@ describe("document service (PostgreSQL)", { skip: !hasDatabase }, () => {
     return result.value;
   };
   const count = async (table) => (await pool.query(`SELECT count(*)::int AS n FROM ${table}`)).rows[0].n;
+
+  it("adds nothing while storage is nearly full, and carries on afterwards", async () => {
+    const doc = await created();
+    for (const left of [49, null]) {
+      free = left;
+      assert.equal((await create()).error.code, "storage_full");
+      assert.equal((await send(doc)).error.code, "storage_full");
+    }
+    assert.deepEqual([await count("document"), objects.size], [1, 0]);
+    free = 50;
+    assert.equal((await send(doc)).value.contentState, "SCANNING");
+  });
 
   it("creates a document, stores its file unreadable, and records who did it", async () => {
     const doc = await created();

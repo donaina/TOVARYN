@@ -12,6 +12,7 @@ import { createHash } from "node:crypto";
 import type { DocumentScanner, DocumentScannerStatus, DocumentScanResult, DocumentStore } from "@tovaryn/contracts";
 import type { Pool } from "pg";
 
+import { hasRoom, type DocumentSpace } from "../documents-config.js";
 import { DocumentIntegrityError, openFile, type MasterKeys } from "../domain/document-crypto.js";
 import type { ContentState } from "../domain/document.js";
 import { runInTransaction } from "./case-support.js";
@@ -39,7 +40,8 @@ export type ScanAlert =
   | "signatures_too_old"
   | "oldest_wait"
   | "file_not_opened"
-  | "storage_failed";
+  | "storage_failed"
+  | "space_low";
 
 export interface ScanBatchSummary {
   abandoned: number;
@@ -61,6 +63,7 @@ export interface ScanBatchSummary {
 export interface ScanBatchOptions {
   store: Pick<DocumentStore, "get">;
   keys: MasterKeys;
+  space?: DocumentSpace;
   scanner: DocumentScanner;
   batchLimit: number;
   now?: () => Date;
@@ -248,6 +251,7 @@ export async function scanDocuments(pool: Pool, options: ScanBatchOptions): Prom
   summary.waiting = rows[0]?.waiting ?? 0;
   summary.oldestWaitMs = rows[0]?.oldest ? Math.max(0, now().getTime() - rows[0].oldest.getTime()) : 0;
   if (summary.oldestWaitMs > OLDEST_WAIT_ALERT_MS) alerts.add("oldest_wait");
+  if (!(await hasRoom(options.space))) alerts.add("space_low");
   summary.alerts = [...alerts].sort();
   return summary;
 }

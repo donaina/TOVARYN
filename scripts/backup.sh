@@ -160,7 +160,10 @@ echo "[$ID] Manifest: $MANIFEST"
 # ── Retention pruning ─────────────────────────────────────────────────────
 
 # Keep the RETENTION_COUNT most recent backups (by manifest timestamp).
-mapfile -t MANIFESTS < <(ls -1 "$BACKUP_DIR"/*.manifest.json 2>/dev/null | sort -r)
+# Restore records (b30-restore-*) are not backups and must not use up the count.
+MANIFESTS=()
+while IFS= read -r manifest; do MANIFESTS+=("$manifest"); done \
+  < <(ls -1 "$BACKUP_DIR"/b30-[0-9]*.manifest.json 2>/dev/null | sort -r)
 
 if [ "${#MANIFESTS[@]}" -gt "$RETENTION_COUNT" ]; then
   for old in "${MANIFESTS[@]:$RETENTION_COUNT}"; do

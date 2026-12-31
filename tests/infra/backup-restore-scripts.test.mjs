@@ -37,6 +37,26 @@ test("restore stays portable to macOS bash 3.2", () => {
   execFileSync("/bin/bash", ["-n", new URL("../../scripts/restore.sh", import.meta.url).pathname]);
 });
 
+test("restore records do not use up the number of backups kept", () => {
+  const body = code(BACKUP);
+  assert.ok(body.includes('"$BACKUP_DIR"/b30-[0-9]*.manifest.json'), "b30-restore-* records are not backups");
+  assert.ok(!/mapfile/.test(body), "runs on macOS bash 3.2");
+});
+
+test("document backup copies the database first, and the drill stays apart from the running stack", () => {
+  const files = readFileSync(new URL("../../scripts/document-files.sh", import.meta.url), "utf8");
+  const part = (name) => files.slice(files.indexOf(`\n${name}() {`), files.indexOf("\n}\n", files.indexOf(`\n${name}() {`)));
+  assert.ok(part("backup").indexOf("scripts/backup.sh") < part("backup").indexOf('backup /backup'));
+  assert.ok(!part("drill").includes("compose "), "the drill never uses Compose");
+  assert.ok(part("drill").includes("--internal") && !/docker run[^\n]* -p |--publish/.test(part("drill")));
+  assert.ok(part("drill").includes('"$folder:/backup:ro"'), "the backup is read only");
+  const setup = readFileSync(new URL("../../scripts/document-setup.sh", import.meta.url), "utf8");
+  assert.ok(setup.includes('if [ -s "$1" ]; then echo "  kept'), "an existing key is never replaced");
+  for (const name of ["document-files", "document-setup", "document-store-test"]) {
+    execFileSync("/bin/bash", ["-n", new URL(`../../scripts/${name}.sh`, import.meta.url).pathname]);
+  }
+});
+
 test("backup records per-table row counts and no key location", () => {
   const body = code(BACKUP);
   assert.ok(body.includes('"table_row_counts": { $ROW_COUNTS }'));

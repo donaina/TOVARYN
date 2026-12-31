@@ -13,6 +13,7 @@ import type { Pool, PoolClient } from "pg";
 
 import { hasPermission, tenantAllowed } from "../auth/authorize.js";
 import type { Principal } from "../auth/model.js";
+import { hasRoom, type DocumentSpace } from "../documents-config.js";
 import { sealFile, type MasterKeys } from "../domain/document-crypto.js";
 import {
   expiryError,
@@ -26,17 +27,18 @@ import { runInTransaction, staffIdFor } from "./case-support.js";
 import type { DocumentAccess } from "./document-access.js";
 import { recordDocumentChange } from "./document-changes.js";
 import { DocumentRuleError, NOT_FOUND, loadDocument, loadVersion, toVersion, type VersionRow } from "./document-records.js";
-import { by, createDocumentWork, once, refuseTooMany } from "./document-work.js";
+import { STORAGE_FULL, by, createDocumentWork, once, refuseTooMany } from "./document-work.js";
 
 export interface DocumentServiceOptions {
   pool: Pool;
   store: DocumentStore;
   keys: MasterKeys;
   access: DocumentAccess;
+  space?: DocumentSpace;
 }
 
 export function createDocumentService(options: DocumentServiceOptions): DocumentService {
-  const { pool, store, keys, access } = options;
+  const { pool, store, keys, access, space } = options;
 
   /** Someone else's upload looks the same as a missing one. */
   async function ownUpload(principal: Principal, tenantId: string, documentId: string, versionId: string): Promise<VersionRow | null> {
@@ -68,6 +70,7 @@ export function createDocumentService(options: DocumentServiceOptions): Document
     if (expiry !== null) throw new DocumentRuleError(expiry);
 
     await refuseTooMany(client, staffId, at);
+    if (!(await hasRoom(space))) throw new DocumentRuleError(STORAGE_FULL);
 
     const documentId = randomUUID();
     const versionId = randomUUID();
@@ -152,6 +155,7 @@ export function createDocumentService(options: DocumentServiceOptions): Document
       const before = await ownUpload(principal, tenantId, documentId, versionId);
       if (before === null) return { ok: false, error: NOT_FOUND };
       if (before.content_state !== "AWAITING_CONTENT") return settled(before);
+      if (!(await hasRoom(space))) return { ok: false, error: STORAGE_FULL };
 
       const sealed = sealFile(keys, tenantId, versionId, file.bytes);
       const objectKey = `tenants/${tenantId.toLowerCase()}/${versionId.toLowerCase()}/${randomUUID()}`;

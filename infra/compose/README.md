@@ -18,6 +18,9 @@ banking data, no real institution credentials.
 | tovaryn-worker | data (internal) | none | Notification dispatcher (API image) |
 | tovaryn-operation-resolution-worker | data (internal) | none | Alerts on UNKNOWN operations; never calls the CBA |
 | tovaryn-operation-execution-worker | data + integration | none | Executes approved requests against the CBA. Profile `cba-writes` only |
+| document-store | documents (internal) | none | Encrypted document files. Profile `documents` only |
+| document-scanner | scan (internal) + scanner_updates | none | Virus scanner. The only service with a way out to the internet by design. Profile `documents` only |
+| tovaryn-document-scan-worker | data + documents + scan | none | Sends files to the scanner and records the result. Profile `documents` only |
 | tovaryn-web | app (internal) | none | Next.js staff frontend under `/web`; server-side OIDC sign-in and same-origin API proxy (#137) |
 
 ## Identity and authentication

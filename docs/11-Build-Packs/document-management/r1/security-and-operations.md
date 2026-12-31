@@ -71,6 +71,10 @@ minutes; any quarantine; any file that fails to open; signature age; free space 
 
 ## Limits proposed
 
+Built in step 5: free space is read from the disk the API runs on, so the stop works only
+where files are on that same disk, as on the reference server. Storage elsewhere needs its
+own limit. Not built: showing documents as degraded in the readiness answer.
+
 | Item | Proposal |
 |---|---|
 | File size | 10 MB |
@@ -80,6 +84,8 @@ minutes; any quarantine; any file that fails to open; signature age; free space 
 | Expected volume, availability, recovery targets | Not known. Each institution sets them (D28) |
 
 ## Capacity gate on the reference server
+
+**Not run yet.** Steps are in `ops/runbooks/document-storage.md`.
 
 Run before switching documents on. Add storage and scanner under CPU caps and the lower
 CPU share used by the other TOVARYN services, then watch for 24 hours, including one
@@ -93,6 +99,8 @@ It passes only if all of these hold:
 - a 10 MB scan finishes within 60 seconds at the 95th percentile;
 - other workloads keep the CPU they used before, as measured in the CPU cap run.
 
+`scripts/ci/document-capacity.mjs` measures the first four. The last is for a person to judge.
+
 If it fails: remove the scanner and storage, keep documents off, and record the result.
 
 ## Release and rollback
@@ -100,8 +108,9 @@ If it fails: remove the scanner and storage, keep documents off, and record the 
 `TOVARYN_DOCUMENTS=off` by default. While off, the routes answer 404 and the screens show
 nothing. To go back, switch it off; stored files stay.
 
-New runbooks: a quarantined file; scanner down or out of date; restore and comparison
-check; changing the master key; replacing the storage provider.
+Runbooks: `ops/runbooks/document-scan-worker.md` (a quarantined file; scanner down or out
+of date) and `ops/runbooks/document-storage.md` (setup, backup, restore and comparison
+check; changing the key; replacing the storage provider).
 
 ## Not decided here
 

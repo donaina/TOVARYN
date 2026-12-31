@@ -93,6 +93,7 @@ answer is 200.
 | `BANKOS_INVALID_STATE` | 409 | The file, check or link is not in a state that allows this, or someone else acted first |
 | `BANKOS_RATE_LIMITED` | 429 | Too many uploads or downloads |
 | `BANKOS_DOCUMENT_UNREADABLE` | 503 | The stored file is missing or was changed. Nothing is sent, and an alert is logged |
+| `BANKOS_DOCUMENT_STORAGE_FULL` | 503 | Free disk is under the limit, so no new file is accepted. Files already stored still open |
 | `BANKOS_PROVIDER_UNAVAILABLE` | 503 | Storage or the core banking system did not answer |
 
 ## Where it is

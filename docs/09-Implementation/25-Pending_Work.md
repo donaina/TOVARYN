@@ -76,9 +76,11 @@ Still open:
 
 Document management is next. The owner accepted its design for
 made-up data on 2026-12-30: [ADR-0009](../../adr/ADR-0009-document-storage.md) and the
-[r1 pack](../11-Build-Packs/document-management/r1/README.md). Steps 1 to 4 of 5,
-upload (#191), virus scanning (#193), opening, checking and linking files (#195) and the
-screens (#197), are written and switched off. The server setup, backup and memory test follow.
+[r1 pack](../11-Build-Packs/document-management/r1/README.md). All five steps
+are written and switched off: upload (#191), virus scanning (#193), opening, checking and
+linking files (#195), the screens (#197), and server setup with backup (#199). Still to do on
+the server: the arm64 tests, the 24-hour capacity gate, then switching on for made-up files.
+Steps: `ops/runbooks/document-storage.md`.
 
 33 modules are planned; 10 have a first working version. The partner portal and
 customer app screens have not been started. Order and gates are in
