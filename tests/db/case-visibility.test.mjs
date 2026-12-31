@@ -299,7 +299,7 @@ describe("who can see a case (PostgreSQL)", { skip: !hasDatabase }, () => {
     assert.deepEqual(comments.map((c) => [c.purpose, c.body, c.authorSubject]), [["BRANCH_MOVED", "Private reason", "manager"]]);
     const [entry, ...more] = await audits("case.branch_moved");
     assert.equal(more.length, 0);
-    assert.deepEqual([entry.before_state.branch_code, entry.after_state.branch_code, entry.metadata], ["north", "south", { reason_given: true }]);
+    assert.deepEqual([entry.before_state.branch_code, entry.after_state.branch_code, entry.metadata], ["north", "south", { reason_given: true, comment_id: entry.metadata.comment_id }]);
     assert.doesNotMatch(JSON.stringify(entry), /Private reason/);
     assert.equal((await events()).length, 0, "moving is not a status change");
   });

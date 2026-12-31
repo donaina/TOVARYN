@@ -565,7 +565,11 @@ export interface CaseWire {
   opened_at: string;
   updated_at: string;
   sla_due_at: string | null;
+  /** Differs from `sla_due_at` once the deadline has moved. */
+  first_due_at: string | null;
+  paused_at: string | null;
   sla_state: string | null;
+  completed_late: boolean | null;
   age_ms: number;
   resolved_at: string | null;
   closed_at: string | null;
@@ -812,6 +816,8 @@ export interface CaseTypeChoice {
   code: string;
   label: string;
   restricted: boolean;
+  /** Null when the type sets no deadline, so one may be typed. */
+  due_hours: number | null;
 }
 
 export interface BranchChoice {

@@ -43,7 +43,7 @@ exact contract. Changed operations are marked.
 | `listCaseLinks` | GET `.../links` | | 200 |
 | `addCaseLink` | POST `.../links` | `linked_type`, `reference` | 201 |
 | `removeCaseLink` | POST `.../links/{linkId}/remove` | | 200 |
-| `findCasesByReference` | POST `/case-search` | `linked_type`, `reference`: exact match | 200 |
+| `findCasesByReference` | POST `/case-search` | `linked_type`, `reference`: exact match; `cursor` | 200 |
 | `listCaseTimeline` | GET `.../timeline` | | 200, newest first, by cursor |
 | `getCaseSummary` | GET `/case-summary` | `from`, `to`, at most 366 days | 200 |
 
@@ -71,6 +71,7 @@ The standard envelope: 400, 401, 403, 404, 409, 503. New codes:
 | `BANKOS_CASE_ALREADY_TAKEN` | 409 | Someone has it |
 | `BANKOS_CASE_NOT_YOUR_TEAM` | 403 | It waits for a team the caller is not in |
 | `BANKOS_CASE_DEADLINE_FIXED` | 409 | Paused, resolved or closed |
+| `BANKOS_CASE_TASK_NOT_FOUND`, `BANKOS_CASE_LINK_NOT_FOUND` | 404 | Not on this case, or a link to a case the caller cannot see |
 
 ## Event
 

@@ -34,7 +34,7 @@ function principal(overrides = {}) {
     tenantId: TENANT,
     branchIds: [],
     roles: ["staff.operations_manager"],
-    permissions: ["case.view", "case.create", "case.update", "case.assign", "case.close"],
+    permissions: ["case.view", "case.create", "case.update", "case.assign", "case.close", "request.view"],
     expiresAt: 9_999_999_999,
     kind: "staff",
     ...overrides

@@ -43,6 +43,7 @@ import {
   CASE_STATUSES,
   caseAgeMs,
   caseSlaState,
+  completedLate,
   cursorOrder,
   decodeCaseCursor,
   encodeCaseCursor,
@@ -78,6 +79,7 @@ import {
   validationError,
   versionConflictError
 } from "./errors.js";
+import { mountCaseWorkRoutes } from "./case-work-routes.js";
 import { correlationIdOf } from "./correlation.js";
 import { ApiError } from "./errors.js";
 import type { ErrorDetail } from "./errors.js";
@@ -321,6 +323,9 @@ function parseCreateBody(req: Request): CreateCaseRequest | ErrorDetail[] {
   if (errors.length > 0) return errors;
 
   const source = body as Record<string, unknown>;
+  if (source.sla_due_at != null && !isIsoTimestamp(source.sla_due_at as string)) {
+    return [{ field: "sla_due_at", code: "invalid_format", message: "sla_due_at must be an ISO-8601 UTC timestamp." }];
+  }
   return {
     caseType: source.case_type as string,
     summary: source.summary as string,
@@ -332,13 +337,14 @@ function parseCreateBody(req: Request): CreateCaseRequest | ErrorDetail[] {
   };
 }
 
-type CommandKind = "assign" | "take" | "priority" | "escalate" | "status" | "close" | "reopen" | "branch";
+type CommandKind = "assign" | "take" | "priority" | "escalate" | "status" | "close" | "reopen" | "branch" | "deadline";
 
 type ParsedCommand =
   | { type: "assign_team"; teamId: string; expectedVersion: number }
   | { type: "take"; expectedVersion: number }
   | { type: "priority"; priority: CasePriority; expectedVersion: number }
   | { type: "escalate"; reason: string; expectedVersion: number }
+  | { type: "deadline"; dueAt: string; reason: string; expectedVersion: number }
   | { type: "assign"; assigneeSubject: string; expectedVersion: number }
   | { type: "move_branch"; branchCode: string; reason: string; expectedVersion: number }
   | { type: "transition"; targetStatus: CaseStatus; expectedVersion: number; note?: string };
@@ -348,6 +354,7 @@ const COMMAND_FIELDS: Record<CommandKind, readonly string[]> = {
   take: ["expected_version"],
   priority: ["priority", "expected_version"],
   escalate: ["reason", "expected_version"],
+  deadline: ["due_at", "reason", "expected_version"],
   status: ["status", "expected_version", "note"],
   close: ["expected_version"],
   reopen: ["expected_version"],
@@ -365,6 +372,10 @@ function parseCommandBody(req: Request, kind: CommandKind): ParsedCommand | Erro
     rules.push({ field: "priority", required: true, type: "string", oneOf: CASE_PRIORITIES });
   }
   if (kind === "escalate") {
+    rules.push({ field: "reason", required: true, type: "string", maxLength: CASE_REASON_MAX_LENGTH });
+  }
+  if (kind === "deadline") {
+    rules.push({ field: "due_at", required: true, type: "string" });
     rules.push({ field: "reason", required: true, type: "string", maxLength: CASE_REASON_MAX_LENGTH });
   }
   if (kind === "branch") {
@@ -406,6 +417,14 @@ function parseCommandBody(req: Request, kind: CommandKind): ParsedCommand | Erro
     const reason = (source.reason as string).trim();
     if (reason === "") return [{ field: "reason", code: "required", message: "Say why the case is being escalated." }];
     return { type: "escalate", reason, expectedVersion };
+  }
+
+  if (kind === "deadline") {
+    const dueAt = source.due_at as string;
+    if (!isIsoTimestamp(dueAt)) {
+      return [{ field: "due_at", code: "invalid_format", message: "due_at must be an ISO-8601 UTC timestamp." }];
+    }
+    return { type: "deadline", dueAt, reason: (source.reason as string).trim(), expectedVersion };
   }
 
   if (kind === "branch") {
@@ -492,7 +511,7 @@ interface ParsedAnnotationQuery {
   cursor: AnnotationCursor | null;
 }
 
-function parseAnnotationQuery(req: Request): ParsedAnnotationQuery | ErrorDetail[] {
+export function parseAnnotationQuery(req: Request): ParsedAnnotationQuery | ErrorDetail[] {
   const details: ErrorDetail[] = [];
   const source = req.query as Record<string, unknown>;
 
@@ -546,7 +565,7 @@ type IdempotencyRead = { ok: true; value: CaseIdempotency; at: string } | { ok: 
  * reused for a different case or a different body is a conflict (§9) rather than
  * a silent replay of the wrong effect.
  */
-function readIdempotency(req: Request, res: Response, operation: string, payload: unknown): IdempotencyRead {
+export function readIdempotency(req: Request, res: Response, operation: string, payload: unknown): IdempotencyRead {
   const validated = validateIdempotencyKey(req.header("idempotency-key"));
   if (!validated.ok) {
     return {
@@ -579,7 +598,7 @@ function readIdempotency(req: Request, res: Response, operation: string, payload
  * and are informational only (BANKOS-CASE-151); nothing is auto-escalated from
  * them.
  */
-function toWire(view: CaseView, now: string): Record<string, unknown> {
+export function toWire(view: CaseView, now: string): Record<string, unknown> {
   const s = view.state;
   return {
     id: s.caseId,
@@ -596,7 +615,10 @@ function toWire(view: CaseView, now: string): Record<string, unknown> {
     opened_at: s.openedAt,
     updated_at: s.updatedAt,
     sla_due_at: s.slaDueAt,
+    first_due_at: s.firstDueAt,
+    paused_at: s.pausedAt,
     sla_state: caseSlaState(s, now),
+    completed_late: completedLate(s),
     age_ms: caseAgeMs(s, now),
     resolved_at: s.resolvedAt,
     closed_at: s.closedAt,
@@ -647,7 +669,7 @@ function evidenceToWire(evidence: CaseEvidence): Record<string, unknown> {
 
 // ── Error mapping ────────────────────────────────────────────────────────────
 
-function toApiError(error: CaseServiceError): ApiError {
+export function toApiError(error: CaseServiceError): ApiError {
   switch (error.code) {
     case "missing_permission":
       return permissionDeniedError();
@@ -697,6 +719,29 @@ function toApiError(error: CaseServiceError): ApiError {
       return validationError([{ field: "reason", code: "required", message: error.message }]);
     case "case_closed":
       return invalidStateError(error.message);
+    case "deadline_fixed":
+      return new ApiError("BANKOS_CASE_DEADLINE_FIXED", "conflict", 409, error.message);
+    case "deadline_in_past":
+    case "deadline_unchanged":
+    case "task_due_in_past":
+      return validationError([{ field: "due_at", code: "invalid", message: error.message }]);
+    case "deadline_set_by_policy":
+      return validationError([{ field: "sla_due_at", code: "set_by_policy", message: error.message }]);
+    case "task_title_invalid":
+      return validationError([{ field: "title", code: "invalid", message: error.message }]);
+    case "task_assignee_not_on_case":
+      return validationError([{ field: "assignee_subject", code: "not_on_case", message: error.message }]);
+    case "task_reason_not_used":
+      return validationError([{ field: "reason", code: "not_used", message: error.message }]);
+    case "link_reference_invalid":
+    case "link_to_itself":
+      return validationError([{ field: "reference", code: "invalid", message: error.message }]);
+    case "link_case_not_found":
+      return caseNotFoundError();
+    case "task_not_found":
+      return new ApiError("BANKOS_CASE_TASK_NOT_FOUND", "not_found", 404, error.message);
+    case "link_not_found":
+      return new ApiError("BANKOS_CASE_LINK_NOT_FOUND", "not_found", 404, error.message);
     case "comment_body_invalid":
       return validationError([{ field: "body", code: "invalid", message: error.message }]);
     case "evidence_reference_invalid":
@@ -727,17 +772,18 @@ function toApiError(error: CaseServiceError): ApiError {
   }
 }
 
-function requireCaseId(req: Request): string | null {
+export function requireCaseId(req: Request): string | null {
   const caseId = req.params.caseId;
-  return typeof caseId === "string" && UUID.test(caseId) ? caseId : null;
+  // One spelling, so that a case's audit records are all found together.
+  return typeof caseId === "string" && UUID.test(caseId) ? caseId.toLowerCase() : null;
 }
 
-const CASE_ID_INVALID: readonly ErrorDetail[] = [
+export const CASE_ID_INVALID: readonly ErrorDetail[] = [
   { field: "caseId", code: "invalid_format", message: "caseId must be a UUID." }
 ];
 
 /** `protect` always sets one. Reads need it, because what is visible depends on who asks. */
-function reader(res: Response): Principal {
+export function reader(res: Response): Principal {
   const principal = principalOf(res);
   if (principal === null) throw new Error("case route reached without a principal");
   return principal;
@@ -980,6 +1026,7 @@ export function mountCaseRoutes(app: Express, options: CaseRoutesOptions): void 
   app.post(`${base}/:caseId/take`, ...protect(verifier, "case.take", { tenantParam: "tenantId", onDenied: onAuthDenied }), command("take"));
   app.post(`${base}/:caseId/priority`, ...protect(verifier, "case.update", { tenantParam: "tenantId", onDenied: onAuthDenied }), command("priority"));
   app.post(`${base}/:caseId/escalate`, ...protect(verifier, "case.update", { tenantParam: "tenantId", onDenied: onAuthDenied }), command("escalate"));
+  app.post(`${base}/:caseId/deadline`, ...protect(verifier, "case.deadline", { tenantParam: "tenantId", onDenied: onAuthDenied }), command("deadline"));
   app.post(`${base}/:caseId/status`, ...protect(verifier, "case.update", { tenantParam: "tenantId", onDenied: onAuthDenied }), command("status"));
   app.post(`${base}/:caseId/close`, ...protect(verifier, "case.close", { tenantParam: "tenantId", onDenied: onAuthDenied }), command("close"));
   app.post(`${base}/:caseId/reopen`, ...protect(verifier, "case.close", { tenantParam: "tenantId", onDenied: onAuthDenied }), command("reopen"));
@@ -988,4 +1035,5 @@ export function mountCaseRoutes(app: Express, options: CaseRoutesOptions): void 
   app.post(`${base}/:caseId/comments`, ...protect(verifier, "case.comment", { tenantParam: "tenantId", onDenied: onAuthDenied }), addComment);
   app.get(`${base}/:caseId/evidence`, ...protect(verifier, "case.view", { tenantParam: "tenantId", onDenied: onAuthDenied }), annotationKind("evidence"));
   app.post(`${base}/:caseId/evidence`, ...protect(verifier, "case.evidence", { tenantParam: "tenantId", onDenied: onAuthDenied }), addEvidence);
+  mountCaseWorkRoutes(app, options);
 }

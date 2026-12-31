@@ -13,7 +13,7 @@ export function createCaseListStore(pool: Pool): CaseListStore {
   return {
     async caseTypes(tenantId) {
       const { rows } = await pool.query<CaseTypeChoice>(
-        `SELECT code, label, kind, restricted FROM case_type
+        `SELECT code, label, kind, restricted, due_hours FROM case_type
           WHERE tenant_id = $1 AND status = 'ACTIVE' ORDER BY label, code`,
         [tenantId]
       );
@@ -46,21 +46,30 @@ export function createCaseListStore(pool: Pool): CaseListStore {
   };
 }
 
-/** The settings a new case copies from its type. */
+/** What a new case copies from its type. */
+export interface TypeSettings {
+  kind: "STANDARD" | "COMPLAINT";
+  restricted: boolean;
+  dueHours: number | null;
+  warningHours: number | null;
+  pauseAllowed: boolean;
+}
+
 export async function settingsForType(
   db: CaseQueryable, tenantId: string, code: string
-): Promise<{ kind: "STANDARD" | "COMPLAINT"; restricted: boolean }> {
+): Promise<TypeSettings> {
   const { rows } = await db.query(
-    `SELECT code, kind, restricted FROM case_type WHERE tenant_id = $1 AND status = 'ACTIVE'`,
+    `SELECT code, kind, restricted, due_hours AS "dueHours", warning_hours AS "warningHours", pause_allowed AS "pauseAllowed"
+       FROM case_type WHERE tenant_id = $1 AND status = 'ACTIVE'`,
     [tenantId]
   );
-  const types = rows as { code: string; kind: "STANDARD" | "COMPLAINT"; restricted: boolean }[];
-  if (types.length === 0) return { kind: "STANDARD", restricted: false };
+  const types = rows as (TypeSettings & { code: string })[];
+  if (types.length === 0) return { kind: "STANDARD", restricted: false, dueHours: null, warningHours: null, pauseAllowed: false };
   const type = types.find((entry) => entry.code === code);
   if (type === undefined) {
     throw new CaseRuleError({ code: "case_type_unknown", message: "Choose a type from your institution's list." });
   }
-  return { kind: type.kind, restricted: type.restricted };
+  return type;
 }
 
 /** The branch a new case belongs to, or null while the institution has no branches. */

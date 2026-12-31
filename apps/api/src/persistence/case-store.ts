@@ -28,6 +28,7 @@ import { randomUUID } from "node:crypto";
 
 import type { Pool, PoolClient } from "pg";
 
+import { authorize } from "../auth/authorize.js";
 import type { Principal } from "../auth/model.js";
 import { actorTypeForIdentityKind, type AuditEventInput } from "../domain/audit.js";
 import {
@@ -53,6 +54,9 @@ import {
 import { appendAuditEvent } from "./audit-store.js";
 import { binder, casesFor, HiddenCaseError, openForReading, ownTeams, recordRestrictedAccess, requireVisible } from "./case-access.js";
 import { createCaseAnnotationMethods } from "./case-annotation-store.js";
+import { createCaseHistoryMethods } from "./case-history-store.js";
+import { createCaseWorkMethods } from "./case-work-store.js";
+import type { CommentPurpose } from "../domain/case-annotations.js";
 import { branchForNewCase, escalationTeamFor, isActiveBranch, isActiveTeam, isTeamMember, settingsForType } from "./case-list-store.js";
 import type { DocumentAccess } from "./document-access.js";
 import {
@@ -72,6 +76,7 @@ const CASE_COLUMNS = `
   c.id, c.tenant_id, c.case_type, c.status, c.priority, c.summary,
   c.assignee_subject, c.customer_reference, c.resolution_note,
   c.opened_at, c.updated_at, c.sla_due_at, c.resolved_at, c.closed_at, c.version,
+  c.first_due_at, c.warning_hours, c.pause_allowed, c.paused_at,
   c.kind, c.restricted, c.branch_code, c.team_id, c.escalated_at, c.visible,
   opener.external_subject AS opened_by_subject`;
 
@@ -88,6 +93,10 @@ interface CaseRow {
   opened_at: Date;
   updated_at: Date;
   sla_due_at: Date | null;
+  first_due_at: Date | null;
+  warning_hours: number | null;
+  pause_allowed: boolean;
+  paused_at: Date | null;
   resolved_at: Date | null;
   closed_at: Date | null;
   version: number;
@@ -110,14 +119,13 @@ const INSERT_SQL = `
 INSERT INTO case_record
        (id, tenant_id, case_type, status, priority, summary, assignee_subject,
         customer_reference, opened_by, opened_at, updated_at, sla_due_at, version,
-        kind, restricted, branch_code)
+        kind, restricted, branch_code, first_due_at, warning_hours, pause_allowed)
 VALUES ($1, $2, $3, 'NEW', $4, $5, NULL, $6,
         (SELECT id FROM staff_user WHERE tenant_id = $2 AND external_subject = $7),
-        $8, $8, $9, 0, $10, $11, $12)`;
+        $8, $8, $9, 0, $10, $11, $12, $9, $13, $14)`;
 
 // The compare-and-swap. `version = $3` is the guard; `version + 1` is the new
-// lock value. `sla_due_at` is written back unchanged: B25a has no change-SLA
-// operation, but the column follows the state so a future one needs no rewrite.
+// lock value.
 const COMMIT_SQL = `
 UPDATE case_record
    SET status           = $4,
@@ -131,6 +139,8 @@ UPDATE case_record
        branch_code      = $12,
        team_id          = $13,
        escalated_at     = $14,
+       first_due_at     = $15,
+       paused_at        = $16,
        version          = version + 1
  WHERE id = $1
    AND tenant_id = $2
@@ -160,6 +170,10 @@ function toState(row: CaseRow): CaseState {
     openedAt: row.opened_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),
     slaDueAt: iso(row.sla_due_at),
+    firstDueAt: iso(row.first_due_at),
+    warningHours: row.warning_hours,
+    pauseAllowed: row.pause_allowed,
+    pausedAt: iso(row.paused_at),
     resolvedAt: iso(row.resolved_at),
     closedAt: iso(row.closed_at),
     version: row.version,
@@ -274,6 +288,22 @@ function actionForTransition(from: CaseStatus, to: CaseStatus): string {
   return "case.status_changed";
 }
 
+/** A request belongs to one case, and only someone who can see it may link it. */
+async function linkRequest(client: PoolClient, principal: Principal, tenantId: string, caseId: string, requestId: string): Promise<void> {
+  const { rows } = await client.query<{ branch_reference: string | null; case_id: string | null }>(
+    `SELECT branch_reference, case_id FROM operational_request WHERE id = $1 AND tenant_id = $2 FOR UPDATE`,
+    [requestId, tenantId]
+  );
+  const found = rows[0];
+  if (found === undefined || !authorize(principal, { permission: "request.view", tenantId, branchId: found.branch_reference }).allowed) {
+    throw new CaseRuleError({ code: "link_target_not_found", message: "The request to link was not found." });
+  }
+  if (found.case_id !== null) {
+    throw new CaseRuleError({ code: "request_already_linked", message: "That request is already linked to another case." });
+  }
+  await client.query(`UPDATE operational_request SET case_id = $1, updated_at = now() WHERE id = $2 AND tenant_id = $3`, [caseId, requestId, tenantId]);
+}
+
 /**
  * Create inside an open transaction. Kept separate from transaction control so
  * the same effect can run under `withIdempotency`'s claim (§32) or under a plain
@@ -299,6 +329,10 @@ async function createInClient(
   await staffIdFor(client, tenantId, principal.subject);
 
   const type = await settingsForType(client, tenantId, request.caseType);
+  if (type.dueHours !== null && request.slaDueAt != null) {
+    throw new CaseRuleError({ code: "deadline_set_by_policy", message: "This type has its own deadline, so leave the deadline empty." });
+  }
+  const slaDueAt = type.dueHours === null ? request.slaDueAt ?? null : new Date(Date.parse(at) + type.dueHours * 3_600_000).toISOString();
   const branchCode = await branchForNewCase(client, principal, tenantId, request.branchCode ?? null);
 
   const state = buildCase({
@@ -308,7 +342,9 @@ async function createInClient(
     summary: request.summary,
     ...(request.priority === undefined ? {} : { priority: request.priority }),
     customerReference: request.customerReference ?? null,
-    slaDueAt: request.slaDueAt ?? null,
+    slaDueAt,
+    warningHours: type.warningHours,
+    pauseAllowed: type.pauseAllowed,
     openedBySubject: principal.subject,
     kind: type.kind,
     restricted: type.restricted,
@@ -328,21 +364,13 @@ async function createInClient(
     toDate(state.slaDueAt),
     state.kind,
     state.restricted,
-    state.branchCode
+    state.branchCode,
+    state.warningHours,
+    state.pauseAllowed
   ]);
 
   if (request.requestId != null) {
-    const linked = await client.query(
-      `UPDATE operational_request SET case_id = $1, updated_at = now()
-        WHERE id = $2 AND tenant_id = $3`,
-      [state.caseId, request.requestId, tenantId]
-    );
-    if ((linked.rowCount ?? 0) === 0) {
-      throw new CaseRuleError({
-        code: "link_target_not_found",
-        message: "The request to link was not found."
-      });
-    }
+    await linkRequest(client, principal, tenantId, state.caseId, request.requestId);
   }
 
   await appendAuditEvent(client, {
@@ -373,34 +401,60 @@ async function createInClient(
 }
 
 /** What each command is called in the audit trail, and what it records besides status and person. */
-const EVIDENCE: Record<Exclude<CaseCommand["type"], "transition">, { action: string; also: readonly ("team" | "priority" | "branch")[] }> = {
+const EVIDENCE: Record<Exclude<CaseCommand["type"], "transition">, { action: string; also: readonly ("team" | "priority" | "branch" | "deadline")[] }> = {
   assign: { action: "case.assigned", also: [] },
   assign_team: { action: "case.assigned", also: ["team"] },
   take: { action: "case.taken", also: ["team"] },
   priority: { action: "case.priority_changed", also: ["priority"] },
+  deadline: { action: "case.deadline_moved", also: ["deadline"] },
   escalate: { action: "case.escalated", also: ["priority", "team"] },
   move_branch: { action: "case.branch_moved", also: ["branch", "team"] }
 };
 
-function evidenceFor(cmd: CaseCommand, before: CaseState, after: CaseState): Pick<AuditEventInput, "action" | "beforeState" | "afterState" | "metadata"> {
+/** Text that comes with a command is kept as an internal comment that says why it was written. */
+function wordsKept(cmd: CaseCommand): { purpose: CommentPurpose; body: string } | null {
+  switch (cmd.type) {
+    case "move_branch":
+      return { purpose: "BRANCH_MOVED", body: cmd.reason };
+    case "escalate":
+      return { purpose: "ESCALATED", body: cmd.reason };
+    case "deadline":
+      return { purpose: "DEADLINE_MOVED", body: cmd.reason };
+    case "transition":
+      // Reopening clears the case's own copy.
+      return cmd.targetStatus === "RESOLVED" && cmd.note !== undefined ? { purpose: "RESOLVED", body: cmd.note } : null;
+    default:
+      return null;
+  }
+}
+
+function evidenceFor(cmd: CaseCommand, before: CaseState, after: CaseState, commentId: string | null): Pick<AuditEventInput, "action" | "beforeState" | "afterState" | "metadata"> {
   const { action, also } = cmd.type === "transition"
-    ? { action: actionForTransition(before.status, after.status), also: [] }
+    ? {
+        action: actionForTransition(before.status, after.status),
+        // The end of a pause moves the deadline.
+        also: before.slaDueAt === after.slaDueAt ? [] : ["deadline"] as const
+      }
     : EVIDENCE[cmd.type];
+  const has = (what: (typeof also)[number]) => (also as readonly string[]).includes(what);
   const recorded = (s: CaseState) => ({
     status: s.status,
     assignee_subject: s.assigneeSubject,
-    ...(also.includes("team") ? { team_id: s.teamId } : {}),
-    ...(also.includes("priority") ? { priority: s.priority } : {}),
-    ...(also.includes("branch") ? { branch_code: s.branchCode } : {})
+    ...(has("team") ? { team_id: s.teamId } : {}),
+    ...(has("priority") ? { priority: s.priority } : {}),
+    ...(has("branch") ? { branch_code: s.branchCode } : {}),
+    ...(has("deadline") ? { sla_due_at: s.slaDueAt } : {})
   });
   return {
     action,
     beforeState: recorded(before),
     afterState: recorded(after),
     // The reason itself stays in the case: the audit trail never holds free text.
-    metadata: "reason" in cmd
-      ? { reason_given: true }
-      : cmd.type === "assign" || cmd.type === "assign_team" ? { reassignment: before.assigneeSubject !== null } : {}
+    metadata: {
+      ...("reason" in cmd ? { reason_given: true } : {}),
+      ...(cmd.type === "assign" || cmd.type === "assign_team" ? { reassignment: before.assigneeSubject !== null } : {}),
+      ...(commentId === null ? {} : { comment_id: commentId })
+    }
   };
 }
 
@@ -473,7 +527,9 @@ async function commandInClient(
     new Date(next.updatedAt).toISOString(),
     next.branchCode,
     next.teamId,
-    toDate(next.escalatedAt)
+    toDate(next.escalatedAt),
+    toDate(next.firstDueAt),
+    toDate(next.pausedAt)
   ]);
 
   if (rowCount === 0) {
@@ -488,13 +544,15 @@ async function commandInClient(
     });
   }
 
-  if (cmd.type === "move_branch" || cmd.type === "escalate") {
+  const words = wordsKept(cmd);
+  const commentId = words === null ? null : randomUUID();
+  if (words !== null) {
     await client.query(
       `INSERT INTO case_comment (id, tenant_id, case_id, author_id, visibility, purpose, body, created_at)
        VALUES ($1, $2, $3, $4, 'INTERNAL', $5, $6, $7)`,
       [
-        randomUUID(), tenantId, caseId, await staffIdFor(client, tenantId, principal.subject),
-        cmd.type === "escalate" ? "ESCALATED" : "BRANCH_MOVED", cmd.reason, new Date(cmd.at)
+        commentId, tenantId, caseId, await staffIdFor(client, tenantId, principal.subject),
+        words.purpose, words.body, new Date(cmd.at)
       ]
     );
   }
@@ -509,7 +567,7 @@ async function commandInClient(
     resourceId: caseId,
     sourceModule: "tovaryn-api",
     correlationId,
-    ...evidenceFor(cmd, state, next)
+    ...evidenceFor(cmd, state, next, commentId)
   });
   await announceStatus(client, next, state.status, correlationId);
 
@@ -671,7 +729,12 @@ export function createCaseService(pool: Pool, documents?: DocumentAccess): CaseS
 
       const order = query.order ?? "newest";
       if (order === "deadline" || query.late) conditions.push(STILL_OPEN);
-      if (query.late) conditions.push(`${DUE} <= now()`);
+      if (query.late) conditions.push(`${DUE} <= now()`, "c.paused_at IS NULL");
+      if (query.linkedTo !== undefined) {
+        conditions.push(`c.id IN (SELECT l.case_id FROM case_link l
+          WHERE l.tenant_id = ${bind(query.tenantId)} AND l.linked_type = ${bind(query.linkedTo.type)}
+            AND l.reference = ${bind(query.linkedTo.reference)} AND l.removed_at IS NULL)`);
+      }
 
       const cursor = query.cursor ?? null;
       if (cursor !== null) {
@@ -706,6 +769,9 @@ export function createCaseService(pool: Pool, documents?: DocumentAccess): CaseS
 
     // B25b. Kept in a sibling module so the lifecycle store does not grow a
     // second concern, but exposed through the same `CaseService` seam.
-    ...createCaseAnnotationMethods(pool, documents)
+    ...createCaseAnnotationMethods(pool, documents),
+    // W5.3.
+    ...createCaseWorkMethods(pool),
+    ...createCaseHistoryMethods(pool)
   };
 }

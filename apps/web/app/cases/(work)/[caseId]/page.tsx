@@ -34,10 +34,18 @@ const NEXT_STEPS: Record<string, { status: string; label: string }[]> = {
   CLOSED: [],
 };
 
+const DEADLINE_NOTE: Record<string, string> = {
+  WARNING: ", soon",
+  BREACHED: ", past",
+  PAUSED: ", paused while waiting",
+};
+
 /** Shown beside a comment that is the reason for a change. */
 const WHY: Record<string, string> = {
   BRANCH_MOVED: "Moved the case to another branch",
   ESCALATED: "Escalated the case",
+  DEADLINE_MOVED: "Moved the deadline",
+  RESOLVED: "Resolved the case",
 };
 
 export default function CaseDetailPage() {
@@ -244,7 +252,13 @@ export default function CaseDetailPage() {
         <Tile label="Assigned to">{item.assignee_subject === null ? "Nobody yet" : person(item.assignee_subject)}</Tile>
         {item.team_id && <Tile label="Team">{lists.teamName(item.team_id)}</Tile>}
         <Tile label="Deadline">
-          {item.sla_due_at ? <span className={late ? "late" : undefined}>{when(item.sla_due_at)}{late ? ", past" : ""}</span> : "None set"}
+          {item.sla_due_at ? (
+            <>
+              <span className={late ? "late" : undefined}>{when(item.sla_due_at)}{DEADLINE_NOTE[item.sla_state ?? ""]}</span>
+              {item.completed_late && ", resolved late"}
+              {item.first_due_at && item.first_due_at !== item.sla_due_at && `, first ${when(item.first_due_at)}`}
+            </>
+          ) : "None set"}
         </Tile>
         <Tile label="Priority">{words(item.priority)}{item.escalated_at && `, escalated ${when(item.escalated_at)}`}</Tile>
         {item.branch_code && <Tile label="Branch">{lists.branchName(item.branch_code)}</Tile>}

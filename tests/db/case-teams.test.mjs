@@ -220,7 +220,7 @@ describe("teams, taking, escalating and case lists (PostgreSQL)", { skip: !hasDa
     assert.deepEqual(comments.map((c) => [c.purpose, c.body, c.authorSubject]), [["ESCALATED", "Private reason", "officer"]]);
     const [entry, ...more] = await audits("case.escalated");
     assert.equal(more.length, 0);
-    assert.deepEqual([entry.after_state.team_id, entry.after_state.priority, entry.metadata], [fraud, "HIGH", { reason_given: true }]);
+    assert.deepEqual([entry.after_state.team_id, entry.after_state.priority, entry.metadata], [fraud, "HIGH", { reason_given: true, comment_id: entry.metadata.comment_id }]);
     assert.doesNotMatch(JSON.stringify(entry), /Private reason/);
 
     await run(manager(), id, { type: "assign", assigneeSubject: "colleague" }, 1);

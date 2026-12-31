@@ -5,6 +5,8 @@ export interface CaseTypeChoice {
   label: string;
   kind: "STANDARD" | "COMPLAINT";
   restricted: boolean;
+  /** Hours until the deadline, or null when the type has no deadline policy. */
+  due_hours: number | null;
 }
 
 export interface BranchChoice {

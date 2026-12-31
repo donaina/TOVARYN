@@ -171,6 +171,8 @@ test("operations that create or change state require an Idempotency-Key (governa
     if (method === "get") continue;
     // The file itself is the key: the same bytes replay, different bytes conflict.
     if (op.operationId === "putDocumentContent") continue;
+    // A search changes nothing. It is a POST so that references stay out of addresses.
+    if (op.operationId === "findCasesByReference") continue;
     const names = (op.parameters ?? []).map((p) => p.name);
     assert.ok(names.includes("Idempotency-Key"), `${method} ${path} does not require an Idempotency-Key`);
   }

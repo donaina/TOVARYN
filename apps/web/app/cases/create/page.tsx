@@ -22,7 +22,9 @@ function CaseForm({ tenantId }: { tenantId: string }) {
   const lists = useCaseLists();
   const types = lists.types.length > 0 ? lists.types.map((t) => ({ value: t.code, label: t.label })) : TYPES;
   const type = caseType || types[0].value;
-  const restricted = lists.types.find((t) => t.code === type)?.restricted === true;
+  const chosen = lists.types.find((t) => t.code === type);
+  const restricted = chosen?.restricted === true;
+  const dueHours = chosen?.due_hours ?? null;
   const mustChooseBranch = lists.branches.length > 1;
   const [priority, setPriority] = useState("NORMAL");
   const [summary, setSummary] = useState("");
@@ -81,7 +83,7 @@ function CaseForm({ tenantId }: { tenantId: string }) {
             summary: summary.trim(),
             priority,
             ...(customer.trim() ? { customer_reference: customer.trim() } : {}),
-            ...(dueAt ? { sla_due_at: new Date(dueAt).toISOString() } : {}),
+            ...(dueAt && dueHours === null ? { sla_due_at: new Date(dueAt).toISOString() } : {}),
             ...(requestId.trim() ? { request_id: requestId.trim() } : {})
           }));
         }}
@@ -99,7 +101,9 @@ function CaseForm({ tenantId }: { tenantId: string }) {
         )}
         <div className="pair">
           <Field id="customerReference" label="Customer number (optional)" value={customer} onChange={setCustomer} disabled={busy} />
-          <Field id="slaDueAt" label="Deadline (optional)" type="datetime-local" value={dueAt} onChange={setDueAt} disabled={busy} />
+          {dueHours === null
+            ? <Field id="slaDueAt" label="Deadline (optional)" type="datetime-local" value={dueAt} onChange={setDueAt} disabled={busy} />
+            : <p className="muted small">The deadline for this type is set for you: {dueHours} {dueHours === 1 ? "hour" : "hours"} after opening.</p>}
         </div>
         <Field id="requestId" label="Linked request ID (optional)" value={requestId} onChange={setRequestId} disabled={busy}
           hint="If this case is about a request, copy its ID from the request’s reference numbers." />

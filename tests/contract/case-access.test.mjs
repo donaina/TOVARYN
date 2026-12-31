@@ -11,9 +11,9 @@ import { binder, casesFor } from "../../apps/api/src/persistence/case-access.ts"
 const roots = ["apps/api/src", "packages", "scripts"].map((dir) => fileURLToPath(new URL(`../../${dir}`, import.meta.url)));
 const RULE = "case-access.ts";
 /** Writes are guarded by the read that comes before them in the same transaction. */
-const READS = /\b(?:FROM|JOIN)\s+(?:ONLY\s+)?"?case_(?:record|comment|evidence)\b/gi;
-/** Files that read a case's comments or evidence, after checking the case itself. */
-const CHECKED = new Map([["case-annotation-store.ts", 2], ["document-work.ts", 1]]);
+const READS = /\b(?:FROM|JOIN)\s+(?:ONLY\s+)?"?case_(?:record|comment|evidence|task|link)\b/gi;
+/** Files that read what belongs to a case, after checking the case itself. */
+const CHECKED = new Map([["case-annotation-store.ts", 2], ["document-work.ts", 1], ["case-store.ts", 1], ["case-work-store.ts", 5], ["case-history-store.ts", 4]]);
 
 test("only the shared rule reads the case table", () => {
   const found = new Map();
@@ -26,7 +26,7 @@ test("only the shared rule reads the case table", () => {
       if (count > 0) found.set(path.basename(file), count);
     }
   }
-  assert.deepEqual(found, CHECKED, "a new read of comments or evidence must check the case first, then be counted here");
+  assert.deepEqual(found, CHECKED, "a new read of what belongs to a case must check the case first, then be counted here");
 });
 
 test("the rule says no unless the profile says yes", () => {

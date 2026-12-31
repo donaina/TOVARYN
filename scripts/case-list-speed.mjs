@@ -1,4 +1,5 @@
-// How fast the case list answers with 100,000 made-up cases (W5.2).
+// How fast the case list, a search by reference and a long history answer with
+// 100,000 made-up cases (W5.2, W5.3).
 //
 //   DATABASE_URL=... node --import tsx scripts/case-list-speed.mjs [--plans]
 //
@@ -15,6 +16,8 @@ const RUNS = 20;
 const LIMIT_MS = 1000;
 const DB = "tovaryn_case_speed_test";
 const T = "11111111-1111-1111-1111-111111111111";
+const EVENT = "id, scope, tenant_id, event_type, action, outcome, actor_type, actor_id, resource_type, source_module";
+const EVENT_VALUES = `gen_random_uuid(), 'TENANT', '${T}', 'BUSINESS_CONTROL', 'case.status_changed', 'SUCCEEDED', 'USER', 'person-2', 'CASE', 'tovaryn-api'`;
 const showPlans = process.argv.includes("--plans");
 
 if (!hasDatabase) {
@@ -48,6 +51,7 @@ const LISTS = {
   "one customer": { customerReference: "C-77" },
   "one type": { caseType: "RARE" },
   "opened in one week": { openedFrom: "2025-03-01T00:00:00.000Z", openedTo: "2025-03-08T00:00:00.000Z" },
+  "one account": { linkedTo: { type: "ACCOUNT", reference: "A-7" } },
   "matches nothing": { kind: "COMPLAINT", priority: "HIGH" }
 };
 
@@ -64,14 +68,17 @@ try {
   // Three years, the oldest 200 in the small branch. Nine in ten are finished.
   // Each column is spread on its own, so that every list has something to find.
   const spread = (salt, size) => `(abs(hashtext(n || '${salt}')::bigint) % ${size})::int`;
+  // Each case has one linked account and two events.
   await pool.query(`
+    WITH cases AS (
     INSERT INTO case_record (id, tenant_id, case_type, status, priority, summary, assignee_subject, team_id, customer_reference,
-                             opened_by, opened_at, sla_due_at, resolved_at, closed_at, restricted, branch_code, escalated_at)
+                             opened_by, opened_at, sla_due_at, first_due_at, resolved_at, closed_at, restricted, branch_code, escalated_at)
     SELECT gen_random_uuid(), '${T}', CASE WHEN ${spread("type", 5000)} = 0 THEN 'RARE' ELSE 'TYPE_' || ${spread("type", 6)} END, status,
            (ARRAY['LOW','NORMAL','HIGH'])[1 + ${spread("priority", 3)}], 'Made-up case number ' || n || repeat(' with some detail', 10),
            CASE WHEN ${spread("has person", 3)} > 0 THEN 'person-' || 1 + ${spread("person", 200)} END,
            CASE WHEN ${spread("has team", 2)} = 0 THEN t.ids[1 + ${spread("team", 20)}] END,
            'C-' || ${spread("customer", 20000)}, (SELECT id FROM staff_user WHERE external_subject = 'person-2'), opened,
+           CASE WHEN ${spread("due", 4)} > 0 THEN opened + interval '5 days' END,
            CASE WHEN ${spread("due", 4)} > 0 THEN opened + interval '5 days' END,
            CASE WHEN status IN ('RESOLVED', 'CLOSED') THEN opened + interval '3 days' END,
            CASE WHEN status = 'CLOSED' THEN opened + interval '4 days' END,
@@ -81,7 +88,18 @@ try {
                    CASE WHEN ${spread("open", 10)} > 0 THEN 'CLOSED'
                         ELSE (ARRAY['NEW','ASSIGNED','IN_PROGRESS','RESOLVED'])[1 + ${spread("status", 4)}] END AS status
               FROM generate_series(1, ${CASES}) n) made,
-           (SELECT array_agg(id ORDER BY code) AS ids FROM staff_team) t`);
+           (SELECT array_agg(id ORDER BY code) AS ids FROM staff_team) t
+    RETURNING id, tenant_id, opened_by, opened_at
+    ), links AS (
+    INSERT INTO case_link (id, tenant_id, case_id, linked_type, reference, added_by, added_at)
+    SELECT gen_random_uuid(), tenant_id, id, 'ACCOUNT', 'A-' || abs(hashtext(id::text)::bigint) % 2000, opened_by, opened_at FROM cases
+    )
+    INSERT INTO audit_event (${EVENT}, resource_id, occurred_at)
+    SELECT ${EVENT_VALUES}, id::text, opened_at + g * interval '1 minute' FROM cases, generate_series(1, 2) g`);
+  // One case with 2,000 more events.
+  const { rows: [busy] } = await pool.query(`INSERT INTO audit_event (${EVENT}, resource_id, occurred_at)
+    SELECT ${EVENT_VALUES}, id, now() - g * interval '1 minute' FROM generate_series(1, 2000) g, (VALUES ($1::text)) one (id) RETURNING resource_id AS id`,
+    [(await createCaseService(pool).list(PEOPLE["officer, one branch"], { tenantId: T, limit: 1, cursor: null })).cases[0].state.caseId]);
   await pool.query("ANALYZE");
 
   let last;
@@ -90,12 +108,14 @@ try {
   let slowest = 0;
   for (const [person, principal] of Object.entries(PEOPLE)) {
     console.log(`\n${person}`);
-    for (const [name, filter] of Object.entries(LISTS)) {
+    const reads = Object.entries(LISTS).map(([name, filter]) => [name, async () => (await cases.list(principal, { tenantId: T, limit: 50, cursor: null, ...filter })).cases]);
+    reads.push(["a long history", async () => (await cases.listHistory(principal, { tenantId: T, caseId: busy.id, limit: 50, cursor: null }))?.items ?? []]);
+    for (const [name, read] of reads) {
       const times = [];
       let found = 0;
       for (let run = 0; run < RUNS; run += 1) {
         const from = performance.now();
-        found = (await cases.list(principal, { tenantId: T, limit: 50, cursor: null, ...filter })).cases.length;
+        found = (await read()).length;
         times.push(performance.now() - from);
       }
       const p95 = times.sort((a, b) => a - b)[Math.ceil(RUNS * 0.95) - 1];
