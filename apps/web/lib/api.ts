@@ -569,7 +569,19 @@ export interface CaseWire {
   age_ms: number;
   resolved_at: string | null;
   closed_at: string | null;
+  restricted: boolean;
+  /** Null for a case opened before the institution had branches. */
+  branch_code: string | null;
 }
+
+/** Sent instead of the case after a change to one this person cannot see. */
+export interface CaseReceipt {
+  id: string;
+  case_type?: string;
+  opened_at?: string;
+}
+
+export const isWholeCase = (value: CaseWire | CaseReceipt): value is CaseWire => "status" in value;
 
 export interface CasePage {
   items: CaseWire[];
@@ -585,6 +597,7 @@ export interface CaseCreateRequest {
   customer_reference?: string | null;
   sla_due_at?: string | null;
   request_id?: string | null;
+  branch_code?: string;
 }
 
 export interface DashboardCounts {
@@ -634,8 +647,8 @@ export async function createCase(
   tenantId: string,
   body: CaseCreateRequest,
   idempotencyKey: string
-): Promise<CaseWire> {
-  return request<CaseWire>(
+): Promise<CaseWire | CaseReceipt> {
+  return request<CaseWire | CaseReceipt>(
     `/api/v1/tenants/${encodeURIComponent(tenantId)}/cases`,
     {
       method: "POST",
@@ -650,6 +663,8 @@ export async function createCase(
 
 export interface CaseCommentWire {
   id: string;
+  /** BRANCH_MOVED when it is the reason a case moved to another branch. */
+  purpose: string;
   body: string;
   author_subject: string;
   created_at: string;
@@ -677,10 +692,10 @@ export interface CaseActionBodies {
 }
 
 interface CaseActionResults {
-  assign: CaseWire;
-  status: CaseWire;
-  close: CaseWire;
-  reopen: CaseWire;
+  assign: CaseWire | CaseReceipt;
+  status: CaseWire | CaseReceipt;
+  close: CaseWire | CaseReceipt;
+  reopen: CaseWire | CaseReceipt;
   comments: CaseCommentWire;
   evidence: CaseEvidenceWire;
 }
@@ -790,6 +805,25 @@ export interface RequestReason {
   /** False once retired: it names older requests but cannot be chosen. */
   active: boolean;
 }
+
+export interface CaseTypeChoice {
+  code: string;
+  label: string;
+  restricted: boolean;
+}
+
+export interface BranchChoice {
+  code: string;
+  label: string;
+  /** False for a branch a case can only be moved to. */
+  mine: boolean;
+}
+
+export const listCaseTypes = (tenantId: string) =>
+  items<CaseTypeChoice>(`/api/v1/tenants/${encodeURIComponent(tenantId)}/case-types`);
+
+export const listBranches = (tenantId: string) =>
+  items<BranchChoice>(`/api/v1/tenants/${encodeURIComponent(tenantId)}/branches`);
 
 export const listRequestReasons = (tenantId: string, requestType: string) =>
   items<RequestReason>(`/api/v1/tenants/${encodeURIComponent(tenantId)}/request-reasons?request_type=${encodeURIComponent(requestType)}`);

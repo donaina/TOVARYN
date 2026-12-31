@@ -14,9 +14,10 @@
 // one static capability, and the store re-checks the state-dependent capability
 // (a reopen needs `case.close`, not `case.update`) against the loaded case.
 
-import type { Express, Request, RequestHandler } from "express";
+import type { Express, Request, RequestHandler, Response } from "express";
 
 import { principalOf, protect } from "../auth/middleware.js";
+import type { Principal } from "../auth/model.js";
 import type { TokenVerifier } from "../auth/verify.js";
 import {
   ANNOTATION_PAGE_LIMIT_DEFAULT,
@@ -37,6 +38,7 @@ import {
   CASE_PAGE_LIMIT_DEFAULT,
   CASE_PAGE_LIMIT_MAX,
   CASE_PRIORITIES,
+  CASE_REASON_MAX_LENGTH,
   CASE_STATUSES,
   caseAgeMs,
   caseSlaState,
@@ -48,6 +50,7 @@ import {
   type CaseCursor,
   type CaseIdempotency,
   type CaseQuery,
+  type CaseReceipt,
   type CaseService,
   type CaseServiceError,
   type CaseStatus,
@@ -71,6 +74,7 @@ import {
   validationError,
   versionConflictError
 } from "./errors.js";
+import { correlationIdOf } from "./correlation.js";
 import { ApiError } from "./errors.js";
 import type { ErrorDetail } from "./errors.js";
 import { requestFingerprint, validateIdempotencyKey } from "../domain/idempotency.js";
@@ -84,8 +88,9 @@ export interface CaseRoutesOptions {
   onAuthDenied?: (_reason: string) => void;
 }
 
-const QUERY_FIELDS = new Set(["limit", "cursor", "status", "case_type", "assignee_subject", "customer_reference"]);
+const QUERY_FIELDS = new Set(["limit", "cursor", "status", "case_type", "assignee_subject", "customer_reference", "branch_code"]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const BRANCH_CODE_MAX_LENGTH = 100;
 const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
 
 function singleValue(
@@ -180,6 +185,11 @@ function parseListQuery(req: Request): ParsedList | ErrorDetail[] {
     });
   }
 
+  const branchCode = singleValue(source, "branch_code", details);
+  if (branchCode !== undefined && (branchCode === "" || branchCode.length > BRANCH_CODE_MAX_LENGTH)) {
+    details.push({ field: "branch_code", code: "invalid", message: `branch_code must be 1-${BRANCH_CODE_MAX_LENGTH} characters.` });
+  }
+
   const cursorRaw = singleValue(source, "cursor", details);
   let cursor: CaseCursor | null = null;
   if (cursorRaw !== undefined) {
@@ -199,18 +209,20 @@ function parseListQuery(req: Request): ParsedList | ErrorDetail[] {
       ...(status === undefined ? {} : { status }),
       ...(caseType === undefined ? {} : { caseType }),
       ...(assigneeSubject === undefined ? {} : { assigneeSubject }),
-      ...(customerReference === undefined ? {} : { customerReference })
+      ...(customerReference === undefined ? {} : { customerReference }),
+      ...(branchCode === undefined ? {} : { branchCode })
     },
     filters: {
       ...(status === undefined ? {} : { status }),
       ...(caseType === undefined ? {} : { case_type: caseType }),
       ...(assigneeSubject === undefined ? {} : { assignee_subject: assigneeSubject }),
-      ...(customerReference === undefined ? {} : { customer_reference: customerReference })
+      ...(customerReference === undefined ? {} : { customer_reference: customerReference }),
+      ...(branchCode === undefined ? {} : { branch_code: branchCode })
     }
   };
 }
 
-const CREATE_FIELDS = ["case_type", "summary", "priority", "customer_reference", "sla_due_at", "request_id"];
+const CREATE_FIELDS = ["case_type", "summary", "priority", "customer_reference", "sla_due_at", "request_id", "branch_code"];
 
 const CREATE_RULES: readonly FieldRule[] = [
   {
@@ -229,7 +241,8 @@ const CREATE_RULES: readonly FieldRule[] = [
     pattern: ISO_UTC,
     patternMessage: "sla_due_at must be an ISO-8601 UTC timestamp."
   },
-  { field: "request_id", type: "string", pattern: UUID, patternMessage: "request_id must be a UUID." }
+  { field: "request_id", type: "string", pattern: UUID, patternMessage: "request_id must be a UUID." },
+  { field: "branch_code", type: "string", maxLength: BRANCH_CODE_MAX_LENGTH }
 ];
 
 function parseCreateBody(req: Request): CreateCaseRequest | ErrorDetail[] {
@@ -244,21 +257,24 @@ function parseCreateBody(req: Request): CreateCaseRequest | ErrorDetail[] {
     ...(source.priority === undefined ? {} : { priority: source.priority as CreateCaseRequest["priority"] }),
     ...(source.customer_reference === undefined ? {} : { customerReference: source.customer_reference as string }),
     ...(source.sla_due_at === undefined ? {} : { slaDueAt: source.sla_due_at as string }),
-    ...(source.request_id === undefined ? {} : { requestId: source.request_id as string })
+    ...(source.request_id === undefined ? {} : { requestId: source.request_id as string }),
+    ...(source.branch_code === undefined ? {} : { branchCode: source.branch_code as string })
   };
 }
 
-type CommandKind = "assign" | "status" | "close" | "reopen";
+type CommandKind = "assign" | "status" | "close" | "reopen" | "branch";
 
 type ParsedCommand =
   | { type: "assign"; assigneeSubject: string; expectedVersion: number }
+  | { type: "move_branch"; branchCode: string; reason: string; expectedVersion: number }
   | { type: "transition"; targetStatus: CaseStatus; expectedVersion: number; note?: string };
 
 const COMMAND_FIELDS: Record<CommandKind, readonly string[]> = {
   assign: ["assignee_subject", "expected_version"],
   status: ["status", "expected_version", "note"],
   close: ["expected_version"],
-  reopen: ["expected_version"]
+  reopen: ["expected_version"],
+  branch: ["branch_code", "reason", "expected_version"]
 };
 
 function parseCommandBody(req: Request, kind: CommandKind): ParsedCommand | ErrorDetail[] {
@@ -266,6 +282,10 @@ function parseCommandBody(req: Request, kind: CommandKind): ParsedCommand | Erro
   const rules: FieldRule[] = [];
   if (kind === "assign") {
     rules.push({ field: "assignee_subject", required: true, type: "string", maxLength: 200 });
+  }
+  if (kind === "branch") {
+    rules.push({ field: "branch_code", required: true, type: "string", maxLength: BRANCH_CODE_MAX_LENGTH });
+    rules.push({ field: "reason", required: true, type: "string", maxLength: CASE_REASON_MAX_LENGTH });
   }
   if (kind === "status") {
     rules.push({ field: "status", required: true, type: "string", oneOf: CASE_STATUSES });
@@ -286,6 +306,18 @@ function parseCommandBody(req: Request, kind: CommandKind): ParsedCommand | Erro
 
   if (kind === "assign") {
     return { type: "assign", assigneeSubject: source.assignee_subject as string, expectedVersion };
+  }
+
+  if (kind === "branch") {
+    if ((source.reason as string).trim() === "") {
+      return [{ field: "reason", code: "required", message: "Say why the case is moving." }];
+    }
+    return {
+      type: "move_branch",
+      branchCode: source.branch_code as string,
+      reason: (source.reason as string).trim(),
+      expectedVersion
+    };
   }
 
   const targetStatus: CaseStatus =
@@ -414,7 +446,7 @@ type IdempotencyRead = { ok: true; value: CaseIdempotency; at: string } | { ok: 
  * reused for a different case or a different body is a conflict (§9) rather than
  * a silent replay of the wrong effect.
  */
-function readIdempotency(req: Request, operation: string, payload: unknown): IdempotencyRead {
+function readIdempotency(req: Request, res: Response, operation: string, payload: unknown): IdempotencyRead {
   const validated = validateIdempotencyKey(req.header("idempotency-key"));
   if (!validated.ok) {
     return {
@@ -434,7 +466,8 @@ function readIdempotency(req: Request, operation: string, payload: unknown): Ide
       key: validated.key,
       operation,
       fingerprint: requestFingerprint(payload),
-      at
+      at,
+      correlationId: correlationIdOf(res) ?? null
     }
   };
 }
@@ -466,7 +499,19 @@ function toWire(view: CaseView, now: string): Record<string, unknown> {
     sla_state: caseSlaState(s, now),
     age_ms: caseAgeMs(s, now),
     resolved_at: s.resolvedAt,
-    closed_at: s.closedAt
+    closed_at: s.closedAt,
+    kind: s.kind,
+    restricted: s.restricted,
+    branch_code: s.branchCode
+  };
+}
+
+/** For a change to a case the caller cannot see. Never more than they already knew. */
+function receiptToWire(receipt: CaseReceipt): Record<string, unknown> {
+  return {
+    id: receipt.caseId,
+    ...(receipt.caseType === undefined ? {} : { case_type: receipt.caseType }),
+    ...(receipt.openedAt === undefined ? {} : { opened_at: receipt.openedAt })
   };
 }
 
@@ -476,6 +521,7 @@ function commentToWire(comment: CaseComment): Record<string, unknown> {
     tenant_id: comment.tenantId,
     case_id: comment.caseId,
     visibility: comment.visibility,
+    purpose: comment.purpose,
     body: comment.body,
     author_subject: comment.authorSubject,
     created_at: comment.createdAt
@@ -523,6 +569,22 @@ function toApiError(error: CaseServiceError): ApiError {
       return validationError([{ field: "assignee_subject", code: "unknown_staff", message: error.message }]);
     case "link_target_not_found":
       return requestNotFoundError();
+    case "case_type_unknown":
+      return new ApiError("BANKOS_CASE_TYPE_UNKNOWN", "validation", 400, error.message, [
+        { field: "case_type", code: "unknown", message: error.message }
+      ]);
+    case "branch_required":
+      return new ApiError("BANKOS_CASE_BRANCH_REQUIRED", "validation", 400, error.message, [
+        { field: "branch_code", code: "required", message: error.message }
+      ]);
+    case "branch_not_allowed":
+      return new ApiError("BANKOS_CASE_BRANCH_NOT_ALLOWED", "authorization", 403, error.message);
+    case "branch_unknown":
+      return validationError([{ field: "branch_code", code: "unknown", message: error.message }]);
+    case "branch_unchanged":
+      return validationError([{ field: "branch_code", code: "unchanged", message: error.message }]);
+    case "reason_required":
+      return validationError([{ field: "reason", code: "required", message: error.message }]);
     case "case_closed":
       return invalidStateError(error.message);
     case "comment_body_invalid":
@@ -564,6 +626,13 @@ const CASE_ID_INVALID: readonly ErrorDetail[] = [
   { field: "caseId", code: "invalid_format", message: "caseId must be a UUID." }
 ];
 
+/** `protect` always sets one. Reads need it, because what is visible depends on who asks. */
+function reader(res: Response): Principal {
+  const principal = principalOf(res);
+  if (principal === null) throw new Error("case route reached without a principal");
+  return principal;
+}
+
 // ── Routes ───────────────────────────────────────────────────────────────────
 
 export function mountCaseRoutes(app: Express, options: CaseRoutesOptions): void {
@@ -581,7 +650,7 @@ export function mountCaseRoutes(app: Express, options: CaseRoutesOptions): void 
       if (principal === null) throw new Error("case route reached without a principal");
 
       const tenantId = req.params.tenantId as string;
-      const idem = readIdempotency(req, "case.create", { tenant_id: tenantId, body: req.body ?? {} });
+      const idem = readIdempotency(req, res, "case.create", { tenant_id: tenantId, body: req.body ?? {} });
       if (!idem.ok) {
         next(idem.error);
         return;
@@ -593,7 +662,9 @@ export function mountCaseRoutes(app: Express, options: CaseRoutesOptions): void 
         return;
       }
       // A replay is the same effect, not a new one, so it is 200 rather than 201.
-      res.status(result.replayed === true ? 200 : 201).json(toWire(result.view, new Date().toISOString()));
+      res.status(result.replayed === true ? 200 : 201).json(
+        result.view === null ? receiptToWire(result.receipt) : toWire(result.view, new Date().toISOString())
+      );
     })().catch(next);
   };
 
@@ -604,7 +675,7 @@ export function mountCaseRoutes(app: Express, options: CaseRoutesOptions): void 
         next(validationError([...CASE_ID_INVALID]));
         return;
       }
-      const view = await service.get(req.params.tenantId as string, caseId);
+      const view = await service.get(reader(res), req.params.tenantId as string, caseId, correlationIdOf(res) ?? null);
       if (view === null) {
         next(caseNotFoundError());
         return;
@@ -620,7 +691,7 @@ export function mountCaseRoutes(app: Express, options: CaseRoutesOptions): void 
         next(validationError(parsed));
         return;
       }
-      const page = await service.list(parsed.query);
+      const page = await service.list(reader(res), parsed.query);
       const now = new Date().toISOString();
       res.json({
         data: page.cases.map((view) => toWire(view, now)),
@@ -650,7 +721,7 @@ export function mountCaseRoutes(app: Express, options: CaseRoutesOptions): void 
       if (principal === null) throw new Error("case route reached without a principal");
 
       const tenantId = req.params.tenantId as string;
-      const idem = readIdempotency(req, `case.${kind}`, {
+      const idem = readIdempotency(req, res, `case.${kind}`, {
         tenant_id: tenantId,
         case_id: caseId,
         body: req.body ?? {}
@@ -670,7 +741,9 @@ export function mountCaseRoutes(app: Express, options: CaseRoutesOptions): void 
               expectedVersion: parsed.expectedVersion,
               at: now
             }
-          : {
+          : parsed.type === "move_branch"
+            ? { ...parsed, actor: principal.subject, at: now }
+            : {
               type: "transition",
               actor: principal.subject,
               targetStatus: parsed.targetStatus,
@@ -684,7 +757,7 @@ export function mountCaseRoutes(app: Express, options: CaseRoutesOptions): void 
         next(toApiError(result.error));
         return;
       }
-      res.json(toWire(result.view, new Date().toISOString()));
+      res.json(result.view === null ? receiptToWire(result.receipt) : toWire(result.view, new Date().toISOString()));
     })().catch(next);
   };
 
@@ -703,10 +776,10 @@ export function mountCaseRoutes(app: Express, options: CaseRoutesOptions): void 
       }
 
       const tenantId = req.params.tenantId as string;
-      const query = { tenantId, caseId, limit: parsed.limit, cursor: parsed.cursor };
+      const query = { tenantId, caseId, limit: parsed.limit, cursor: parsed.cursor, correlationId: correlationIdOf(res) ?? null };
 
       if (kind === "comments") {
-        const page = await service.listComments(query);
+        const page = await service.listComments(reader(res), query);
         if (page === null) {
           next(caseNotFoundError());
           return;
@@ -722,7 +795,7 @@ export function mountCaseRoutes(app: Express, options: CaseRoutesOptions): void 
         return;
       }
 
-      const page = await service.listEvidence(query);
+      const page = await service.listEvidence(reader(res), query);
       if (page === null) {
         next(caseNotFoundError());
         return;
@@ -754,7 +827,7 @@ export function mountCaseRoutes(app: Express, options: CaseRoutesOptions): void 
       if (principal === null) throw new Error("case route reached without a principal");
 
       const tenantId = req.params.tenantId as string;
-      const idem = readIdempotency(req, "case.comment", {
+      const idem = readIdempotency(req, res, "case.comment", {
         tenant_id: tenantId,
         case_id: caseId,
         body: req.body ?? {}
@@ -789,7 +862,7 @@ export function mountCaseRoutes(app: Express, options: CaseRoutesOptions): void 
       if (principal === null) throw new Error("case route reached without a principal");
 
       const tenantId = req.params.tenantId as string;
-      const idem = readIdempotency(req, "case.evidence", {
+      const idem = readIdempotency(req, res, "case.evidence", {
         tenant_id: tenantId,
         case_id: caseId,
         body: req.body ?? {}
@@ -815,6 +888,7 @@ export function mountCaseRoutes(app: Express, options: CaseRoutesOptions): void 
   app.post(`${base}/:caseId/status`, ...protect(verifier, "case.update", { tenantParam: "tenantId", onDenied: onAuthDenied }), command("status"));
   app.post(`${base}/:caseId/close`, ...protect(verifier, "case.close", { tenantParam: "tenantId", onDenied: onAuthDenied }), command("close"));
   app.post(`${base}/:caseId/reopen`, ...protect(verifier, "case.close", { tenantParam: "tenantId", onDenied: onAuthDenied }), command("reopen"));
+  app.post(`${base}/:caseId/branch`, ...protect(verifier, "case.assign", { tenantParam: "tenantId", onDenied: onAuthDenied }), command("branch"));
   app.get(`${base}/:caseId/comments`, ...protect(verifier, "case.view", { tenantParam: "tenantId", onDenied: onAuthDenied }), annotationKind("comments"));
   app.post(`${base}/:caseId/comments`, ...protect(verifier, "case.comment", { tenantParam: "tenantId", onDenied: onAuthDenied }), addComment);
   app.get(`${base}/:caseId/evidence`, ...protect(verifier, "case.view", { tenantParam: "tenantId", onDenied: onAuthDenied }), annotationKind("evidence"));

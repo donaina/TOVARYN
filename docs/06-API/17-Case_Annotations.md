@@ -119,6 +119,7 @@ row in the tenant cannot author an annotation (`unknown_actor`).
   "tenant_id": "11111111-1111-1111-1111-111111111111",
   "case_id": "33333333-0000-0000-0000-000000000003",
   "visibility": "INTERNAL",
+  "purpose": "COMMENT",
   "body": "Customer called back and confirmed the debit.",
   "author_subject": "user:staff-1",
   "created_at": "2026-10-20T10:00:00.000Z"
@@ -128,6 +129,9 @@ row in the tenant cannot author an annotation (`unknown_actor`).
 `visibility` is the closed MVP vocabulary `INTERNAL`. Storing it explicitly means
 a future B27 migration cannot mistake an MVP comment for an external one. The
 database check permits only `INTERNAL` today.
+
+`purpose` is `COMMENT` for one written by hand. `BRANCH_MOVED` is the reason given when the
+case moved to another branch (W5.1).
 
 `body` is 1–4000 characters and must not be blank.
 

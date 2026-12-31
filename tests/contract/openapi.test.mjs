@@ -26,6 +26,7 @@ import {
 import {
   ANNOTATION_PAGE_LIMIT_DEFAULT,
   ANNOTATION_PAGE_LIMIT_MAX,
+  COMMENT_PURPOSES,
   COMMENT_VISIBILITIES
 } from "../../apps/api/src/domain/case-annotations.ts";
 import {
@@ -285,6 +286,7 @@ test("the annotation endpoints stay internal, bounded and reference-only (B25b)"
 
   // The visibility vocabulary is tied to the domain module, not copied by hand.
   assert.deepEqual(spec.components.schemas.CaseCommentVisibility.enum, [...COMMENT_VISIBILITIES]);
+  assert.deepEqual(spec.components.schemas.CaseCommentPurpose.enum, [...COMMENT_PURPOSES]);
   assert.equal(
     spec.components.schemas.CaseComment.properties.visibility.$ref,
     "#/components/schemas/CaseCommentVisibility"

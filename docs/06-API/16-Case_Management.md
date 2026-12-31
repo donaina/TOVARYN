@@ -6,7 +6,7 @@ status: Draft
 owner: API Platform & Architecture
 category: API
 parent: TOVARYN API Documentation
-last_updated: 2026-10-20
+last_updated: 2026-12-31
 ---
 
 # TOVARYN Case Management API
@@ -108,7 +108,7 @@ token, a tenant match, and one capability:
 | --- | --- |
 | create | `case.create` |
 | read / list | `case.view` |
-| assign | `case.assign` |
+| assign, move to another branch | `case.assign` |
 | non-close transition | `case.update` |
 | close | `case.close` |
 | reopen | `case.close` |
@@ -123,6 +123,19 @@ boundary:
 
 The store re-runs these checks against the loaded case, so a worker applying the
 same command gets the same decision.
+
+### 4.1 Who can see a case (W5.1)
+
+A capability is not enough. The person must also be able to **see** the case, and every read
+and change checks it through one shared rule (`apps/api/src/persistence/case-access.ts`):
+
+1. **Branch.** The case's branch is in the token's `branch_ids`, or the person has
+   `case.all_branches`. A profile with neither reaches no case. The check starts when the
+   institution's first branch is loaded; until then, cases are not limited by branch.
+2. **Restricted cases.** The person has `case.view_restricted` or is the one it is assigned to.
+
+A hidden case answers `404`, exactly like a missing one, and is left out of lists, counts and
+documents. Rules in full: [case permissions](../11-Build-Packs/case-management/r1/permissions.md).
 
 Annotations have their own capabilities (`case.comment`, `case.evidence`) and a
 closure gate; see `17-Case_Annotations.md` §4 and §7.
@@ -148,8 +161,11 @@ All paths are under `/api/v1/tenants/{tenantId}/cases`.
 }
 ```
 
-- `case_type` is a governed uppercase code (`^[A-Z][A-Z0-9_]{1,63}$`). The
-  catalogue is not modelled yet.
+- `case_type` is an uppercase code (`^[A-Z][A-Z0-9_]{1,63}$`). Once the institution has an
+  active type (`GET /case-types`), only active ones are accepted. The type decides whether
+  the case is restricted.
+- `branch_code` is needed only when the caller can work in several branches
+  (`GET /branches`). With one, it is filled in.
 - `priority` defaults to `NORMAL`.
 - `customer_reference` is a CBA-side reference, never authoritative.
 - `sla_due_at` is institutional policy. The platform never defaults a duration.
@@ -158,11 +174,14 @@ All paths are under `/api/v1/tenants/{tenantId}/cases`.
 
 Returns `201` with the case. A keyed replay returns `200` (§7).
 
+Someone who opens a restricted case and may not see it gets only
+`{ "id", "case_type", "opened_at" }`. A replay gives the same, never the case as it is now.
+
 ### 5.2 Read and list
 
 `GET /api/v1/tenants/{tenantId}/cases/{caseId}`
 
-`GET /api/v1/tenants/{tenantId}/cases?status=&case_type=&assignee_subject=&customer_reference=&limit=&cursor=`
+`GET /api/v1/tenants/{tenantId}/cases?status=&case_type=&assignee_subject=&customer_reference=&branch_code=&limit=&cursor=`
 
 - Newest first, keyset paginated by `(opened_at, id)`. `limit` is 1–200, default
   50.
@@ -201,6 +220,19 @@ Returns `201` with the case. A keyed replay returns `200` (§7).
 The named endpoints exist because the internal API catalogue names them; both
 apply the same transition table as `/status`.
 
+### 5.6 Move to another branch
+
+`POST /api/v1/tenants/{tenantId}/cases/{caseId}/branch`
+
+```json
+{ "branch_code": "south", "reason": "Customer moved", "expected_version": 3 }
+```
+
+Any active branch of the institution is allowed. Status, priority and deadline stay; the
+assigned person is cleared. It works in every status, so older cases can be given a branch. The
+reason is kept as an internal comment with purpose `BRANCH_MOVED`. When the caller can no
+longer see the case, the answer is `{ "id" }`. The same applies to every other command.
+
 ---
 
 ## 6. Response
@@ -224,7 +256,10 @@ apply the same transition table as `/status`.
   "sla_state": "ON_TRACK",
   "age_ms": 7200000,
   "resolved_at": null,
-  "closed_at": null
+  "closed_at": null,
+  "kind": "STANDARD",
+  "restricted": false,
+  "branch_code": "north"
 }
 ```
 
@@ -279,13 +314,20 @@ transaction** as the case change
 | resolve | `case.resolved` |
 | close | `case.closed` |
 | reopen | `case.reopened` |
+| move to another branch | `case.branch_moved` |
 
 Each event records the tenant, the actor (`Principal.subject`), the case as
 `resource_type = CASE`, the before/after status and assignee, and the
 reassignment flag. If the audit write fails, the case mutation fails with it.
 
-Reads are not self-audited by B25a. "Sensitive access" (PRD §25) is a separate
-decision that belongs with the data-access auditing follow-up (B10).
+Opening a **restricted** case, its comments or its evidence writes `case.restricted_access`
+before the answer is sent; if it cannot be written, nothing is shown. A refused attempt is
+recorded as `DENIED`. Other reads are not audited.
+
+### 8.1 Event
+
+Opening a case and each status change put `case.status.changed` v0.1 in the outbox, in the same
+transaction (`schemas/events/case-status.v0.1.schema.json`). A restricted case sends none.
 
 ---
 
@@ -310,7 +352,10 @@ job (the same split as B13a/B13b).
 | `BANKOS_IDEMPOTENCY_KEY_INVALID` | 400 | Key outside 8–255 characters |
 | `BANKOS_AUTH_INVALID_TOKEN` | 401 | No or invalid token |
 | `BANKOS_AUTH_PERMISSION_DENIED` | 403 | Missing capability, wrong tenant, or no staff record |
-| `BANKOS_CASE_NOT_FOUND` | 404 | No such case in the caller's tenant |
+| `BANKOS_CASE_NOT_FOUND` | 404 | No such case, or one the caller cannot see |
+| `BANKOS_CASE_TYPE_UNKNOWN` | 400 | Not on the institution's list, or retired |
+| `BANKOS_CASE_BRANCH_REQUIRED` | 400 | The caller has several branches and named none |
+| `BANKOS_CASE_BRANCH_NOT_ALLOWED` | 403 | The caller has no branch, or named one that is not theirs |
 | `BANKOS_REQUEST_NOT_FOUND` | 404 | The request to link does not exist |
 | `BANKOS_RESOURCE_VERSION_CONFLICT` | 409 | Stale `expected_version` |
 | `BANKOS_INVALID_STATE` | 409 | Illegal transition, reopen of a non-closed case, in-progress or unknown keyed request |
@@ -332,7 +377,8 @@ job (the same split as B13a/B13b).
   case service is supplied.
 - Schema: `db/migrations/0007_case_lifecycle.sql`,
   `db/migrations/0008_idempotency_response_reference.sql` and
-  `db/migrations/0009_case_annotations.sql`.
+  `db/migrations/0009_case_annotations.sql`; `0022_case_visibility.sql` (W5.1).
+- Lists: `apps/api/src/persistence/case-list-store.ts`.
 - Contract: `schemas/openapi/mvp-read-and-status.openapi.json` (`0.6.0-draft`).
 - The domain works in identity-provider subjects; the store translates to
   `staff_user` rows. A subject with no staff row cannot open a case
@@ -346,7 +392,7 @@ job (the same split as B13a/B13b).
    (`17-Case_Annotations.md`).
 2. **No document upload or verification** — B25b stores governed references; the
    Enterprise Document platform owns bytes and integrity.
-3. **No case-type catalogue** — `case_type` is shape-validated free text.
+3. **No screen to load branches and case types** — an operator loads them; the runbook is W5.5.
 4. **No team/queue assignment** — one staff subject only.
 5. **No `PENDING_APPROVAL` or resolution approval** — needs the Workflow module
    and a reviewed closure policy (BANKOS-CASE-220).
@@ -357,7 +403,7 @@ job (the same split as B13a/B13b).
 9. **No idempotency retention window** — decision D11/D15; `expires_at` is null.
 10. **Replay returns current state, not the original response body** — recorded
     above; revisit if a client needs byte-identical replay.
-11. **Read access is not audited** — B10 data-access auditing.
+11. **Reads of ordinary cases are not audited** — B10. Restricted ones are (W5.1).
 12. **New capability `case.update`** is added to the provisional role matrix and
     must be reviewed with the institution like the rest of it.
 

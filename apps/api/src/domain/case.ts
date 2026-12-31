@@ -110,6 +110,8 @@ export function isTerminalCase(status: CaseStatus): boolean {
   return status === "CLOSED";
 }
 
+export type CaseKind = "STANDARD" | "COMPLAINT";
+
 export interface CaseState {
   caseId: string;
   tenantId: string;
@@ -131,6 +133,12 @@ export interface CaseState {
   slaDueAt: string | null;
   resolvedAt: string | null;
   closedAt: string | null;
+  /** Copied from the case type when opened (W5.1). */
+  kind: CaseKind;
+  /** Seen only by the assigned person and holders of case.view_restricted. */
+  restricted: boolean;
+  /** Null for a case opened before the institution had branches. */
+  branchCode: string | null;
   /** Optimistic lock. Every successful command increments this by exactly one. */
   version: number;
 }
@@ -145,6 +153,9 @@ export interface CreateCaseInput {
   /** Policy-supplied. The platform never defaults a due time. */
   slaDueAt?: string | null;
   openedBySubject: string;
+  kind?: CaseKind;
+  restricted?: boolean;
+  branchCode?: string | null;
   at: string;
 }
 
@@ -187,6 +198,9 @@ export function createCase(input: CreateCaseInput): CaseState {
     slaDueAt: input.slaDueAt ?? null,
     resolvedAt: null,
     closedAt: null,
+    kind: input.kind ?? "STANDARD",
+    restricted: input.restricted ?? false,
+    branchCode: input.branchCode ?? null,
     version: 0
   };
 }
@@ -209,7 +223,19 @@ export interface TransitionCaseCommand {
   note?: string;
 }
 
-export type CaseCommand = AssignCaseCommand | TransitionCaseCommand;
+export const CASE_REASON_MAX_LENGTH = 1000;
+
+export interface MoveCaseBranchCommand {
+  type: "move_branch";
+  actor: string;
+  branchCode: string;
+  /** Kept as an internal comment. The audit trail records only that one was given. */
+  reason: string;
+  expectedVersion: number;
+  at: string;
+}
+
+export type CaseCommand = AssignCaseCommand | TransitionCaseCommand | MoveCaseBranchCommand;
 export type CaseAction = CaseCommand["type"];
 
 export type CaseErrorCode =
@@ -222,6 +248,8 @@ export type CaseErrorCode =
   | "invalid_transition"
   | "resolution_note_required"
   | "assignee_required"
+  | "branch_unchanged"
+  | "reason_required"
   | "already_closed";
 
 export interface CaseError {
@@ -240,6 +268,11 @@ export type CaseServiceErrorCode =
   | "unknown_actor"
   | "unknown_assignee"
   | "link_target_not_found"
+  // W5.1 branches and case types
+  | "case_type_unknown"
+  | "branch_required"
+  | "branch_not_allowed"
+  | "branch_unknown"
   // B25b annotations (internal comments and evidence references)
   | "case_closed"
   | "comment_body_invalid"
@@ -271,7 +304,7 @@ export type CaseServiceResult = { ok: true; state: CaseState } | { ok: false; er
  * being CLOSED, because its target (IN_PROGRESS) is an ordinary transition.
  */
 function permissionFor(state: CaseState, command: CaseCommand): Permission {
-  if (command.type === "assign") return "case.assign";
+  if (command.type === "assign" || command.type === "move_branch") return "case.assign";
   if (state.status === "CLOSED" || command.targetStatus === "CLOSED") return "case.close";
   return "case.update";
 }
@@ -335,6 +368,9 @@ export function applyCaseCommand(state: CaseState, command: CaseCommand): CaseAp
   if (command.type === "assign") {
     return applyAssign(state, command);
   }
+  if (command.type === "move_branch") {
+    return applyMoveBranch(state, command);
+  }
   return applyTransition(state, command);
 }
 
@@ -363,6 +399,23 @@ function applyAssign(state: CaseState, command: AssignCaseCommand): CaseApplyRes
       version: state.version + 1,
       updatedAt: command.at
     }
+  };
+}
+
+/**
+ * Allowed in every status, so that older cases can be given a branch. The person
+ * is cleared because their profile may not reach the new branch.
+ */
+function applyMoveBranch(state: CaseState, command: MoveCaseBranchCommand): CaseApplyResult {
+  if (isBlank(command.reason)) {
+    return { ok: false, error: { code: "reason_required", message: "Say why the case is moving." } };
+  }
+  if (state.branchCode === command.branchCode) {
+    return { ok: false, error: { code: "branch_unchanged", message: "The case is already in that branch." } };
+  }
+  return {
+    ok: true,
+    state: { ...state, branchCode: command.branchCode, assigneeSubject: null, version: state.version + 1, updatedAt: command.at }
   };
 }
 
@@ -478,6 +531,7 @@ export const CASE_PAGE_LIMIT_MAX = 200;
 
 export interface CaseQuery {
   tenantId: string;
+  branchCode?: string;
   status?: CaseStatus;
   caseType?: string;
   assigneeSubject?: string;
@@ -510,6 +564,8 @@ export interface CreateCaseRequest {
    * new association table; a general association model is deferred.
    */
   requestId?: string | null;
+  /** Needed only when the caller can work in more than one branch. */
+  branchCode?: string | null;
 }
 
 /** A case plus the derived references the API returns with it. */
@@ -523,7 +579,15 @@ export interface CaseViewPage {
   nextCursor: CaseCursor | null;
 }
 
+/** What a caller gets after a change to a case they cannot see: enough to refer to it. */
+export interface CaseReceipt {
+  caseId: string;
+  caseType?: string;
+  openedAt?: string;
+}
+
 export type CaseViewOutcome =
+  | { ok: true; view: null; receipt: CaseReceipt; replayed?: boolean }
   | {
       ok: true;
       view: CaseView;
@@ -548,6 +612,7 @@ export interface CaseIdempotency {
   fingerprint: string;
   /** Caller-supplied clock, so idempotency decisions are deterministic. */
   at: string;
+  correlationId?: string | null;
 }
 
 export interface CaseService {
@@ -557,8 +622,9 @@ export interface CaseService {
     _request: CreateCaseRequest,
     _idempotency?: CaseIdempotency
   ): Promise<CaseViewOutcome>;
-  get(_tenantId: string, _caseId: string): Promise<CaseView | null>;
-  list(_query: CaseQuery): Promise<CaseViewPage>;
+  /** Null when missing or hidden from this person. Every read takes the person asking. */
+  get(_principal: Principal, _tenantId: string, _caseId: string, _correlationId?: string | null): Promise<CaseView | null>;
+  list(_principal: Principal, _query: CaseQuery): Promise<CaseViewPage>;
   command(
     _principal: Principal,
     _tenantId: string,
@@ -577,8 +643,8 @@ export interface CaseService {
     _request: AddCaseCommentRequest,
     _idempotency?: CaseIdempotency
   ): Promise<CaseCommentOutcome>;
-  /** `null` when the case does not exist in the tenant. */
-  listComments(_query: AnnotationQuery): Promise<CaseCommentPage | null>;
+  /** `null` when the case is missing or hidden from this person. */
+  listComments(_principal: Principal, _query: AnnotationQuery): Promise<CaseCommentPage | null>;
   addEvidence(
     _principal: Principal,
     _tenantId: string,
@@ -586,6 +652,6 @@ export interface CaseService {
     _request: AddCaseEvidenceRequest,
     _idempotency?: CaseIdempotency
   ): Promise<CaseEvidenceOutcome>;
-  /** `null` when the case does not exist in the tenant. */
-  listEvidence(_query: AnnotationQuery): Promise<CaseEvidencePage | null>;
+  /** `null` when the case is missing or hidden from this person. */
+  listEvidence(_principal: Principal, _query: AnnotationQuery): Promise<CaseEvidencePage | null>;
 }

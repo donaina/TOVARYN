@@ -135,6 +135,10 @@ Migrations after the baseline:
 - `0021_document_open.sql` — indexes for listing documents and for finding the evidence that
   uses one (W4.3).
 
+- `0022_case_visibility.sql` — each institution's branches and case types, both created
+  empty and never deleted from; branch, kind and restricted on a case; and why an internal
+  comment was written (W5.1). Existing cases have no branch and are not restricted.
+
 `external_links` and CBA-owned field mapping are deliberately **absent** — they are
 CBA-derived (B05b) and wait for the B03 contract probes. See
 `docs/09-Implementation/22-CBA_Independent_Build_Sequence.md`.

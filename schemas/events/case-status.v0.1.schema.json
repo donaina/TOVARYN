@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://tovaryn.example.invalid/schemas/events/case-status.v0.1.schema.json",
   "title": "Case status changed",
-  "description": "Proposed internal event, in the platform's event envelope. Carries the case ID, kind and states only: never text, a person or a customer. Not sent for a restricted case.",
+  "description": "Internal event, in the platform's event envelope. Carries the case ID, kind and states only: never text, a person or a customer. Not sent for a restricted case.",
   "type": "object",
   "additionalProperties": false,
   "properties": {

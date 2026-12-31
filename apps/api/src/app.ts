@@ -25,8 +25,8 @@ import { mountStaffRoutes } from "./http/staff-routes.js";
 import type { StaffRoutesOptions } from "./http/staff-routes.js";
 import { mountSavingsProductRoutes } from "./http/savings-product-routes.js";
 import type { SavingsProductRoutesOptions } from "./http/savings-product-routes.js";
-import { mountReferenceRoutes, mountRequestReasonRoutes } from "./http/reference-routes.js";
-import type { ReferenceRoutesOptions, RequestReasonRoutesOptions } from "./http/reference-routes.js";
+import { mountCaseListRoutes, mountReferenceRoutes, mountRequestReasonRoutes } from "./http/reference-routes.js";
+import type { CaseListRoutesOptions, ReferenceRoutesOptions, RequestReasonRoutesOptions } from "./http/reference-routes.js";
 import { mountNotificationRoutes } from "./http/notification-routes.js";
 import type { NotificationRoutesOptions } from "./http/notification-routes.js";
 import { mountRequestRoutes } from "./http/request-routes.js";
@@ -102,6 +102,8 @@ export interface AppOptions {
   reference?: ReferenceRoutesOptions;
   /** Issue #185. The institution's own reasons for a request. */
   requestReasons?: RequestReasonRoutesOptions;
+  /** W5.1. The institution's own case types and branches. */
+  caseLists?: CaseListRoutesOptions;
   /**
    * B27a. The notification routes are mounted only when a notification service
    * is supplied, for the same reason as audit and cases: without an identity
@@ -256,6 +258,10 @@ export function createApp(options: AppOptions = {}): Express {
 
   if (options.requestReasons !== undefined) {
     mountRequestReasonRoutes(app, { ...options.requestReasons, onAuthDenied });
+  }
+
+  if (options.caseLists !== undefined) {
+    mountCaseListRoutes(app, { ...options.caseLists, onAuthDenied });
   }
 
   if (options.notifications !== undefined) {

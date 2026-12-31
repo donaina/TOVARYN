@@ -29,6 +29,10 @@ export const ANNOTATION_PAGE_LIMIT_MAX = 200;
 export const COMMENT_VISIBILITIES = ["INTERNAL"] as const;
 export type CommentVisibility = (typeof COMMENT_VISIBILITIES)[number];
 
+/** Why an internal comment was written: by hand, or as the reason for a command (W5). */
+export const COMMENT_PURPOSES = ["COMMENT", "ESCALATED", "DEADLINE_MOVED", "BRANCH_MOVED", "SENT_BACK", "REOPENED"] as const;
+export type CommentPurpose = (typeof COMMENT_PURPOSES)[number];
+
 export interface AddCaseCommentRequest {
   body: string;
 }
@@ -53,6 +57,7 @@ export interface AnnotationQuery {
   caseId: string;
   limit: number;
   cursor: AnnotationCursor | null;
+  correlationId?: string | null;
 }
 
 export interface CaseComment {
@@ -60,6 +65,7 @@ export interface CaseComment {
   tenantId: string;
   caseId: string;
   visibility: CommentVisibility;
+  purpose: CommentPurpose;
   body: string;
   authorSubject: string;
   createdAt: string;

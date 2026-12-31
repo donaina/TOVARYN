@@ -120,7 +120,7 @@ describe("case store (PostgreSQL)", { skip: !hasDatabase }, () => {
     const linked = await pool.query(`SELECT case_id FROM operational_request WHERE id = $1`, [REQUEST]);
     assert.equal(linked.rows[0].case_id, result.view.state.caseId);
 
-    const read = await service.get(TENANT, result.view.state.caseId);
+    const read = await service.get(principal(), TENANT, result.view.state.caseId);
     assert.deepEqual(read.linkedRequestIds, [REQUEST]);
 
     const audit = await auditRows(pool);
@@ -302,7 +302,7 @@ describe("case store (PostgreSQL)", { skip: !hasDatabase }, () => {
     assert.equal(missed.ok, false);
     assert.equal(missed.error.code, "not_found");
 
-    assert.equal(await service.get(OTHER_TENANT, created.view.state.caseId), null);
+    assert.equal(await service.get(principal({ tenantId: OTHER_TENANT }), OTHER_TENANT, created.view.state.caseId), null);
   });
 
   // ── The B25 invariant: closure never touches a CBA operation ---------------
@@ -478,10 +478,10 @@ describe("case store (PostgreSQL)", { skip: !hasDatabase }, () => {
     await service.create(principal(), TENANT, request({ caseType: "CUSTOMER_COMPLAINT" }));
     const second = await service.create(principal(), TENANT, request({ caseType: "FRAUD_INVESTIGATION" }));
 
-    const all = await service.list({ tenantId: TENANT, limit: 50, cursor: null });
+    const all = await service.list(principal(), { tenantId: TENANT, limit: 50, cursor: null });
     assert.equal(all.cases.length, 2);
 
-    const onlyFraud = await service.list({
+    const onlyFraud = await service.list(principal(), {
       tenantId: TENANT,
       limit: 50,
       cursor: null,
@@ -492,16 +492,16 @@ describe("case store (PostgreSQL)", { skip: !hasDatabase }, () => {
       [second.view.state.caseId]
     );
 
-    const page = await service.list({ tenantId: TENANT, limit: 1, cursor: null });
+    const page = await service.list(principal(), { tenantId: TENANT, limit: 1, cursor: null });
     assert.equal(page.cases.length, 1);
     assert.notEqual(page.nextCursor, null);
 
-    const next = await service.list({ tenantId: TENANT, limit: 1, cursor: page.nextCursor });
+    const next = await service.list(principal(), { tenantId: TENANT, limit: 1, cursor: page.nextCursor });
     assert.equal(next.cases.length, 1);
     assert.equal(next.nextCursor, null);
     assert.notEqual(next.cases[0].state.caseId, page.cases[0].state.caseId);
 
-    const other = await service.list({ tenantId: OTHER_TENANT, limit: 50, cursor: null });
+    const other = await service.list(principal({ tenantId: OTHER_TENANT }), { tenantId: OTHER_TENANT, limit: 50, cursor: null });
     assert.deepEqual(other.cases, []);
   });
 });

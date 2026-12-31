@@ -70,7 +70,7 @@ function fakeService(overrides = {}) {
       calls.addComment.push(args);
       return overrides.addComment ?? { ok: true, comment: comment() };
     },
-    listComments: async (query) => {
+    listComments: async (_principal, query) => {
       calls.listComments.push(query);
       return overrides.listComments === undefined
         ? { comments: [comment()], nextCursor: null }
@@ -80,7 +80,7 @@ function fakeService(overrides = {}) {
       calls.addEvidence.push(args);
       return overrides.addEvidence ?? { ok: true, evidence: evidence() };
     },
-    listEvidence: async (query) => {
+    listEvidence: async (_principal, query) => {
       calls.listEvidence.push(query);
       return overrides.listEvidence === undefined
         ? { evidence: [evidence()], nextCursor: null }

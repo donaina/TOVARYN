@@ -30,22 +30,19 @@ import {
   type AddCaseCommentRequest,
   type AddCaseEvidenceRequest,
   type AnnotationQuery,
-  type AnnotationTarget,
   type CaseComment,
   type CaseCommentOutcome,
   type CaseCommentPage,
   type CaseEvidence,
   type CaseEvidenceOutcome,
   type CaseEvidencePage,
+  type CommentPurpose,
   type CommentVisibility
 } from "../domain/case-annotations.js";
-import type {
-  CaseIdempotency,
-  CaseService,
-  CaseStatus
-} from "../domain/case.js";
+import type { CaseIdempotency, CaseService } from "../domain/case.js";
 import { hasPermission } from "../auth/authorize.js";
 import { appendAuditEvent } from "./audit-store.js";
+import { canSeeCase, HiddenCaseError, openForReading, readCaseAccess, recordRestrictedAccess, requireVisible } from "./case-access.js";
 import {
   CaseRuleError,
   claimFor,
@@ -59,7 +56,7 @@ import { insertLink, lockDocument } from "./document-work.js";
 import { withIdempotency } from "./idempotency-store.js";
 
 const COMMENT_SELECT = `
-  c.id, c.tenant_id, c.case_id, c.visibility, c.body, c.created_at,
+  c.id, c.tenant_id, c.case_id, c.visibility, c.purpose, c.body, c.created_at,
   author.external_subject AS author_subject`;
 
 const COMMENT_FROM = `
@@ -80,6 +77,7 @@ interface CommentRow {
   tenant_id: string;
   case_id: string;
   visibility: string;
+  purpose: string;
   body: string;
   created_at: Date;
   author_subject: string;
@@ -104,6 +102,7 @@ function toComment(row: CommentRow): CaseComment {
     tenantId: row.tenant_id,
     caseId: row.case_id,
     visibility: row.visibility as CommentVisibility,
+    purpose: row.purpose as CommentPurpose,
     body: row.body,
     authorSubject: row.author_subject,
     createdAt: row.created_at.toISOString()
@@ -123,25 +122,6 @@ function toEvidence(row: EvidenceRow): CaseEvidence {
     addedBySubject: row.added_by_subject,
     addedAt: row.added_at.toISOString()
   };
-}
-
-/**
- * Load only what the annotation rules need. A comment does not depend on the
- * summary, SLA or version, so reading them would be unnecessary access.
- */
-async function loadTarget(
-  db: CaseQueryable,
-  tenantId: string,
-  caseId: string
-): Promise<AnnotationTarget | null> {
-  const { rows } = await db.query(
-    `SELECT tenant_id, status FROM case_record WHERE id = $1 AND tenant_id = $2`,
-    [caseId, tenantId]
-  );
-  const row = rows[0] as { tenant_id: string; status: string } | undefined;
-  return row === undefined
-    ? null
-    : { tenantId: row.tenant_id, status: row.status as CaseStatus };
 }
 
 async function loadComment(
@@ -197,10 +177,8 @@ async function addCommentInClient(
   request: AddCaseCommentRequest,
   at: string
 ): Promise<CaseComment> {
-  const target = await loadTarget(client, tenantId, caseId);
-  if (target === null) {
-    throw new CaseRuleError({ code: "not_found", message: "The requested case was not found." });
-  }
+  // Locked, so the case cannot move out of this person's sight meanwhile.
+  const target = requireVisible(await readCaseAccess(client, principal, tenantId, caseId, true));
 
   // Authorization first, then the state and value rules, so a denial is a denial
   // and not a state disclosure (the same order as the lifecycle commands).
@@ -291,10 +269,8 @@ async function addEvidenceInClient(
   at: string,
   documentId: string | null
 ): Promise<CaseEvidence> {
-  const target = await loadTarget(client, tenantId, caseId);
-  if (target === null) {
-    throw new CaseRuleError({ code: "not_found", message: "The requested case was not found." });
-  }
+  // Locked, so the case cannot move out of this person's sight meanwhile.
+  const target = requireVisible(await readCaseAccess(client, principal, tenantId, caseId, true));
 
   const decision = authorizeCaseEvidence(principal, target);
   if (!decision.allowed) {
@@ -419,7 +395,7 @@ export function createCaseAnnotationMethods(pool: Pool, documents?: DocumentAcce
           return { ok: false, error: { code: "not_found", message: "The replayed comment was not found." } };
         }
         const comment = await loadComment(pool, tenantId, caseId, outcome.responseReference);
-        if (comment === null) {
+        if (comment === null || !(await canSeeCase(pool, principal, tenantId, caseId))) {
           return { ok: false, error: { code: "not_found", message: "The replayed comment was not found." } };
         }
         return { ok: true, comment, replayed: true };
@@ -427,6 +403,7 @@ export function createCaseAnnotationMethods(pool: Pool, documents?: DocumentAcce
 
       return { ok: false, error: idempotencyFailure(outcome.outcome) };
     } catch (error) {
+      await noteRefusal(error, principal, tenantId, caseId, "add_comment", idempotency);
       if (error instanceof CaseRuleError) return { ok: false, error: error.detail };
       throw error;
     }
@@ -481,7 +458,7 @@ export function createCaseAnnotationMethods(pool: Pool, documents?: DocumentAcce
           return { ok: false, error: { code: "not_found", message: "The replayed evidence was not found." } };
         }
         const evidence = await loadEvidence(pool, tenantId, caseId, outcome.responseReference);
-        if (evidence === null) {
+        if (evidence === null || !(await canSeeCase(pool, principal, tenantId, caseId))) {
           return { ok: false, error: { code: "not_found", message: "The replayed evidence was not found." } };
         }
         return { ok: true, evidence, replayed: true };
@@ -489,9 +466,23 @@ export function createCaseAnnotationMethods(pool: Pool, documents?: DocumentAcce
 
       return { ok: false, error: idempotencyFailure(outcome.outcome) };
     } catch (error) {
+      await noteRefusal(error, principal, tenantId, caseId, "add_evidence", idempotency);
       if (error instanceof CaseRuleError) return { ok: false, error: error.detail };
       throw error;
     }
+  }
+
+  async function noteRefusal(
+    error: unknown, principal: Principal, tenantId: string, caseId: string, part: string, idempotency?: CaseIdempotency
+  ): Promise<void> {
+    if (error instanceof HiddenCaseError && error.restricted) {
+      await recordRestrictedAccess(pool, principal, tenantId, caseId, "DENIED", part, idempotency?.correlationId ?? null);
+    }
+  }
+
+  async function opened(principal: Principal, query: AnnotationQuery, part: string): Promise<boolean> {
+    const found = await readCaseAccess(pool, principal, query.tenantId, query.caseId);
+    return (await openForReading(pool, principal, query.tenantId, query.caseId, found, part, query.correlationId ?? null)) !== null;
   }
 
   function assertLimit(limit: number): void {
@@ -502,9 +493,9 @@ export function createCaseAnnotationMethods(pool: Pool, documents?: DocumentAcce
     }
   }
 
-  async function listComments(query: AnnotationQuery): Promise<CaseCommentPage | null> {
+  async function listComments(principal: Principal, query: AnnotationQuery): Promise<CaseCommentPage | null> {
     assertLimit(query.limit);
-    if ((await loadTarget(pool, query.tenantId, query.caseId)) === null) return null;
+    if (!(await opened(principal, query, "comments"))) return null;
 
     const conditions = ["c.tenant_id = $1", "c.case_id = $2"];
     const values: unknown[] = [query.tenantId, query.caseId];
@@ -536,9 +527,9 @@ export function createCaseAnnotationMethods(pool: Pool, documents?: DocumentAcce
     };
   }
 
-  async function listEvidence(query: AnnotationQuery): Promise<CaseEvidencePage | null> {
+  async function listEvidence(principal: Principal, query: AnnotationQuery): Promise<CaseEvidencePage | null> {
     assertLimit(query.limit);
-    if ((await loadTarget(pool, query.tenantId, query.caseId)) === null) return null;
+    if (!(await opened(principal, query, "evidence"))) return null;
 
     const conditions = ["e.tenant_id = $1", "e.case_id = $2"];
     const values: unknown[] = [query.tenantId, query.caseId];

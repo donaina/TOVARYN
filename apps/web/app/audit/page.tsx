@@ -34,6 +34,8 @@ const ACTIONS: Record<string, string> = {
   "case.resolved": "Resolved a case",
   "case.closed": "Closed a case",
   "case.reopened": "Reopened a case",
+  "case.branch_moved": "Moved a case to another branch",
+  "case.restricted_access": "Opened a restricted case, or tried to",
   "case.comment_added": "Commented on a case",
   "case.evidence_added": "Added evidence to a case",
   "document.created": "Added a document",

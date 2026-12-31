@@ -37,6 +37,7 @@ import {
   type CaseCommand,
   type CaseIdempotency,
   type CaseQuery,
+  type CaseReceipt,
   type CaseService,
   type CaseState,
   type CaseStatus,
@@ -46,7 +47,9 @@ import {
   type CreateCaseRequest
 } from "../domain/case.js";
 import { appendAuditEvent } from "./audit-store.js";
+import { binder, casesFor, HiddenCaseError, openForReading, recordRestrictedAccess, requireVisible } from "./case-access.js";
 import { createCaseAnnotationMethods } from "./case-annotation-store.js";
+import { branchForNewCase, isActiveBranch, settingsForType } from "./case-list-store.js";
 import type { DocumentAccess } from "./document-access.js";
 import {
   CaseRuleError,
@@ -57,6 +60,7 @@ import {
   type CaseQueryable
 } from "./case-support.js";
 import { withIdempotency } from "./idempotency-store.js";
+import { enqueueEvent } from "./outbox-store.js";
 import { UNKNOWN_ASSIGNEE_MESSAGE } from "../domain/staff.js";
 import { findActiveStaff } from "./staff-store.js";
 
@@ -64,6 +68,7 @@ const CASE_COLUMNS = `
   c.id, c.tenant_id, c.case_type, c.status, c.priority, c.summary,
   c.assignee_subject, c.customer_reference, c.resolution_note,
   c.opened_at, c.updated_at, c.sla_due_at, c.resolved_at, c.closed_at, c.version,
+  c.kind, c.restricted, c.branch_code, c.visible,
   opener.external_subject AS opened_by_subject`;
 
 interface CaseRow {
@@ -82,29 +87,27 @@ interface CaseRow {
   resolved_at: Date | null;
   closed_at: Date | null;
   version: number;
+  kind: string;
+  restricted: boolean;
+  branch_code: string | null;
+  visible: boolean;
   opened_by_subject: string;
 }
 
-const LOAD_SQL = `
+/** Columns and source for reading cases as this person sees them. */
+const selectCases = (principal: Principal, tenantId: string, bind: (_value: unknown) => string): string => `
 SELECT ${CASE_COLUMNS}
-  FROM case_record c
-  JOIN staff_user opener ON opener.id = c.opened_by
- WHERE c.id = $1
-   AND c.tenant_id = $2`;
-
-const LIST_SQL = `
-SELECT ${CASE_COLUMNS}
-  FROM case_record c
-  JOIN staff_user opener ON opener.id = c.opened_by
- WHERE c.tenant_id = $1`;
+  FROM ${casesFor(principal, tenantId, bind)} c
+  JOIN staff_user opener ON opener.id = c.opened_by`;
 
 const INSERT_SQL = `
 INSERT INTO case_record
        (id, tenant_id, case_type, status, priority, summary, assignee_subject,
-        customer_reference, opened_by, opened_at, updated_at, sla_due_at, version)
+        customer_reference, opened_by, opened_at, updated_at, sla_due_at, version,
+        kind, restricted, branch_code)
 VALUES ($1, $2, $3, 'NEW', $4, $5, NULL, $6,
         (SELECT id FROM staff_user WHERE tenant_id = $2 AND external_subject = $7),
-        $8, $8, $9, 0)`;
+        $8, $8, $9, 0, $10, $11, $12)`;
 
 // The compare-and-swap. `version = $3` is the guard; `version + 1` is the new
 // lock value. `sla_due_at` is written back unchanged: B25a has no change-SLA
@@ -119,6 +122,7 @@ UPDATE case_record
        resolved_at      = $9,
        closed_at        = $10,
        updated_at       = $11,
+       branch_code      = $12,
        version          = version + 1
  WHERE id = $1
    AND tenant_id = $2
@@ -150,14 +154,26 @@ function toState(row: CaseRow): CaseState {
     slaDueAt: iso(row.sla_due_at),
     resolvedAt: iso(row.resolved_at),
     closedAt: iso(row.closed_at),
-    version: row.version
+    version: row.version,
+    kind: row.kind as CaseState["kind"],
+    restricted: row.restricted,
+    branchCode: row.branch_code
   };
 }
 
-async function loadState(db: CaseQueryable, tenantId: string, caseId: string): Promise<CaseState | null> {
-  const { rows } = await db.query(LOAD_SQL, [caseId, tenantId]);
+interface FoundCase {
+  state: CaseState;
+  restricted: boolean;
+  visible: boolean;
+}
+
+/** A case this person may not see comes back with `visible: false`. Callers must check. */
+async function findCase(db: CaseQueryable, principal: Principal, tenantId: string, caseId: string): Promise<FoundCase | null> {
+  const values: unknown[] = [];
+  const bind = binder(values);
+  const { rows } = await db.query(`${selectCases(principal, tenantId, bind)} WHERE c.id = ${bind(caseId)}`, values);
   const row = rows[0] as CaseRow | undefined;
-  return row === undefined ? null : toState(row);
+  return row === undefined ? null : { state: toState(row), restricted: row.restricted, visible: row.visible };
 }
 
 async function linkedRequestIds(db: CaseQueryable, tenantId: string, caseId: string): Promise<string[]> {
@@ -168,10 +184,43 @@ async function linkedRequestIds(db: CaseQueryable, tenantId: string, caseId: str
   return (rows as { id: string }[]).map((row) => row.id);
 }
 
-async function getView(db: CaseQueryable, tenantId: string, caseId: string): Promise<CaseView | null> {
-  const state = await loadState(db, tenantId, caseId);
-  if (state === null) return null;
-  return { state, linkedRequestIds: await linkedRequestIds(db, tenantId, caseId) };
+async function withLinks(db: CaseQueryable, state: CaseState): Promise<CaseView> {
+  return { state, linkedRequestIds: await linkedRequestIds(db, state.tenantId, state.caseId) };
+}
+
+type Settled = { view: CaseView } | { view: null; receipt: CaseReceipt };
+
+/**
+ * What the caller gets after their own change: the case, or only enough to refer
+ * to it when they cannot see it, or can no longer (W5.1).
+ */
+async function settle(
+  db: CaseQueryable, principal: Principal, tenantId: string, caseId: string, receipt: (_state: CaseState) => CaseReceipt
+): Promise<Settled | null> {
+  const found = await findCase(db, principal, tenantId, caseId);
+  if (found === null) return null;
+  return found.visible ? { view: await withLinks(db, found.state) } : { view: null, receipt: receipt(found.state) };
+}
+
+const openedReceipt = (state: CaseState): CaseReceipt => ({ caseId: state.caseId, caseType: state.caseType, openedAt: state.openedAt });
+const changedReceipt = (state: CaseState): CaseReceipt => ({ caseId: state.caseId });
+
+/** Never for a restricted case: the event alone would tell every consumer that it exists. */
+async function announceStatus(
+  client: PoolClient, state: CaseState, from: CaseStatus | null, correlationId: string | null
+): Promise<void> {
+  if (state.restricted || state.status === from) return;
+  await enqueueEvent(client, {
+    tenantId: state.tenantId,
+    aggregateType: "CASE",
+    aggregateId: state.caseId,
+    eventType: "case.status.changed",
+    eventVersion: "0.1",
+    producer: "tovaryn-api",
+    occurredAt: state.updatedAt,
+    correlationId: correlationId ?? "none",
+    payload: { case_id: state.caseId, kind: state.kind, from_status: from, to_status: state.status }
+  });
 }
 
 async function linksFor(
@@ -217,8 +266,9 @@ async function createInClient(
   principal: Principal,
   tenantId: string,
   request: CreateCaseRequest,
-  at: string
-): Promise<CaseView> {
+  at: string,
+  correlationId: string | null
+): Promise<{ caseId: string; result: Settled }> {
   // Defense in depth: the boundary's `protect` already required case.create, but
   // the service may also be called by a worker, so the rule is applied here too
   // from the same pure function.
@@ -230,6 +280,9 @@ async function createInClient(
   // The opener must have a staff row: `case_record.opened_by` references one.
   await staffIdFor(client, tenantId, principal.subject);
 
+  const type = await settingsForType(client, tenantId, request.caseType);
+  const branchCode = await branchForNewCase(client, principal, tenantId, request.branchCode ?? null);
+
   const state = buildCase({
     caseId: randomUUID(),
     tenantId,
@@ -239,6 +292,9 @@ async function createInClient(
     customerReference: request.customerReference ?? null,
     slaDueAt: request.slaDueAt ?? null,
     openedBySubject: principal.subject,
+    kind: type.kind,
+    restricted: type.restricted,
+    branchCode,
     at
   });
 
@@ -251,7 +307,10 @@ async function createInClient(
     state.customerReference,
     state.openedBySubject,
     state.openedAt,
-    toDate(state.slaDueAt)
+    toDate(state.slaDueAt),
+    state.kind,
+    state.restricted,
+    state.branchCode
   ]);
 
   if (request.requestId != null) {
@@ -278,11 +337,21 @@ async function createInClient(
     resourceType: "CASE",
     resourceId: state.caseId,
     sourceModule: "tovaryn-api",
-    afterState: { status: state.status, case_type: state.caseType, priority: state.priority },
+    correlationId,
+    afterState: {
+      status: state.status,
+      case_type: state.caseType,
+      priority: state.priority,
+      ...(state.branchCode === null ? {} : { branch_code: state.branchCode })
+    },
     metadata: request.requestId == null ? {} : { linked_request_id: request.requestId }
   });
 
-  return { state, linkedRequestIds: await linkedRequestIds(client, tenantId, state.caseId) };
+  await announceStatus(client, state, null, correlationId);
+
+  const result = await settle(client, principal, tenantId, state.caseId, openedReceipt);
+  if (result === null) throw new Error("the case could not be read back");
+  return { caseId: state.caseId, result };
 }
 
 /**
@@ -298,12 +367,11 @@ async function commandInClient(
   principal: Principal,
   tenantId: string,
   caseId: string,
-  cmd: CaseCommand
-): Promise<CaseView> {
-  const state = await loadState(client, tenantId, caseId);
-  if (state === null) {
-    throw new CaseRuleError({ code: "not_found", message: "The requested case was not found." });
-  }
+  cmd: CaseCommand,
+  correlationId: string | null
+): Promise<Settled> {
+  // A hidden case is a missing one, before any rule can say more about it.
+  const { state } = requireVisible(await findCase(client, principal, tenantId, caseId));
 
   // Authorization is re-checked against the stored state, so the rule sees what
   // is actually there rather than what a caller claimed, and so the worker
@@ -319,6 +387,10 @@ async function commandInClient(
     throw new CaseRuleError({ code: "unknown_assignee", message: UNKNOWN_ASSIGNEE_MESSAGE });
   }
 
+  if (cmd.type === "move_branch" && !(await isActiveBranch(client, tenantId, cmd.branchCode))) {
+    throw new CaseRuleError({ code: "branch_unknown", message: "Choose a branch from your institution's list." });
+  }
+
   const { rowCount } = await client.query(COMMIT_SQL, [
     next.caseId,
     next.tenantId,
@@ -330,7 +402,8 @@ async function commandInClient(
     toDate(next.slaDueAt),
     toDate(next.resolvedAt),
     toDate(next.closedAt),
-    new Date(next.updatedAt).toISOString()
+    new Date(next.updatedAt).toISOString(),
+    next.branchCode
   ]);
 
   if (rowCount === 0) {
@@ -340,23 +413,45 @@ async function commandInClient(
     });
   }
 
+  if (cmd.type === "move_branch") {
+    await client.query(
+      `INSERT INTO case_comment (id, tenant_id, case_id, author_id, visibility, purpose, body, created_at)
+       VALUES ($1, $2, $3, $4, 'INTERNAL', 'BRANCH_MOVED', $5, $6)`,
+      [randomUUID(), tenantId, caseId, await staffIdFor(client, tenantId, principal.subject), cmd.reason, new Date(cmd.at)]
+    );
+  }
+
+  const evidence = {
+    assign: { action: "case.assigned", metadata: { reassignment: state.assigneeSubject !== null } },
+    move_branch: { action: "case.branch_moved", metadata: { reason_given: true } },
+    transition: { action: actionForTransition(state.status, next.status), metadata: {} }
+  }[cmd.type];
+  const recorded = (s: CaseState) => ({
+    status: s.status,
+    assignee_subject: s.assigneeSubject,
+    ...(cmd.type === "move_branch" ? { branch_code: s.branchCode } : {})
+  });
+
   await appendAuditEvent(client, {
     scope: "TENANT",
     tenantId,
     eventType: "BUSINESS_CONTROL",
-    action:
-      cmd.type === "assign" ? "case.assigned" : actionForTransition(state.status, next.status),
+    action: evidence.action,
     outcome: "SUCCEEDED",
     actor: auditActor(principal),
     resourceType: "CASE",
     resourceId: caseId,
     sourceModule: "tovaryn-api",
-    beforeState: { status: state.status, assignee_subject: state.assigneeSubject },
-    afterState: { status: next.status, assignee_subject: next.assigneeSubject },
-    metadata: cmd.type === "assign" ? { reassignment: state.assigneeSubject !== null } : {}
+    correlationId,
+    beforeState: recorded(state),
+    afterState: recorded(next),
+    metadata: evidence.metadata
   });
+  await announceStatus(client, next, state.status, correlationId);
 
-  return { state: next, linkedRequestIds: await linkedRequestIds(client, tenantId, caseId) };
+  const result = await settle(client, principal, tenantId, caseId, changedReceipt);
+  if (result === null) throw new Error("the case could not be read back");
+  return result;
 }
 
 /** `documents` is present only when documents are switched on (W4.3). */
@@ -369,25 +464,28 @@ export function createCaseService(pool: Pool, documents?: DocumentAccess): CaseS
   ): Promise<CaseViewOutcome> {
     try {
       if (idempotency === undefined) {
-        const view = await runInTransaction(pool, (client) =>
-          createInClient(client, principal, tenantId, request, new Date().toISOString())
+        const { result } = await runInTransaction(pool, (client) =>
+          createInClient(client, principal, tenantId, request, new Date().toISOString(), null)
         );
-        return { ok: true, view };
+        return { ok: true, ...result };
       }
 
-      let created: CaseView | undefined;
+      let created: Settled | undefined;
       const outcome = await withIdempotency(
         pool,
         claimFor(principal, tenantId, idempotency),
         async (client) => {
-          created = await createInClient(client, principal, tenantId, request, idempotency.at);
+          const { caseId, result } = await createInClient(
+            client, principal, tenantId, request, idempotency.at, idempotency.correlationId ?? null
+          );
+          created = result;
           // The produced record is a case, not an operational request.
-          return { requestId: null, responseReference: created.state.caseId };
+          return { requestId: null, responseReference: caseId };
         }
       );
 
       if (outcome.outcome === "created") {
-        if (created !== undefined) return { ok: true, view: created };
+        if (created !== undefined) return { ok: true, ...created };
         return {
           ok: false,
           error: { code: "unknown_outcome", message: "The idempotency outcome could not be determined." }
@@ -398,11 +496,15 @@ export function createCaseService(pool: Pool, documents?: DocumentAccess): CaseS
         if (outcome.responseReference === null) {
           return { ok: false, error: { code: "not_found", message: "The replayed case was not found." } };
         }
-        const view = await getView(pool, tenantId, outcome.responseReference);
-        if (view === null) {
+        // Keys belong to a client, not a person, so only the opener gets the
+        // receipt for a case they cannot see. It never shows the case as it is now.
+        const found = await findCase(pool, principal, tenantId, outcome.responseReference);
+        if (found === null || (!found.visible && found.state.openedBySubject !== principal.subject)) {
           return { ok: false, error: { code: "not_found", message: "The replayed case was not found." } };
         }
-        return { ok: true, view, replayed: true };
+        return found.visible
+          ? { ok: true, view: await withLinks(pool, found.state), replayed: true }
+          : { ok: true, view: null, receipt: openedReceipt(found.state), replayed: true };
       }
 
       return { ok: false, error: idempotencyFailure(outcome.outcome) };
@@ -421,24 +523,24 @@ export function createCaseService(pool: Pool, documents?: DocumentAccess): CaseS
   ): Promise<CaseViewOutcome> {
     try {
       if (idempotency === undefined) {
-        const view = await runInTransaction(pool, (client) =>
-          commandInClient(client, principal, tenantId, caseId, cmd)
+        const result = await runInTransaction(pool, (client) =>
+          commandInClient(client, principal, tenantId, caseId, cmd, null)
         );
-        return { ok: true, view };
+        return { ok: true, ...result };
       }
 
-      let applied: CaseView | undefined;
+      let applied: Settled | undefined;
       const outcome = await withIdempotency(
         pool,
         claimFor(principal, tenantId, idempotency),
         async (client) => {
-          applied = await commandInClient(client, principal, tenantId, caseId, cmd);
+          applied = await commandInClient(client, principal, tenantId, caseId, cmd, idempotency.correlationId ?? null);
           return { requestId: null, responseReference: caseId };
         }
       );
 
       if (outcome.outcome === "created") {
-        if (applied !== undefined) return { ok: true, view: applied };
+        if (applied !== undefined) return { ok: true, ...applied };
         return {
           ok: false,
           error: { code: "unknown_outcome", message: "The idempotency outcome could not be determined." }
@@ -446,15 +548,18 @@ export function createCaseService(pool: Pool, documents?: DocumentAccess): CaseS
       }
 
       if (outcome.outcome === "replayed") {
-        const view = await getView(pool, tenantId, outcome.responseReference ?? caseId);
-        if (view === null) {
+        const settled = await settle(pool, principal, tenantId, caseId, changedReceipt);
+        if (settled === null) {
           return { ok: false, error: { code: "not_found", message: "The replayed case was not found." } };
         }
-        return { ok: true, view, replayed: true };
+        return { ok: true, ...settled, replayed: true };
       }
 
       return { ok: false, error: idempotencyFailure(outcome.outcome) };
     } catch (error) {
+      if (error instanceof HiddenCaseError && error.restricted) {
+        await recordRestrictedAccess(pool, principal, tenantId, caseId, "DENIED", cmd.type, idempotency?.correlationId ?? null);
+      }
       if (error instanceof CaseRuleError) return { ok: false, error: error.detail };
       throw error;
     }
@@ -464,40 +569,39 @@ export function createCaseService(pool: Pool, documents?: DocumentAccess): CaseS
     create,
     command,
 
-    async get(tenantId, caseId) {
-      return getView(pool, tenantId, caseId);
+    async get(principal, tenantId, caseId, correlationId = null) {
+      const found = await openForReading(
+        pool, principal, tenantId, caseId, await findCase(pool, principal, tenantId, caseId), "case", correlationId
+      );
+      return found === null ? null : withLinks(pool, found.state);
     },
 
-    async list(query: CaseQuery): Promise<CaseViewPage> {
+    async list(principal: Principal, query: CaseQuery): Promise<CaseViewPage> {
       if (!Number.isInteger(query.limit) || query.limit < 1 || query.limit > 200) {
         throw new RangeError("case query limit must be between 1 and 200");
       }
 
-      const conditions = ["c.tenant_id = $1"];
-      const values: unknown[] = [query.tenantId];
+      const values: unknown[] = [];
+      const bind = binder(values);
+      const select = selectCases(principal, query.tenantId, bind);
+      const conditions = ["c.visible"];
       const add = (column: string, value: unknown | undefined): void => {
-        if (value === undefined) return;
-        values.push(value);
-        conditions.push(`${column} = $${values.length}`);
+        if (value !== undefined) conditions.push(`${column} = ${bind(value)}`);
       };
       add("c.status", query.status);
       add("c.case_type", query.caseType);
       add("c.assignee_subject", query.assigneeSubject);
       add("c.customer_reference", query.customerReference);
+      add("c.branch_code", query.branchCode);
 
       if (query.cursor !== undefined && query.cursor !== null) {
-        const at = values.length + 1;
-        const id = values.length + 2;
-        values.push(new Date(query.cursor.openedAt), query.cursor.id);
-        conditions.push(`(c.opened_at, c.id) < ($${at}, $${id})`);
+        conditions.push(`(c.opened_at, c.id) < (${bind(new Date(query.cursor.openedAt))}, ${bind(query.cursor.id)})`);
       }
 
-      const limitParam = values.length + 1;
-      values.push(query.limit + 1);
-
-      const sql = `${LIST_SQL} AND ${conditions.join(" AND ")}
+      const sql = `${select}
+ WHERE ${conditions.join(" AND ")}
  ORDER BY c.opened_at DESC, c.id DESC
- LIMIT $${limitParam}`;
+ LIMIT ${bind(query.limit + 1)}`;
 
       const { rows } = await pool.query(sql, values);
       const fetched = (rows as CaseRow[]).map(toState);

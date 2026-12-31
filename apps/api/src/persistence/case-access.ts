@@ -1,0 +1,126 @@
+// Who can see a case (W5.1). Rules: docs/11-Build-Packs/case-management/r1/permissions.md
+//
+// The ONLY place that reads case_record. Lists, single cases, comments, evidence
+// and linked documents all read it through `casesFor`, which says of each case
+// whether this person can see it. tests/contract/case-access.test.mjs fails when
+// other code reads the table directly.
+
+import type { Pool } from "pg";
+
+import { hasPermission, tenantAllowed } from "../auth/authorize.js";
+import type { Principal } from "../auth/model.js";
+import { actorTypeForIdentityKind } from "../domain/audit.js";
+import type { CaseStatus } from "../domain/case.js";
+import { recordAuditEvent } from "./audit-store.js";
+import { CaseRuleError, type CaseQueryable } from "./case-support.js";
+
+/** Adds a value to the query being built and returns its placeholder. */
+export type Bind = (_value: unknown) => string;
+
+/** Collects a query's values in the order they are used. */
+export function binder(values: unknown[]): Bind {
+  return (value) => `$${values.push(value)}`;
+}
+
+/**
+ * The institution's cases, for use after FROM. Each row has every column of
+ * case_record, and `visible`: whether this person can see it.
+ *
+ * An empty branch list on a profile reaches no case. That is stricter than
+ * `branchAllowed`, which requests use and which treats it as every branch.
+ */
+export function casesFor(principal: Principal, tenantId: string, bind: Bind): string {
+  const tenant = bind(tenantId);
+  const rules = [tenantAllowed(principal, tenantId) ? "true" : "false"];
+  if (!hasPermission(principal, "case.all_branches")) {
+    // The check starts with the institution's first branch, active or retired.
+    rules.push(`(NOT EXISTS (SELECT 1 FROM branch b WHERE b.tenant_id = ${tenant}::uuid)
+                 OR coalesce(r.branch_code = ANY(${bind([...principal.branchIds])}::text[]), false))`);
+  }
+  if (!hasPermission(principal, "case.view_restricted")) {
+    rules.push(`(NOT r.restricted OR coalesce(r.assignee_subject = ${bind(principal.subject)}, false))`);
+  }
+  return `(SELECT r.*, (${rules.join(" AND ")}) AS visible FROM case_record r WHERE r.tenant_id = ${tenant}::uuid)`;
+}
+
+/** What a rule needs to know about one case before acting on it. */
+export interface CaseAccess {
+  tenantId: string;
+  status: CaseStatus;
+  restricted: boolean;
+  visible: boolean;
+}
+
+/** `lock` keeps the case as it is until the caller's transaction ends. */
+export async function readCaseAccess(
+  db: CaseQueryable, principal: Principal, tenantId: string, caseId: string, lock = false
+): Promise<CaseAccess | null> {
+  const values: unknown[] = [];
+  const bind = binder(values);
+  const { rows } = await db.query(
+    `SELECT c.tenant_id, c.status, c.restricted, c.visible
+       FROM ${casesFor(principal, tenantId, bind)} c
+      WHERE c.id = ${bind(caseId)}${lock ? " FOR SHARE OF c" : ""}`,
+    values
+  );
+  const row = rows[0] as { tenant_id: string; status: string; restricted: boolean; visible: boolean } | undefined;
+  return row === undefined
+    ? null
+    : { tenantId: row.tenant_id, status: row.status as CaseStatus, restricted: row.restricted, visible: row.visible };
+}
+
+export async function canSeeCase(db: CaseQueryable, principal: Principal, tenantId: string, caseId: string): Promise<boolean> {
+  return (await readCaseAccess(db, principal, tenantId, caseId))?.visible === true;
+}
+
+/** Looks the same as a missing case. `restricted` is for the audit trail only. */
+export class HiddenCaseError extends CaseRuleError {
+  readonly restricted: boolean;
+
+  constructor(hidesRestricted: boolean) {
+    super({ code: "not_found", message: "The requested case was not found." });
+    this.restricted = hidesRestricted;
+    this.name = "HiddenCaseError";
+  }
+}
+
+/** Throws unless the case exists and this person can see it. */
+export function requireVisible<T extends { visible: boolean; restricted: boolean }>(found: T | null): T {
+  if (found === null) throw new HiddenCaseError(false);
+  if (!found.visible) throw new HiddenCaseError(found.restricted);
+  return found;
+}
+
+/**
+ * Restricted cases leave a record each time someone opens one or is refused.
+ * Written before the answer is sent, so a failure to record is a failure to open.
+ */
+export async function recordRestrictedAccess(
+  pool: Pool, principal: Principal, tenantId: string, caseId: string,
+  outcome: "SUCCEEDED" | "DENIED", part: string, correlationId: string | null
+): Promise<void> {
+  await recordAuditEvent(pool, {
+    scope: "TENANT",
+    tenantId,
+    eventType: "DATA_ACCESS",
+    action: "case.restricted_access",
+    outcome,
+    actor: { type: actorTypeForIdentityKind(principal.kind), id: principal.subject },
+    resourceType: "CASE",
+    resourceId: caseId.toLowerCase(),
+    correlationId,
+    sourceModule: "tovaryn-api",
+    metadata: { part }
+  });
+}
+
+/** For reads: null when hidden or missing, with the record a restricted case needs. */
+export async function openForReading<T extends { visible: boolean; restricted: boolean }>(
+  pool: Pool, principal: Principal, tenantId: string, caseId: string, found: T | null, part: string, correlationId: string | null
+): Promise<T | null> {
+  if (found === null) return null;
+  if (found.restricted) {
+    await recordRestrictedAccess(pool, principal, tenantId, caseId, found.visible ? "SUCCEEDED" : "DENIED", part, correlationId);
+  }
+  return found.visible ? found : null;
+}

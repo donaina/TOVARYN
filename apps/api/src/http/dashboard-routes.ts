@@ -144,7 +144,7 @@ export function mountDashboardRoutes(app: Express, options: DashboardRoutesOptio
       let cursor: { openedAt: string; id: string } | null = null;
       let hasMore = true;
       while (hasMore) {
-        const page = await caseService.list({
+        const page = await caseService.list(principal, {
           tenantId,
           limit: parsed.limit,
           cursor: cursor as { openedAt: string; id: string } | null

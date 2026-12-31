@@ -1,5 +1,25 @@
 # TOVARYN API Changelog
 
+## mvp-read-and-status 0.18.0-draft — 2026-12-31
+
+Cases, step 1: who can see a case (issue #205). Nothing changes for an institution until its
+branches or case types are loaded, apart from the added fields and the event.
+
+Added:
+
+- `GET .../case-types` and `GET .../branches`, behind `case.view`.
+- `POST .../cases/{caseId}/branch`, behind `case.assign`.
+- `branch_code` when opening a case and as a list filter.
+- `kind`, `restricted` and `branch_code` on a case; `purpose` on a comment.
+- Permissions `case.view_restricted` and `case.all_branches`, and the role `staff.all_branches`.
+- Event `case.status.changed` v0.1.
+
+Changed:
+
+- A case the caller cannot see answers `404` everywhere, and gives no access to its documents.
+- Opening a case, or changing one, returns a short receipt instead of the case when the
+  caller cannot see it.
+
 ## mvp-read-and-status 0.17.0-draft — 2026-12-31
 
 Documents, step 3 (issue #195). Off unless `TOVARYN_DOCUMENTS=on`.

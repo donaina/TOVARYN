@@ -34,6 +34,10 @@
         "description": "PROVISIONAL. Reviews cases and audit."
       },
       {
+        "name": "staff.all_branches",
+        "description": "PROVISIONAL. Given beside another role: cases in every branch. Adds no action."
+      },
+      {
         "name": "staff.platform_administrator",
         "description": "PROVISIONAL. Every permission; assign to no synthetic journey user."
       }

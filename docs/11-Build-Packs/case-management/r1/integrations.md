@@ -22,7 +22,7 @@ exact contract. Changed operations are marked.
 | Operation | Method and path | Body or filters | Success |
 |---|---|---|---|
 | `listCaseTypes` | GET `/case-types` | | 200, active types and their code lists |
-| `listBranches` | GET `/branches` | | 200, the caller's own, or all with `case.all_branches` |
+| `listBranches` | GET `/branches` | | 200, the caller's own, or all with `case.all_branches`. With `case.assign`, the others too, marked as not theirs, because a case can be moved to them |
 | `listTeams` | GET `/teams` | | 200, with "is this my team" |
 | `createCase` *changed* | POST `/cases` | Adds `branch_code`, needed when the caller has more than one; and `complaint` with `category`, `channel`, `received_at`, `statement` | 201 |
 | `listCases` *changed* | GET `/cases` | Adds `branch_code`, `team_id`, `unassigned`, `priority`, `kind`, `late`, `escalated`, `opened_from`, `opened_to`, `order` (`newest` or `deadline`) | 200 |

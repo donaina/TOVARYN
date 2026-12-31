@@ -3,16 +3,20 @@
 //   GET /api/v1/offices
 //   GET /api/v1/legal-forms
 //   GET /api/v1/tenants/{tenantId}/request-reasons?request_type=
+//   GET /api/v1/tenants/{tenantId}/case-types
+//   GET /api/v1/tenants/{tenantId}/branches
 //
 // Offices and legal forms belong to the core banking system and are read through
-// the adapter each time. Reasons belong to the institution and live in TOVARYN.
+// the adapter each time. The others belong to the institution and live in TOVARYN.
 
 import type { Express, RequestHandler } from "express";
 
 import { principalOf, protect } from "../auth/middleware.js";
+import type { Principal } from "../auth/model.js";
 import type { TokenVerifier } from "../auth/verify.js";
 import type { CbaAdapter, CbaReferenceItem } from "@tovaryn/contracts";
 import { EXECUTABLE_REQUEST_TYPES, type ExecutableRequestType } from "../domain/operation-execution.js";
+import type { CaseListStore } from "../domain/case-lists.js";
 import type { RequestReasonStore } from "../domain/request-reason.js";
 import { handleCbaError } from "./customer-routes.js";
 import { tenantContextRequiredError, validationError } from "./errors.js";
@@ -27,6 +31,28 @@ export interface RequestReasonRoutesOptions {
   verifier: TokenVerifier;
   store: RequestReasonStore;
   onAuthDenied?: (_reason: string) => void;
+}
+
+export interface CaseListRoutesOptions {
+  verifier: TokenVerifier;
+  store: CaseListStore;
+  onAuthDenied?: (_reason: string) => void;
+}
+
+export function mountCaseListRoutes(app: Express, options: CaseListRoutesOptions): void {
+  const { verifier, store, onAuthDenied } = options;
+  const list =
+    (read: (_principal: Principal, _tenantId: string) => Promise<unknown[]>): RequestHandler =>
+    (req, res, next) => {
+      void (async () => {
+        const principal = principalOf(res);
+        if (principal === null) throw new Error("case list route reached without a principal");
+        res.json({ items: await read(principal, req.params.tenantId as string) });
+      })().catch(next);
+    };
+  const guard = protect(verifier, "case.view", { tenantParam: "tenantId", onDenied: onAuthDenied });
+  app.get("/api/v1/tenants/:tenantId/case-types", ...guard, list((_principal, tenantId) => store.caseTypes(tenantId)));
+  app.get("/api/v1/tenants/:tenantId/branches", ...guard, list((principal, tenantId) => store.branches(principal, tenantId)));
 }
 
 export function mountReferenceRoutes(app: Express, options: ReferenceRoutesOptions): void {
