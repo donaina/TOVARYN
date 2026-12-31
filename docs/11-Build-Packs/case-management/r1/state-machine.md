@@ -25,7 +25,10 @@ section 3). There is no "pending approval" state: a resolved case is the one wai
 
 Assigning to a team does not change the status and clears the person. Assigning to a person
 keeps the team. Escalating sets high priority, records who and why, and moves the case to
-the type's escalation team if it has one. It can be done again.
+the type's escalation team if it has an active one. Moving to another team clears the person. It
+can be done again.
+
+Taking, giving to a team, priority and escalating are refused once a case is resolved or closed.
 
 Moving to another branch keeps the status, priority and deadline.
 

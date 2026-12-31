@@ -1,11 +1,12 @@
-// The institution's branches and case types (W5.1), and the checks a new case
-// makes against them. Both lists are loaded by an operator and may be empty.
+// The institution's branches, case types (W5.1) and teams (W5.2), and the checks
+// a case makes against them. An operator loads the lists; each may be empty.
 
 import type { Pool } from "pg";
 
 import { hasPermission } from "../auth/authorize.js";
 import type { Principal } from "../auth/model.js";
-import type { BranchChoice, CaseListStore, CaseTypeChoice } from "../domain/case-lists.js";
+import type { BranchChoice, CaseListStore, CaseTypeChoice, TeamChoice } from "../domain/case-lists.js";
+import { binder, ownTeams } from "./case-access.js";
 import { CaseRuleError, type CaseQueryable } from "./case-support.js";
 
 export function createCaseListStore(pool: Pool): CaseListStore {
@@ -27,6 +28,18 @@ export function createCaseListStore(pool: Pool): CaseListStore {
               FROM branch WHERE tenant_id = $1 AND status = 'ACTIVE') b
           WHERE mine OR $4::boolean ORDER BY label, code`,
         [tenantId, all, [...principal.branchIds], hasPermission(principal, "case.assign")]
+      );
+      return rows;
+    },
+
+    async teams(principal, tenantId) {
+      const values: unknown[] = [];
+      const bind = binder(values);
+      const tenant = bind(tenantId);
+      const { rows } = await pool.query<TeamChoice>(
+        `SELECT t.id, t.label, t.id IN ${ownTeams(principal, tenant, bind)} AS mine
+           FROM staff_team t WHERE t.tenant_id = ${tenant} AND t.status = 'ACTIVE' ORDER BY t.label, t.code`,
+        values
       );
       return rows;
     }
@@ -77,4 +90,34 @@ export async function isActiveBranch(db: CaseQueryable, tenantId: string, code: 
     [tenantId, code]
   );
   return rows.length > 0;
+}
+
+export async function isActiveTeam(db: CaseQueryable, tenantId: string, teamId: string): Promise<boolean> {
+  const { rows } = await db.query(
+    `SELECT 1 FROM staff_team WHERE tenant_id = $1 AND id = $2 AND status = 'ACTIVE' FOR SHARE`,
+    [tenantId, teamId]
+  );
+  return rows.length > 0;
+}
+
+/** Locked, so that someone being removed from the team cannot take a case from it at the same moment. */
+export async function isTeamMember(db: CaseQueryable, tenantId: string, teamId: string, subject: string): Promise<boolean> {
+  const { rows } = await db.query(
+    `SELECT 1 FROM staff_team_member m JOIN staff_user u ON u.id = m.staff_user_id
+      WHERE m.tenant_id = $1 AND m.team_id = $2 AND u.external_subject = $3 AND m.removed_at IS NULL
+        FOR SHARE OF m`,
+    [tenantId, teamId, subject]
+  );
+  return rows.length > 0;
+}
+
+/** Where an escalated case of this type goes, or null to leave it where it is. A retired team counts as none. */
+export async function escalationTeamFor(db: CaseQueryable, tenantId: string, caseType: string): Promise<string | null> {
+  const { rows } = await db.query(
+    `SELECT t.id FROM case_type c
+       JOIN staff_team t ON t.tenant_id = c.tenant_id AND t.id = c.escalation_team_id
+      WHERE c.tenant_id = $1 AND c.code = $2 AND t.status = 'ACTIVE' FOR SHARE OF t`,
+    [tenantId, caseType]
+  );
+  return (rows[0] as { id: string } | undefined)?.id ?? null;
 }

@@ -5,6 +5,7 @@
 //   GET /api/v1/tenants/{tenantId}/request-reasons?request_type=
 //   GET /api/v1/tenants/{tenantId}/case-types
 //   GET /api/v1/tenants/{tenantId}/branches
+//   GET /api/v1/tenants/{tenantId}/teams
 //
 // Offices and legal forms belong to the core banking system and are read through
 // the adapter each time. The others belong to the institution and live in TOVARYN.
@@ -53,6 +54,7 @@ export function mountCaseListRoutes(app: Express, options: CaseListRoutesOptions
   const guard = protect(verifier, "case.view", { tenantParam: "tenantId", onDenied: onAuthDenied });
   app.get("/api/v1/tenants/:tenantId/case-types", ...guard, list((_principal, tenantId) => store.caseTypes(tenantId)));
   app.get("/api/v1/tenants/:tenantId/branches", ...guard, list((principal, tenantId) => store.branches(principal, tenantId)));
+  app.get("/api/v1/tenants/:tenantId/teams", ...guard, list((principal, tenantId) => store.teams(principal, tenantId)));
 }
 
 export function mountReferenceRoutes(app: Express, options: ReferenceRoutesOptions): void {

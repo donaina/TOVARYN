@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "TOVARYN MVP Read and Status API",
-    "version": "0.18.0-draft",
+    "version": "0.19.0-draft",
     "description": "Proposed contracts for authorized customer/account enquiry, operation status, and the reference pilot customer phone-change request with maker-checker approval, rejection and withdrawal, plus the request/approval queue (B04a). Adds onboarding (client creation) and savings application contracts (B04) following the same maker-checker pattern, grounded in deployed-version core-banking contract probes (B03). The audit-evidence query implemented by B12, the minimal case lifecycle implemented by B25a, and the internal comments and append-only evidence references implemented by B25b are also described. The customer, account, phone-change, onboarding and savings application endpoints are not implemented and require institution policy and adapter verification; the audit query and the case endpoints are implemented against TOVARYN-owned storage."
   },
   "tags": [
@@ -1523,7 +1523,7 @@
         ],
         "operationId": "listCases",
         "summary": "List cases for a tenant",
-        "description": "Tenant-scoped, newest first, keyset-paginated. The effective query is echoed in page.filters so an empty page is distinguishable from an unfiltered one. Only cases the caller can see are returned.",
+        "description": "Tenant-scoped, keyset-paginated, newest first or by deadline. The effective query is echoed in page.filters so an empty page is distinguishable from an unfiltered one. Only cases the caller can see are returned.",
         "parameters": [
           {
             "name": "tenantId",
@@ -1602,6 +1602,106 @@
               "minLength": 1,
               "maxLength": 100
             }
+          },
+          {
+            "name": "team_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(mine|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+            },
+            "description": "A team's ID, or mine for every team the caller is in."
+          },
+          {
+            "name": "unassigned",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true"
+              ]
+            },
+            "description": "Cases nobody has. Not with assignee_subject."
+          },
+          {
+            "name": "priority",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/CasePriority"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "STANDARD",
+                "COMPLAINT"
+              ]
+            }
+          },
+          {
+            "name": "late",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true"
+              ]
+            },
+            "description": "Past the deadline, and neither resolved nor closed."
+          },
+          {
+            "name": "escalated",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true"
+              ]
+            },
+            "description": "Escalated at least once."
+          },
+          {
+            "name": "opened_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Opened at or after."
+          },
+          {
+            "name": "opened_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Opened before. Must be later than opened_from."
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "newest",
+                "deadline"
+              ],
+              "default": "newest"
+            },
+            "description": "deadline lists the soonest first, then cases without a deadline, and leaves out resolved and closed cases. A cursor works only with the order it came from."
           }
         ],
         "responses": {
@@ -1901,8 +2001,8 @@
           "Cases"
         ],
         "operationId": "assignCase",
-        "summary": "Assign or reassign a case",
-        "description": "Requires case.assign. A NEW case becomes ASSIGNED; an in-flight case keeps its status. Reassignment is audited (BANKOS-CASE-131).",
+        "summary": "Give a case to a person or a team",
+        "description": "Requires case.assign. To a person: a NEW case becomes ASSIGNED, an in-flight case keeps its status, and the team stays. To a team: the person is cleared and the status stays. Reassignment is audited (BANKOS-CASE-131). It never lets anyone see a case across branches.",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -2017,6 +2117,16 @@
           },
           "503": {
             "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body, not exactly one of assignee_subject and team_id, or an unknown colleague or team",
             "content": {
               "application/json": {
                 "schema": {
@@ -7422,7 +7532,7 @@
         ],
         "operationId": "moveCaseBranch",
         "summary": "Move a case to another branch",
-        "description": "Requires case.assign and access to the case now. Keeps status, priority and deadline, and clears the assigned person. Allowed in every status, so older cases can be given a branch. Returns the case, or a receipt with only its ID when the caller can no longer see it.",
+        "description": "Requires case.assign and access to the case now. Keeps status, priority and deadline, and clears the assigned person and team. Allowed in every status, so older cases can be given a branch. Returns the case, or a receipt with only its ID when the caller can no longer see it.",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -7547,6 +7657,511 @@
           },
           "400": {
             "description": "Invalid body, unknown or retired branch, or the branch it is already in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tenants/{tenantId}/cases/{caseId}/take": {
+      "post": {
+        "tags": [
+          "Cases"
+        ],
+        "operationId": "takeCase",
+        "summary": "Take a case that nobody has",
+        "description": "Requires case.take. The case must be in a team the caller is in, or in no team. A NEW case becomes ASSIGNED, and the team stays. Returns the case, or a receipt with only its ID when the caller can no longer see it.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 255
+            },
+            "description": "Client-generated key scoped to tenant, authenticated client, operation and payload fingerprint. A same-key replay returns the case without re-applying the command; a changed payload conflicts."
+          },
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "caseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaseTake"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The case after the command, or a receipt when the caller can no longer see it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Case"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CaseReceipt"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Case not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "BANKOS_CASE_ALREADY_TAKEN when someone has it; otherwise a stale expected_version, or a resolved or closed case",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing case.take, the tenant does not match the caller, or BANKOS_CASE_NOT_YOUR_TEAM",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tenants/{tenantId}/cases/{caseId}/priority": {
+      "post": {
+        "tags": [
+          "Cases"
+        ],
+        "operationId": "changeCasePriority",
+        "summary": "Change the priority of a case",
+        "description": "Requires case.update. Not for a resolved or closed case. Returns the case, or a receipt with only its ID when the caller can no longer see it.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 255
+            },
+            "description": "Client-generated key scoped to tenant, authenticated client, operation and payload fingerprint. A same-key replay returns the case without re-applying the command; a changed payload conflicts."
+          },
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "caseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaseChangePriority"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The case after the command, or a receipt when the caller can no longer see it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Case"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CaseReceipt"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Case not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale expected_version, or a resolved or closed case",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing capability, or the tenant does not match the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body, or the priority it already has",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tenants/{tenantId}/cases/{caseId}/escalate": {
+      "post": {
+        "tags": [
+          "Cases"
+        ],
+        "operationId": "escalateCase",
+        "summary": "Escalate a case, with a reason",
+        "description": "Requires case.update. Sets HIGH priority and moves the case to its type's escalation team, if there is an active one; moving to another team clears the assigned person. Can be repeated. Nothing is escalated automatically and nobody is notified. Returns the case, or a receipt with only its ID when the caller can no longer see it.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 255
+            },
+            "description": "Client-generated key scoped to tenant, authenticated client, operation and payload fingerprint. A same-key replay returns the case without re-applying the command; a changed payload conflicts."
+          },
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "caseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaseEscalate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The case after the command, or a receipt when the caller can no longer see it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Case"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CaseReceipt"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Case not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale expected_version, or a resolved or closed case",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing capability, or the tenant does not match the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tenants/{tenantId}/teams": {
+      "get": {
+        "tags": [
+          "Reference lists"
+        ],
+        "operationId": "listTeams",
+        "summary": "The institution's teams",
+        "description": "Requires case.view. Active teams, and whether the caller is in each. Empty until the institution loads teams.",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "In order of label",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing case.view, or the tenant does not match the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Standard TOVARYN error envelope",
             "content": {
               "application/json": {
                 "schema": {
@@ -9213,7 +9828,9 @@
           "closed_at",
           "kind",
           "restricted",
-          "branch_code"
+          "branch_code",
+          "team_id",
+          "escalated_at"
         ],
         "properties": {
           "id": {
@@ -9324,7 +9941,7 @@
           },
           "restricted": {
             "type": "boolean",
-            "description": "Visible only to the assigned person and holders of case.view_restricted."
+            "description": "Visible only to the assigned person, current members of the assigned team, and holders of case.view_restricted."
           },
           "branch_code": {
             "type": [
@@ -9332,6 +9949,22 @@
               "null"
             ],
             "description": "Null for a case opened before the institution had branches. Then only case.all_branches reaches it."
+          },
+          "team_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The team whose list it waits in. Kept when a person has it."
+          },
+          "escalated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it was last escalated."
           }
         }
       },
@@ -9391,6 +10024,52 @@
                   },
                   "branch_code": {
                     "type": "string"
+                  },
+                  "team_id": {
+                    "type": "string"
+                  },
+                  "unassigned": {
+                    "type": "string",
+                    "enum": [
+                      "true"
+                    ]
+                  },
+                  "priority": {
+                    "$ref": "#/components/schemas/CasePriority"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "STANDARD",
+                      "COMPLAINT"
+                    ]
+                  },
+                  "late": {
+                    "type": "string",
+                    "enum": [
+                      "true"
+                    ]
+                  },
+                  "escalated": {
+                    "type": "string",
+                    "enum": [
+                      "true"
+                    ]
+                  },
+                  "opened_from": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "opened_to": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "order": {
+                    "type": "string",
+                    "enum": [
+                      "newest",
+                      "deadline"
+                    ]
                   }
                 }
               }
@@ -9444,7 +10123,6 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "assignee_subject",
           "expected_version"
         ],
         "properties": {
@@ -9453,11 +10131,28 @@
             "minLength": 1,
             "maxLength": 200
           },
+          "team_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "An active team of the institution."
+          },
           "expected_version": {
             "type": "integer",
             "minimum": 0
           }
-        }
+        },
+        "oneOf": [
+          {
+            "required": [
+              "assignee_subject"
+            ]
+          },
+          {
+            "required": [
+              "team_id"
+            ]
+          }
+        ]
       },
       "CaseStatusTransition": {
         "type": "object",
@@ -11103,7 +11798,7 @@
           "SENT_BACK",
           "REOPENED"
         ],
-        "description": "COMMENT is written by hand; the others are reasons given with a command. Only COMMENT and BRANCH_MOVED are produced today."
+        "description": "COMMENT is written by hand; the others are reasons given with a command. Only COMMENT, BRANCH_MOVED and ESCALATED are produced today."
       },
       "CaseTypeList": {
         "type": "object",
@@ -11140,7 +11835,7 @@
                 },
                 "restricted": {
                   "type": "boolean",
-                  "description": "Cases of this type are visible only to the assigned person and holders of case.view_restricted."
+                  "description": "Cases of this type are visible only to the assigned person, current members of the assigned team, and holders of case.view_restricted."
                 }
               }
             }
@@ -11174,6 +11869,90 @@
                 "mine": {
                   "type": "boolean",
                   "description": "True when the caller can work in it. Others are listed only for case.assign, as places to move a case to."
+                }
+              }
+            }
+          }
+        }
+      },
+      "CaseTake": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expected_version"
+        ],
+        "properties": {
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "CaseChangePriority": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "priority",
+          "expected_version"
+        ],
+        "properties": {
+          "priority": {
+            "$ref": "#/components/schemas/CasePriority"
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "CaseEscalate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reason",
+          "expected_version"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "description": "Kept as an internal comment with purpose ESCALATED. The audit trail records only that a reason was given."
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "TeamList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "label",
+                "mine"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "mine": {
+                  "type": "boolean",
+                  "description": "True when the caller is in it now."
                 }
               }
             }

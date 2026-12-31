@@ -34,6 +34,12 @@ const NEXT_STEPS: Record<string, { status: string; label: string }[]> = {
   CLOSED: [],
 };
 
+/** Shown beside a comment that is the reason for a change. */
+const WHY: Record<string, string> = {
+  BRANCH_MOVED: "Moved the case to another branch",
+  ESCALATED: "Escalated the case",
+};
+
 export default function CaseDetailPage() {
   const { tenantId, subject, can } = useStaff();
   const colleagues = useColleagues();
@@ -236,10 +242,11 @@ export default function CaseDetailPage() {
           )}
         </Tile>
         <Tile label="Assigned to">{item.assignee_subject === null ? "Nobody yet" : person(item.assignee_subject)}</Tile>
+        {item.team_id && <Tile label="Team">{lists.teamName(item.team_id)}</Tile>}
         <Tile label="Deadline">
           {item.sla_due_at ? <span className={late ? "late" : undefined}>{when(item.sla_due_at)}{late ? ", past" : ""}</span> : "None set"}
         </Tile>
-        <Tile label="Priority">{words(item.priority)}</Tile>
+        <Tile label="Priority">{words(item.priority)}{item.escalated_at && `, escalated ${when(item.escalated_at)}`}</Tile>
         {item.branch_code && <Tile label="Branch">{lists.branchName(item.branch_code)}</Tile>}
         {item.resolution_note && <Tile label="How it was resolved" isNew>{item.resolution_note}</Tile>}
       </dl>
@@ -275,7 +282,7 @@ export default function CaseDetailPage() {
         {comments.length === 0 && <p className="muted" style={{ marginTop: 10 }}>No comments yet.</p>}
         {comments.map((c) => (
           <div key={c.id} className="entry">
-            <div className="muted small wrap-any">{person(c.author_subject)}, {when(c.created_at)}{c.purpose === "BRANCH_MOVED" && ". Moved the case to another branch"}</div>
+            <div className="muted small wrap-any">{person(c.author_subject)}, {when(c.created_at)}{WHY[c.purpose] && `. ${WHY[c.purpose]}`}</div>
             <p className="pre">{c.body}</p>
           </div>
         ))}

@@ -1,12 +1,12 @@
 ---
 id: BOS-API-CASE-001
 title: Case Management API
-version: 1.0.1-draft
+version: 1.1.0-draft
 status: Draft
 owner: API Platform & Architecture
 category: API
 parent: TOVARYN API Documentation
-last_updated: 2026-12-31
+last_updated: 2027-01-01
 ---
 
 # TOVARYN Case Management API
@@ -18,8 +18,7 @@ the API surface for the MVP part of
 `docs/03-Modules/Case_and_Complaint_Management_PRD.md` §5–§11 and §25, over the
 storage defined in `docs/07-Database/03-Logical_Data_Model.md` §23–§25.
 
-It does **not** define complaints, tasks, queues, resolution approval, reporting
-or escalation. Internal comments and evidence references are implemented by B25b
+It does **not** define complaints, tasks, resolution approval or reporting. Internal comments and evidence references are implemented by B25b
 and defined in `17-Case_Annotations.md`; customer-facing communication remains
 behind B27.
 
@@ -43,9 +42,8 @@ Deliberately absent, with the reason:
 | --- | --- |
 | `PENDING_APPROVAL` | Closure approval uses the shared Workflow module (BANKOS-CASE-220). No path exists yet to enter the state contractually. |
 | Per-type lifecycle configuration | BANKOS-CASE-110 says the lifecycle is configurable; configuration is a product feature of its own. The MVP uses one fixed graph. |
-| Team/queue assignment | §9/§10 need a team directory that does not exist yet. Assignment is to one identity-provider subject. |
 | Customer-facing comments | Internal comments and evidence references are implemented by B25b (`17-Case_Annotations.md`). The governed send path is B27 (BANKOS-CASE-161). |
-| Severity and escalation | BANKOS-CASE-152 needs a control design. Only `priority` is recorded. |
+| Severity and automatic escalation | Only `priority` is recorded, and only a person escalates (§5.9). |
 | SLA warning and pause | Warning needs a policy threshold and pause needs a pause rule. Only On track / Breached / Completed are derived. |
 | General case associations | The request link uses the existing `operational_request.case_id`; a general association model is deferred. |
 | Resolution approval | BANKOS-CASE-220, via the Workflow module. |
@@ -108,8 +106,9 @@ token, a tenant match, and one capability:
 | --- | --- |
 | create | `case.create` |
 | read / list | `case.view` |
-| assign, move to another branch | `case.assign` |
-| non-close transition | `case.update` |
+| assign to a person or team, move to another branch | `case.assign` |
+| take | `case.take` |
+| non-close transition, priority, escalate | `case.update` |
 | close | `case.close` |
 | reopen | `case.close` |
 
@@ -132,7 +131,8 @@ and change checks it through one shared rule (`apps/api/src/persistence/case-acc
 1. **Branch.** The case's branch is in the token's `branch_ids`, or the person has
    `case.all_branches`. A profile with neither reaches no case. The check starts when the
    institution's first branch is loaded; until then, cases are not limited by branch.
-2. **Restricted cases.** The person has `case.view_restricted` or is the one it is assigned to.
+2. **Restricted cases.** The person has `case.view_restricted`, is the one it is assigned to,
+   or is a current member of the team it is given to.
 
 A hidden case answers `404`, exactly like a missing one, and is left out of lists, counts and
 documents. Rules in full: [case permissions](../11-Build-Packs/case-management/r1/permissions.md).
@@ -181,10 +181,14 @@ Someone who opens a restricted case and may not see it gets only
 
 `GET /api/v1/tenants/{tenantId}/cases/{caseId}`
 
-`GET /api/v1/tenants/{tenantId}/cases?status=&case_type=&assignee_subject=&customer_reference=&branch_code=&limit=&cursor=`
+`GET /api/v1/tenants/{tenantId}/cases?status=&case_type=&assignee_subject=&customer_reference=&branch_code=&team_id=&unassigned=&priority=&kind=&late=&escalated=&opened_from=&opened_to=&order=&limit=&cursor=`
 
 - Newest first, keyset paginated by `(opened_at, id)`. `limit` is 1–200, default
   50.
+- `team_id` is a team's ID, or `mine` for every team the caller is in. `unassigned`, `late` and
+  `escalated` accept only `true`. `late` means past its deadline and neither resolved nor closed.
+- `order=deadline` lists the soonest deadline first and cases without one last. It leaves out
+  resolved and closed cases. A cursor works only with the order it came from.
 - The effective query is echoed in `page.filters`, so an empty page is
   distinguishable from an unfiltered one.
 - Unknown or repeated query parameters are rejected.
@@ -196,6 +200,10 @@ Someone who opens a restricted case and may not see it gets only
 ```json
 { "assignee_subject": "user:staff-2", "expected_version": 0 }
 ```
+
+Or `team_id` instead, from `GET /teams`. That clears the person and keeps the status, so the
+case waits until a member takes it. Assigning to a person keeps the team. Neither lets anyone
+see a case in a branch their profile does not have.
 
 ### 5.4 Status
 
@@ -229,9 +237,30 @@ apply the same transition table as `/status`.
 ```
 
 Any active branch of the institution is allowed. Status, priority and deadline stay; the
-assigned person is cleared. It works in every status, so older cases can be given a branch. The
+assigned person and team are cleared. It works in every status, so older cases can be given a branch. The
 reason is kept as an internal comment with purpose `BRANCH_MOVED`. When the caller can no
 longer see the case, the answer is `{ "id" }`. The same applies to every other command.
+
+### 5.7 Take
+
+`POST .../cases/{caseId}/take` with `{ "expected_version": 3 }`
+
+For a case nobody has, in one of the caller's teams or in none. Of two people taking it at the
+same moment, one gets it and the other gets `409 BANKOS_CASE_ALREADY_TAKEN`.
+
+### 5.8 Priority
+
+`POST .../cases/{caseId}/priority` with `{ "priority": "LOW", "expected_version": 3 }`
+
+### 5.9 Escalate
+
+`POST .../cases/{caseId}/escalate` with `{ "reason": "No answer for a week", "expected_version": 3 }`
+
+Sets high priority and `escalated_at`, and moves the case to its type's escalation team if there
+is an active one. Moving to another team clears the person. The reason is kept as an internal
+comment with purpose `ESCALATED`. It can be repeated. Nobody is notified.
+
+Taking, giving to a team, priority and escalating are refused once a case is resolved or closed.
 
 ---
 
@@ -259,7 +288,9 @@ longer see the case, the answer is `{ "id" }`. The same applies to every other c
   "closed_at": null,
   "kind": "STANDARD",
   "restricted": false,
-  "branch_code": "north"
+  "branch_code": "north",
+  "team_id": null,
+  "escalated_at": null
 }
 ```
 
@@ -309,7 +340,10 @@ transaction** as the case change
 | Command | Action |
 | --- | --- |
 | create | `case.created` |
-| assign | `case.assigned` |
+| assign to a person or team | `case.assigned` |
+| take | `case.taken` |
+| priority | `case.priority_changed` |
+| escalate | `case.escalated` |
 | any other transition | `case.status_changed` |
 | resolve | `case.resolved` |
 | close | `case.closed` |
@@ -317,8 +351,8 @@ transaction** as the case change
 | move to another branch | `case.branch_moved` |
 
 Each event records the tenant, the actor (`Principal.subject`), the case as
-`resource_type = CASE`, the before/after status and assignee, and the
-reassignment flag. If the audit write fails, the case mutation fails with it.
+`resource_type = CASE`, the before/after status and assignee, what else the
+command changed, and the reassignment flag. A reason is recorded only as given. If the audit write fails, the case mutation fails with it.
 
 Opening a **restricted** case, its comments or its evidence writes `case.restricted_access`
 before the answer is sent; if it cannot be written, nothing is shown. A refused attempt is
@@ -356,6 +390,8 @@ job (the same split as B13a/B13b).
 | `BANKOS_CASE_TYPE_UNKNOWN` | 400 | Not on the institution's list, or retired |
 | `BANKOS_CASE_BRANCH_REQUIRED` | 400 | The caller has several branches and named none |
 | `BANKOS_CASE_BRANCH_NOT_ALLOWED` | 403 | The caller has no branch, or named one that is not theirs |
+| `BANKOS_CASE_ALREADY_TAKEN` | 409 | Taking a case someone has |
+| `BANKOS_CASE_NOT_YOUR_TEAM` | 403 | Taking a case that waits for another team |
 | `BANKOS_REQUEST_NOT_FOUND` | 404 | The request to link does not exist |
 | `BANKOS_RESOURCE_VERSION_CONFLICT` | 409 | Stale `expected_version` |
 | `BANKOS_INVALID_STATE` | 409 | Illegal transition, reopen of a non-closed case, in-progress or unknown keyed request |
@@ -377,7 +413,8 @@ job (the same split as B13a/B13b).
   case service is supplied.
 - Schema: `db/migrations/0007_case_lifecycle.sql`,
   `db/migrations/0008_idempotency_response_reference.sql` and
-  `db/migrations/0009_case_annotations.sql`; `0022_case_visibility.sql` (W5.1).
+  `db/migrations/0009_case_annotations.sql`; `0022_case_visibility.sql` (W5.1);
+  `0023_case_teams.sql` (W5.2).
 - Lists: `apps/api/src/persistence/case-list-store.ts`.
 - Contract: `schemas/openapi/mvp-read-and-status.openapi.json` (`0.6.0-draft`).
 - The domain works in identity-provider subjects; the store translates to
@@ -392,12 +429,11 @@ job (the same split as B13a/B13b).
    (`17-Case_Annotations.md`).
 2. **No document upload or verification** — B25b stores governed references; the
    Enterprise Document platform owns bytes and integrity.
-3. **No screen to load branches and case types** — an operator loads them; the runbook is W5.5.
-4. **No team/queue assignment** — one staff subject only.
+3. **No screen to load branches, case types and teams** — an operator loads them; the runbook is W5.5.
+4. **No screen for teams, taking, priority, escalating or the new filters** — W5.5.
 5. **No `PENDING_APPROVAL` or resolution approval** — needs the Workflow module
    and a reviewed closure policy (BANKOS-CASE-220).
-6. **No severity, escalation, warning or pause** — needs policy and a control
-   design (BANKOS-CASE-152).
+6. **No severity, automatic escalation, warning or pause** — deadlines are W5.3.
 7. **No general association model** — request links use the existing FK.
 8. **No case timeline** — project it from `audit_event` rather than duplicate it.
 9. **No idempotency retention window** — decision D11/D15; `expires_at` is null.

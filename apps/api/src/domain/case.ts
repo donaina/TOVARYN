@@ -121,6 +121,10 @@ export interface CaseState {
   summary: string;
   /** Identity-provider subject of the assignee, or null when unassigned. */
   assigneeSubject: string | null;
+  /** The team whose list it waits in (W5.2). Kept when a person has it. */
+  teamId: string | null;
+  /** When it was last escalated. */
+  escalatedAt: string | null;
   /** CBA-side customer reference, never authoritative (Data_Ownership_Model §3). */
   customerReference: string | null;
   /** Required while RESOLVED or CLOSED; cleared when the case leaves resolution. */
@@ -135,7 +139,7 @@ export interface CaseState {
   closedAt: string | null;
   /** Copied from the case type when opened (W5.1). */
   kind: CaseKind;
-  /** Seen only by the assigned person and holders of case.view_restricted. */
+  /** Seen only by the assigned person, the assigned team and holders of case.view_restricted. */
   restricted: boolean;
   /** Null for a case opened before the institution had branches. */
   branchCode: string | null;
@@ -190,6 +194,8 @@ export function createCase(input: CreateCaseInput): CaseState {
     priority: input.priority ?? "NORMAL",
     summary: input.summary,
     assigneeSubject: null,
+    teamId: null,
+    escalatedAt: null,
     customerReference: input.customerReference ?? null,
     resolutionNote: null,
     openedBySubject: input.openedBySubject,
@@ -209,6 +215,42 @@ export interface AssignCaseCommand {
   type: "assign";
   actor: string;
   assigneeSubject: string;
+  expectedVersion: number;
+  at: string;
+}
+
+/** Puts the case in a team's list, with nobody on it yet. */
+export interface AssignCaseTeamCommand {
+  type: "assign_team";
+  actor: string;
+  teamId: string;
+  expectedVersion: number;
+  at: string;
+}
+
+/** The caller takes a case that nobody has. */
+export interface TakeCaseCommand {
+  type: "take";
+  actor: string;
+  expectedVersion: number;
+  at: string;
+}
+
+export interface ChangeCasePriorityCommand {
+  type: "priority";
+  actor: string;
+  priority: CasePriority;
+  expectedVersion: number;
+  at: string;
+}
+
+export interface EscalateCaseCommand {
+  type: "escalate";
+  actor: string;
+  /** Kept as an internal comment, like the reason for moving branch. */
+  reason: string;
+  /** From the case type. The store always sets it; a caller's value is ignored. */
+  escalationTeamId?: string | null;
   expectedVersion: number;
   at: string;
 }
@@ -235,7 +277,14 @@ export interface MoveCaseBranchCommand {
   at: string;
 }
 
-export type CaseCommand = AssignCaseCommand | TransitionCaseCommand | MoveCaseBranchCommand;
+export type CaseCommand =
+  | AssignCaseCommand
+  | AssignCaseTeamCommand
+  | TakeCaseCommand
+  | ChangeCasePriorityCommand
+  | EscalateCaseCommand
+  | TransitionCaseCommand
+  | MoveCaseBranchCommand;
 export type CaseAction = CaseCommand["type"];
 
 export type CaseErrorCode =
@@ -249,6 +298,8 @@ export type CaseErrorCode =
   | "resolution_note_required"
   | "assignee_required"
   | "branch_unchanged"
+  | "already_taken"
+  | "priority_unchanged"
   | "reason_required"
   | "already_closed";
 
@@ -273,6 +324,9 @@ export type CaseServiceErrorCode =
   | "branch_required"
   | "branch_not_allowed"
   | "branch_unknown"
+  // W5.2 teams
+  | "team_unknown"
+  | "not_your_team"
   // B25b annotations (internal comments and evidence references)
   | "case_closed"
   | "comment_body_invalid"
@@ -304,7 +358,18 @@ export type CaseServiceResult = { ok: true; state: CaseState } | { ok: false; er
  * being CLOSED, because its target (IN_PROGRESS) is an ordinary transition.
  */
 function permissionFor(state: CaseState, command: CaseCommand): Permission {
-  if (command.type === "assign" || command.type === "move_branch") return "case.assign";
+  switch (command.type) {
+    case "assign":
+    case "assign_team":
+    case "move_branch":
+      return "case.assign";
+    case "take":
+      return "case.take";
+    case "priority":
+    case "escalate":
+      return "case.update";
+    default:
+  }
   if (state.status === "CLOSED" || command.targetStatus === "CLOSED") return "case.close";
   return "case.update";
 }
@@ -353,8 +418,14 @@ function isBlank(value: string | undefined): boolean {
  * Apply a command. Ordering is deliberate:
  *   1. optimistic lock, 2. assignment rules, 3. transition rules.
  * A stale command therefore fails on the lock even if it would also be illegal.
+ * The exception is taking a case a colleague already has: "it is taken" is the
+ * useful answer, and reloading would only lead to it.
  */
 export function applyCaseCommand(state: CaseState, command: CaseCommand): CaseApplyResult {
+  if (command.type === "take" && state.assigneeSubject !== null) {
+    return { ok: false, error: alreadyTaken(state, command.actor) };
+  }
+
   if (command.expectedVersion !== state.version) {
     return {
       ok: false,
@@ -365,13 +436,59 @@ export function applyCaseCommand(state: CaseState, command: CaseCommand): CaseAp
     };
   }
 
-  if (command.type === "assign") {
-    return applyAssign(state, command);
+  switch (command.type) {
+    case "assign":
+      return applyAssign(state, command);
+    case "assign_team":
+      return whileOpen(state, command, "be given to a team", { teamId: command.teamId, assigneeSubject: null });
+    case "take":
+      return whileOpen(state, command, "be taken", {
+        assigneeSubject: command.actor,
+        status: state.status === "NEW" ? "ASSIGNED" : state.status
+      });
+    case "priority":
+      if (state.priority === command.priority) {
+        return { ok: false, error: { code: "priority_unchanged", message: "The case already has that priority." } };
+      }
+      return whileOpen(state, command, "change priority", { priority: command.priority });
+    case "escalate":
+      return applyEscalate(state, command);
+    case "move_branch":
+      return applyMoveBranch(state, command);
+    default:
+      return applyTransition(state, command);
   }
-  if (command.type === "move_branch") {
-    return applyMoveBranch(state, command);
+}
+
+export function alreadyTaken(state: CaseState, actor: string): CaseError {
+  return {
+    code: "already_taken",
+    message: state.assigneeSubject === actor ? "You already have this case." : "A colleague already has this case."
+  };
+}
+
+/** Changes that only make sense while there is still work to do. */
+function whileOpen(state: CaseState, command: CaseCommand, what: string, change: Partial<CaseState>): CaseApplyResult {
+  if (state.status === "RESOLVED" || state.status === "CLOSED") {
+    return { ok: false, error: { code: "invalid_transition", message: `A ${state.status} case cannot ${what}.` } };
   }
-  return applyTransition(state, command);
+  return { ok: true, state: { ...state, ...change, version: state.version + 1, updatedAt: command.at } };
+}
+
+/**
+ * Can be done again. Moving to another team clears the person, as giving it to a
+ * team does; without a move the person keeps it.
+ */
+function applyEscalate(state: CaseState, command: EscalateCaseCommand): CaseApplyResult {
+  if (isBlank(command.reason)) {
+    return { ok: false, error: { code: "reason_required", message: "Say why the case is being escalated." } };
+  }
+  const team = command.escalationTeamId ?? null;
+  return whileOpen(state, command, "be escalated", {
+    priority: "HIGH",
+    escalatedAt: command.at,
+    ...(team === null || team === state.teamId ? {} : { teamId: team, assigneeSubject: null })
+  });
 }
 
 function applyAssign(state: CaseState, command: AssignCaseCommand): CaseApplyResult {
@@ -404,7 +521,7 @@ function applyAssign(state: CaseState, command: AssignCaseCommand): CaseApplyRes
 
 /**
  * Allowed in every status, so that older cases can be given a branch. The person
- * is cleared because their profile may not reach the new branch.
+ * and team are cleared because their profiles may not reach the new branch.
  */
 function applyMoveBranch(state: CaseState, command: MoveCaseBranchCommand): CaseApplyResult {
   if (isBlank(command.reason)) {
@@ -415,7 +532,7 @@ function applyMoveBranch(state: CaseState, command: MoveCaseBranchCommand): Case
   }
   return {
     ok: true,
-    state: { ...state, branchCode: command.branchCode, assigneeSubject: null, version: state.version + 1, updatedAt: command.at }
+    state: { ...state, branchCode: command.branchCode, assigneeSubject: null, teamId: null, version: state.version + 1, updatedAt: command.at }
   };
 }
 
@@ -491,9 +608,14 @@ export function caseAgeMs(state: CaseState, now: string): number {
 
 // ── List cursors (§44: keyset pagination, never offset) ──────────────────────
 
-export interface CaseCursor {
-  openedAt: string;
-  id: string;
+export const CASE_ORDERS = ["newest", "deadline"] as const;
+export type CaseOrder = (typeof CASE_ORDERS)[number];
+
+/** The sort key of the last row. It fits only the order it came from. */
+export type CaseCursor = { openedAt: string; id: string } | { dueAt: string | null; id: string };
+
+export function cursorOrder(cursor: CaseCursor): CaseOrder {
+  return "dueAt" in cursor ? "deadline" : "newest";
 }
 
 /**
@@ -502,7 +624,7 @@ export interface CaseCursor {
  * tenant-scoped result set it is already authorized to read.
  */
 export function encodeCaseCursor(cursor: CaseCursor): string {
-  return Buffer.from(JSON.stringify({ t: cursor.openedAt, i: cursor.id }), "utf8").toString("base64url");
+  return Buffer.from(JSON.stringify("dueAt" in cursor ? { d: cursor.dueAt, i: cursor.id } : { t: cursor.openedAt, i: cursor.id }), "utf8").toString("base64url");
 }
 
 const CURSOR_RAW = /^[A-Za-z0-9_-]{1,1024}$/;
@@ -519,9 +641,13 @@ export function decodeCaseCursor(raw: string): CaseCursor | null {
   }
 
   if (parsed === null || typeof parsed !== "object") return null;
-  const { t, i } = parsed as { t?: unknown; i?: unknown };
-  if (typeof t !== "string" || typeof i !== "string") return null;
-  if (!isIsoTimestamp(t) || !UUID.test(i)) return null;
+  const { t, d, i } = parsed as { t?: unknown; d?: unknown; i?: unknown };
+  if (typeof i !== "string" || !UUID.test(i)) return null;
+  if (d !== undefined) {
+    if (t !== undefined || (d !== null && (typeof d !== "string" || !isIsoTimestamp(d)))) return null;
+    return { dueAt: d as string | null, id: i };
+  }
+  if (typeof t !== "string" || !isIsoTimestamp(t)) return null;
 
   return { openedAt: t, id: i };
 }
@@ -536,6 +662,23 @@ export interface CaseQuery {
   caseType?: string;
   assigneeSubject?: string;
   customerReference?: string;
+  /** A team's ID, or "mine" for every team the caller is in. */
+  teamId?: string;
+  unassigned?: boolean;
+  priority?: CasePriority;
+  kind?: CaseKind;
+  /** Past its deadline and still open. */
+  late?: boolean;
+  escalated?: boolean;
+  /** Opened at or after. */
+  openedFrom?: string;
+  /** Opened before. */
+  openedTo?: string;
+  /**
+   * `deadline` is soonest first, then cases without one, and leaves out resolved
+   * and closed cases: otherwise years of finished work would come first.
+   */
+  order?: CaseOrder;
   limit: number;
   cursor?: CaseCursor | null;
 }

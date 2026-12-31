@@ -32,7 +32,8 @@ workflow_approval operational_request operation idempotency_record outbox_event
 processed_event audit_event profile_config schema_migrations
 notification_template notification_template_version notification_request
 notification_delivery notification_receipt
-retention_policy retention_policy_version retention_hold external_link"
+retention_policy retention_policy_version retention_hold external_link
+branch case_type staff_team staff_team_member"
 
 # ── Helpers ───────────────────────────────────────────────────────────────
 

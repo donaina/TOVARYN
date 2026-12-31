@@ -90,7 +90,7 @@ function CaseForm({ tenantId }: { tenantId: string }) {
           hint="One or two sentences. Made-up details only." />
         <div className="pair">
           <Field id="caseType" label="Type" value={type} onChange={setCaseType} options={types} disabled={busy || lists.loading}
-            hint={restricted ? "Restricted. Only managers, compliance officers and the person it is given to will see it. You will not, unless you are one of them." : undefined} />
+            hint={restricted ? "Restricted. Only managers, compliance officers and the person or team it is given to will see it. You will not, unless you are one of them." : undefined} />
           <Field id="priority" label="Priority" value={priority} onChange={setPriority} options={PRIORITIES} disabled={busy} />
         </div>
         {mustChooseBranch && (

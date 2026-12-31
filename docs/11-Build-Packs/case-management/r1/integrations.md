@@ -25,7 +25,7 @@ exact contract. Changed operations are marked.
 | `listBranches` | GET `/branches` | | 200, the caller's own, or all with `case.all_branches`. With `case.assign`, the others too, marked as not theirs, because a case can be moved to them |
 | `listTeams` | GET `/teams` | | 200, with "is this my team" |
 | `createCase` *changed* | POST `/cases` | Adds `branch_code`, needed when the caller has more than one; and `complaint` with `category`, `channel`, `received_at`, `statement` | 201 |
-| `listCases` *changed* | GET `/cases` | Adds `branch_code`, `team_id`, `unassigned`, `priority`, `kind`, `late`, `escalated`, `opened_from`, `opened_to`, `order` (`newest` or `deadline`) | 200 |
+| `listCases` *changed* | GET `/cases` | Adds `branch_code`, `team_id` (or `mine`), `unassigned`, `priority`, `kind`, `late`, `escalated`, `opened_from`, `opened_to`, `order` (`newest` or `deadline`) | 200 |
 | `getCase` *changed* | GET `/cases/{caseId}` | | 200, adds `closure_blockers` |
 | `assignCase` *changed* | POST `.../assign` | `assignee_subject` or `team_id` | 200 |
 | `moveCaseBranch` | POST `.../branch` | `branch_code`, `reason` | 200; the case, or its ID only if the caller can no longer see it |
@@ -49,6 +49,7 @@ exact contract. Changed operations are marked.
 
 - Every change to the case itself also sends `expected_version`. Every POST except the
   search needs an `Idempotency-Key`.
+- Deadline order leaves out resolved and closed cases, or years of finished work would come first.
 - The search is a POST so that account and transaction references stay out of addresses and logs.
 - `sla_state` gains `WARNING` and `PAUSED`. Requiring a reason to reopen or send back is a
   breaking change to a draft contract whose only known client is the TOVARYN website; both
@@ -67,7 +68,8 @@ The standard envelope: 400, 401, 403, 404, 409, 503. New codes:
 | `BANKOS_CASE_BRANCH_NOT_ALLOWED` | 403 | The caller has no branch, or opened a case for one that is not theirs |
 | `BANKOS_CASE_CLOSE_BLOCKED` | 409 | Lists every unmet closing rule |
 | `BANKOS_CASE_SECOND_PERSON` | 409 | The resolver tried to close, and no other rule is unmet |
-| `BANKOS_CASE_ALREADY_TAKEN` | 409 | A colleague has it |
+| `BANKOS_CASE_ALREADY_TAKEN` | 409 | Someone has it |
+| `BANKOS_CASE_NOT_YOUR_TEAM` | 403 | It waits for a team the caller is not in |
 | `BANKOS_CASE_DEADLINE_FIXED` | 409 | Paused, resolved or closed |
 
 ## Event

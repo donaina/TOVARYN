@@ -37,7 +37,7 @@ test("the rule says no unless the profile says yes", () => {
   const [plain, values] = sql([], []);
   assert.match(plain, /branch_code = ANY/);
   assert.match(plain, /NOT r\.restricted/);
-  assert.deepEqual(values, ["t", [], "s"]);
+  assert.deepEqual(values, ["t", [], "s", "s"], "the subject as the assigned person, and as a team member");
   assert.doesNotMatch(sql(["case.all_branches"])[0], /branch_code/);
   assert.match(sql(["case.all_branches"])[0], /NOT r\.restricted/);
   assert.match(sql(["case.view_restricted"])[0], /branch_code = ANY/);

@@ -49,8 +49,8 @@ Still open:
 
 - Index for the outcome and customer filters on the request list; add it when a
   query plan on realistic volumes shows the need.
-- Home looks for late cases among the 100 newest only; a "past deadline" filter
-  on the case route would remove that limit.
+- Home looks for late cases among the 100 newest only. The case route now has a `late`
+  filter; Home will use a server count in cases step 5.
 - The operation routes check the institution but not the branch, so a manager
   could settle another branch's change if they had its ID. The request route
   does check the branch.
@@ -80,7 +80,8 @@ Full case and complaint management is next. The owner
 accepted its [design](../11-Build-Packs/case-management/r1/README.md) for made-up data on
 2026-12-31. Step 1 of 5, who can see a case, is written (#205): branches, case types, restricted
 cases, their documents and the status event. No lists are loaded anywhere, so cases still
-work as before. There is no screen yet for moving a case to another branch.
+work as before. Step 2 (#207) adds teams, taking a case, priority, escalation, list filters and
+deadline order, in the API. The buttons and filters for steps 1 and 2 come with step 5.
 
 Document management came first. The owner accepted its design for
 made-up data on 2026-12-30: [ADR-0009](../../adr/ADR-0009-document-storage.md) and the

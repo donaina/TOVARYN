@@ -37,7 +37,8 @@ complaint type cannot be used until all four lists have an active entry. Before 
 database refuses an active complaint type.
 
 Each column of `case_type` is added by the step that applies it, so no rule can be loaded
-before it is enforced. Step 1 has `code`, `label`, `kind`, `restricted` and `status`.
+before it is enforced. Step 1 has `code`, `label`, `kind`, `restricted` and `status`; step 2 adds
+`escalation_team_id`, read when a case is escalated rather than copied to it.
 
 **`branch`**: `tenant_id`, `code`, `label`, `status`. The code equals the value used in
 staff profiles. A person's branches stay in the identity provider and are not copied here.
@@ -88,8 +89,9 @@ case, its history gets shorter.
 ## Indexes
 
 Cases by branch and status, by team and status, by deadline while open, and by customer; links by type and
-reference; tasks by case, and by person while open; members by person. Checked with query
-plans on 100,000 made-up cases in step 2.
+reference; tasks by case, and by person while open; members by person. Checked with
+`scripts/case-list-speed.mjs` on 100,000 made-up cases in step 2: 43 ms at the slowest 95th
+percentile on a development Mac. The reference server is not measured yet.
 
 ## Classification
 

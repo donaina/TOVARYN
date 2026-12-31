@@ -572,6 +572,8 @@ export interface CaseWire {
   restricted: boolean;
   /** Null for a case opened before the institution had branches. */
   branch_code: string | null;
+  team_id: string | null;
+  escalated_at: string | null;
 }
 
 /** Sent instead of the case after a change to one this person cannot see. */
@@ -663,7 +665,7 @@ export async function createCase(
 
 export interface CaseCommentWire {
   id: string;
-  /** BRANCH_MOVED when it is the reason a case moved to another branch. */
+  /** Other than COMMENT, it is the reason given for a change, such as ESCALATED. */
   purpose: string;
   body: string;
   author_subject: string;
@@ -819,11 +821,21 @@ export interface BranchChoice {
   mine: boolean;
 }
 
+export interface TeamChoice {
+  id: string;
+  label: string;
+  /** True when this person is in it. */
+  mine: boolean;
+}
+
 export const listCaseTypes = (tenantId: string) =>
   items<CaseTypeChoice>(`/api/v1/tenants/${encodeURIComponent(tenantId)}/case-types`);
 
 export const listBranches = (tenantId: string) =>
   items<BranchChoice>(`/api/v1/tenants/${encodeURIComponent(tenantId)}/branches`);
+
+export const listTeams = (tenantId: string) =>
+  items<TeamChoice>(`/api/v1/tenants/${encodeURIComponent(tenantId)}/teams`);
 
 export const listRequestReasons = (tenantId: string, requestType: string) =>
   items<RequestReason>(`/api/v1/tenants/${encodeURIComponent(tenantId)}/request-reasons?request_type=${encodeURIComponent(requestType)}`);

@@ -1,5 +1,25 @@
 # TOVARYN API Changelog
 
+## mvp-read-and-status 0.19.0-draft — 2027-01-01
+
+Cases, step 2: teams, taking a case, priority, escalation and list filters (issue #207).
+
+Added:
+
+- `GET .../teams`, behind `case.view`. Empty until an institution loads its teams.
+- `POST .../cases/{caseId}/take`, behind the new permission `case.take`, and `.../priority` and
+  `.../escalate`, behind `case.update`.
+- List filters `team_id`, `unassigned`, `priority`, `kind`, `late`, `escalated`, `opened_from`
+  and `opened_to`, and `order=deadline`.
+- `team_id` and `escalated_at` on a case.
+- Errors `BANKOS_CASE_ALREADY_TAKEN` and `BANKOS_CASE_NOT_YOUR_TEAM`.
+
+Changed:
+
+- Assigning takes either `assignee_subject` or `team_id`. Existing requests work as before.
+- Current members of a restricted case's team can see it.
+- Moving a case to another branch also clears its team.
+
 ## mvp-read-and-status 0.18.0-draft — 2026-12-31
 
 Cases, step 1: who can see a case (issue #205). Nothing changes for an institution until its

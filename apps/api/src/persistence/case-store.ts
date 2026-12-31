@@ -31,11 +31,15 @@ import type { Pool, PoolClient } from "pg";
 import type { Principal } from "../auth/model.js";
 import { actorTypeForIdentityKind, type AuditEventInput } from "../domain/audit.js";
 import {
+  alreadyTaken,
   authorizeCaseCreate,
   createCase as buildCase,
+  cursorOrder,
   handleCaseCommand,
   type CaseCommand,
+  type CaseCursor,
   type CaseIdempotency,
+  type CaseOrder,
   type CaseQuery,
   type CaseReceipt,
   type CaseService,
@@ -47,9 +51,9 @@ import {
   type CreateCaseRequest
 } from "../domain/case.js";
 import { appendAuditEvent } from "./audit-store.js";
-import { binder, casesFor, HiddenCaseError, openForReading, recordRestrictedAccess, requireVisible } from "./case-access.js";
+import { binder, casesFor, HiddenCaseError, openForReading, ownTeams, recordRestrictedAccess, requireVisible } from "./case-access.js";
 import { createCaseAnnotationMethods } from "./case-annotation-store.js";
-import { branchForNewCase, isActiveBranch, settingsForType } from "./case-list-store.js";
+import { branchForNewCase, escalationTeamFor, isActiveBranch, isActiveTeam, isTeamMember, settingsForType } from "./case-list-store.js";
 import type { DocumentAccess } from "./document-access.js";
 import {
   CaseRuleError,
@@ -68,7 +72,7 @@ const CASE_COLUMNS = `
   c.id, c.tenant_id, c.case_type, c.status, c.priority, c.summary,
   c.assignee_subject, c.customer_reference, c.resolution_note,
   c.opened_at, c.updated_at, c.sla_due_at, c.resolved_at, c.closed_at, c.version,
-  c.kind, c.restricted, c.branch_code, c.visible,
+  c.kind, c.restricted, c.branch_code, c.team_id, c.escalated_at, c.visible,
   opener.external_subject AS opened_by_subject`;
 
 interface CaseRow {
@@ -90,6 +94,8 @@ interface CaseRow {
   kind: string;
   restricted: boolean;
   branch_code: string | null;
+  team_id: string | null;
+  escalated_at: Date | null;
   visible: boolean;
   opened_by_subject: string;
 }
@@ -123,6 +129,8 @@ UPDATE case_record
        closed_at        = $10,
        updated_at       = $11,
        branch_code      = $12,
+       team_id          = $13,
+       escalated_at     = $14,
        version          = version + 1
  WHERE id = $1
    AND tenant_id = $2
@@ -157,8 +165,18 @@ function toState(row: CaseRow): CaseState {
     version: row.version,
     kind: row.kind as CaseState["kind"],
     restricted: row.restricted,
-    branchCode: row.branch_code
+    branchCode: row.branch_code,
+    teamId: row.team_id,
+    escalatedAt: iso(row.escalated_at)
   };
+}
+
+/** Written exactly as in the index case_record_deadline_idx, or PostgreSQL cannot use it. */
+const DUE = "coalesce(c.sla_due_at, 'infinity'::timestamptz)";
+const STILL_OPEN = "c.status NOT IN ('RESOLVED', 'CLOSED')";
+
+function cursorAfter(last: CaseState, order: CaseOrder): CaseCursor {
+  return order === "deadline" ? { dueAt: last.slaDueAt, id: last.caseId } : { openedAt: last.openedAt, id: last.caseId };
 }
 
 interface FoundCase {
@@ -354,6 +372,38 @@ async function createInClient(
   return { caseId: state.caseId, result };
 }
 
+/** What each command is called in the audit trail, and what it records besides status and person. */
+const EVIDENCE: Record<Exclude<CaseCommand["type"], "transition">, { action: string; also: readonly ("team" | "priority" | "branch")[] }> = {
+  assign: { action: "case.assigned", also: [] },
+  assign_team: { action: "case.assigned", also: ["team"] },
+  take: { action: "case.taken", also: ["team"] },
+  priority: { action: "case.priority_changed", also: ["priority"] },
+  escalate: { action: "case.escalated", also: ["priority", "team"] },
+  move_branch: { action: "case.branch_moved", also: ["branch", "team"] }
+};
+
+function evidenceFor(cmd: CaseCommand, before: CaseState, after: CaseState): Pick<AuditEventInput, "action" | "beforeState" | "afterState" | "metadata"> {
+  const { action, also } = cmd.type === "transition"
+    ? { action: actionForTransition(before.status, after.status), also: [] }
+    : EVIDENCE[cmd.type];
+  const recorded = (s: CaseState) => ({
+    status: s.status,
+    assignee_subject: s.assigneeSubject,
+    ...(also.includes("team") ? { team_id: s.teamId } : {}),
+    ...(also.includes("priority") ? { priority: s.priority } : {}),
+    ...(also.includes("branch") ? { branch_code: s.branchCode } : {})
+  });
+  return {
+    action,
+    beforeState: recorded(before),
+    afterState: recorded(after),
+    // The reason itself stays in the case: the audit trail never holds free text.
+    metadata: "reason" in cmd
+      ? { reason_given: true }
+      : cmd.type === "assign" || cmd.type === "assign_team" ? { reassignment: before.assigneeSubject !== null } : {}
+  };
+}
+
 /**
  * Load → authorize → apply the rules → compare-and-swap → audit, inside the
  * caller's transaction.
@@ -376,7 +426,11 @@ async function commandInClient(
   // Authorization is re-checked against the stored state, so the rule sees what
   // is actually there rather than what a caller claimed, and so the worker
   // applies exactly the same checks as the boundary (AGENTS.md).
-  const decided = handleCaseCommand(principal, state, cmd);
+  const decided = handleCaseCommand(
+    principal,
+    state,
+    cmd.type === "escalate" ? { ...cmd, escalationTeamId: await escalationTeamFor(client, tenantId, state.caseType) } : cmd
+  );
   if (!decided.ok) {
     throw new CaseRuleError(decided.error);
   }
@@ -385,6 +439,20 @@ async function commandInClient(
   // After the rules, so a refused caller learns nothing about staff.
   if (cmd.type === "assign" && (await findActiveStaff(client, tenantId, cmd.assigneeSubject)) === null) {
     throw new CaseRuleError({ code: "unknown_assignee", message: UNKNOWN_ASSIGNEE_MESSAGE });
+  }
+
+  if (cmd.type === "assign_team" && !(await isActiveTeam(client, tenantId, cmd.teamId))) {
+    throw new CaseRuleError({ code: "team_unknown", message: "Choose a team from your institution's list." });
+  }
+
+  if (cmd.type === "take") {
+    // Whoever takes a case must be someone it could be assigned to.
+    if ((await findActiveStaff(client, tenantId, principal.subject)) === null) {
+      throw new CaseRuleError({ code: "unknown_actor", message: "The authenticated subject has no active staff record in this tenant." });
+    }
+    if (state.teamId !== null && !(await isTeamMember(client, tenantId, state.teamId, principal.subject))) {
+      throw new CaseRuleError({ code: "not_your_team", message: "This case is waiting for a team you are not in." });
+    }
   }
 
   if (cmd.type === "move_branch" && !(await isActiveBranch(client, tenantId, cmd.branchCode))) {
@@ -403,49 +471,45 @@ async function commandInClient(
     toDate(next.resolvedAt),
     toDate(next.closedAt),
     new Date(next.updatedAt).toISOString(),
-    next.branchCode
+    next.branchCode,
+    next.teamId,
+    toDate(next.escalatedAt)
   ]);
 
   if (rowCount === 0) {
+    if (cmd.type === "take") {
+      // Someone was first by a moment. Say so, if that is what they did.
+      const now = requireVisible(await findCase(client, principal, tenantId, caseId)).state;
+      if (now.assigneeSubject !== null) throw new CaseRuleError(alreadyTaken(now, principal.subject));
+    }
     throw new CaseRuleError({
       code: "version_conflict",
       message: `Case ${caseId} was changed by someone else; reload and retry.`
     });
   }
 
-  if (cmd.type === "move_branch") {
+  if (cmd.type === "move_branch" || cmd.type === "escalate") {
     await client.query(
       `INSERT INTO case_comment (id, tenant_id, case_id, author_id, visibility, purpose, body, created_at)
-       VALUES ($1, $2, $3, $4, 'INTERNAL', 'BRANCH_MOVED', $5, $6)`,
-      [randomUUID(), tenantId, caseId, await staffIdFor(client, tenantId, principal.subject), cmd.reason, new Date(cmd.at)]
+       VALUES ($1, $2, $3, $4, 'INTERNAL', $5, $6, $7)`,
+      [
+        randomUUID(), tenantId, caseId, await staffIdFor(client, tenantId, principal.subject),
+        cmd.type === "escalate" ? "ESCALATED" : "BRANCH_MOVED", cmd.reason, new Date(cmd.at)
+      ]
     );
   }
-
-  const evidence = {
-    assign: { action: "case.assigned", metadata: { reassignment: state.assigneeSubject !== null } },
-    move_branch: { action: "case.branch_moved", metadata: { reason_given: true } },
-    transition: { action: actionForTransition(state.status, next.status), metadata: {} }
-  }[cmd.type];
-  const recorded = (s: CaseState) => ({
-    status: s.status,
-    assignee_subject: s.assigneeSubject,
-    ...(cmd.type === "move_branch" ? { branch_code: s.branchCode } : {})
-  });
 
   await appendAuditEvent(client, {
     scope: "TENANT",
     tenantId,
     eventType: "BUSINESS_CONTROL",
-    action: evidence.action,
     outcome: "SUCCEEDED",
     actor: auditActor(principal),
     resourceType: "CASE",
     resourceId: caseId,
     sourceModule: "tovaryn-api",
     correlationId,
-    beforeState: recorded(state),
-    afterState: recorded(next),
-    metadata: evidence.metadata
+    ...evidenceFor(cmd, state, next)
   });
   await announceStatus(client, next, state.status, correlationId);
 
@@ -593,14 +657,33 @@ export function createCaseService(pool: Pool, documents?: DocumentAccess): CaseS
       add("c.assignee_subject", query.assigneeSubject);
       add("c.customer_reference", query.customerReference);
       add("c.branch_code", query.branchCode);
+      add("c.priority", query.priority);
+      add("c.kind", query.kind);
+      if (query.teamId === "mine") {
+        conditions.push(`c.team_id IN ${ownTeams(principal, bind(query.tenantId), bind)}`);
+      } else {
+        add("c.team_id", query.teamId);
+      }
+      if (query.unassigned) conditions.push("c.assignee_subject IS NULL");
+      if (query.escalated) conditions.push("c.escalated_at IS NOT NULL");
+      if (query.openedFrom !== undefined) conditions.push(`c.opened_at >= ${bind(new Date(query.openedFrom))}`);
+      if (query.openedTo !== undefined) conditions.push(`c.opened_at < ${bind(new Date(query.openedTo))}`);
 
-      if (query.cursor !== undefined && query.cursor !== null) {
-        conditions.push(`(c.opened_at, c.id) < (${bind(new Date(query.cursor.openedAt))}, ${bind(query.cursor.id)})`);
+      const order = query.order ?? "newest";
+      if (order === "deadline" || query.late) conditions.push(STILL_OPEN);
+      if (query.late) conditions.push(`${DUE} <= now()`);
+
+      const cursor = query.cursor ?? null;
+      if (cursor !== null) {
+        if (cursorOrder(cursor) !== order) throw new RangeError("the cursor belongs to another order");
+        conditions.push("dueAt" in cursor
+          ? `(${DUE}, c.id) > (${bind(cursor.dueAt ?? "infinity")}::timestamptz, ${bind(cursor.id)}::uuid)`
+          : `(c.opened_at, c.id) < (${bind(new Date(cursor.openedAt))}, ${bind(cursor.id)})`);
       }
 
       const sql = `${select}
  WHERE ${conditions.join(" AND ")}
- ORDER BY c.opened_at DESC, c.id DESC
+ ORDER BY ${order === "deadline" ? `${DUE}, c.id` : "c.opened_at DESC, c.id DESC"}
  LIMIT ${bind(query.limit + 1)}`;
 
       const { rows } = await pool.query(sql, values);
@@ -617,7 +700,7 @@ export function createCaseService(pool: Pool, documents?: DocumentAccess): CaseS
 
       return {
         cases: states.map((state) => ({ state, linkedRequestIds: links.get(state.caseId) ?? [] })),
-        nextCursor: hasMore && last !== undefined ? { openedAt: last.openedAt, id: last.caseId } : null
+        nextCursor: hasMore && last !== undefined ? cursorAfter(last, order) : null
       };
     },
 
