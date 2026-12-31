@@ -82,7 +82,7 @@ Scanning stops during a reload, and the waiting files follow. After 24 hours:
 
 ```bash
 node scripts/ci/document-capacity.mjs verdict ~/.tovaryn/capacity/documents/samples.csv ~/.tovaryn/capacity/documents/uploads.json
-pkill -f 'capacity-sample.sh .*/capacity/documents/'
+pkill -f '[c]apacity-sample.sh .*/capacity/documents/'
 ```
 
 Record the result here and in the build pack. The 24 test files (about 240 MB) stay.
@@ -181,5 +181,30 @@ On a Mac (amd64), with the same Compose services and eight made-up 10 MB files:
 - The drill restored and opened all eight files in 18 seconds. With one file removed and
   one altered it failed and named both. A wrong key opened none.
 
-**Not tested:** arm64, the reference server, a real signature update and its memory, and
-the 24-hour gate.
+### Reference server, 2026-12-31 (release `7fac5a1`): gate NOT met
+
+Documents were on for about eight minutes, with made-up files, then switched off.
+
+| Limit | Result | |
+|---|---|---|
+| Swap grows by 200 MB at most | 237 MB after the uploads; 470 MB after the backup and restore drill | **Failed** |
+| At least 2.5 GB of memory available | 4.7 GB at the lowest through the uploads | Held |
+| 10 MB scan within 60 s, 95th percentile | 8.1 s, waiting time included | Held |
+| No container stopped for lack of memory | None | Held |
+| Other workloads keep their CPU | 103% of one CPU before (30 minutes), 94% during | Too short to judge |
+| 24 hours | Stopped early: swap had already passed its limit | Not done |
+
+- Swap rose about 145 MB during the first signature update and 95 MB more during the uploads.
+  Most of the server's swap belongs to other workloads and Fineract. It had 3.15 GB of 4 GB
+  in use before documents were switched on and 3.6 GB afterwards.
+- The scanner peaked at 1.9 GB (1.8 GiB) during a real signature update, then held about 1 GiB.
+  The website and the API each peaked at about 215 MB.
+- Storage tests 9 of 9 and scanner tests 6 of 6 passed on arm64.
+- All 24 uploads were scanned, four of them sent at once through the website. The backup
+  copied 24 files, and the drill restored and opened all of them in 25 seconds.
+- Left in place, stopped: the three containers, their volumes, the key and the document types.
+  The backup folder holds the 24 files (241 MB). `smoke.sh`, `auth-smoke.sh`,
+  `web-login-smoke.sh` and J1 to J6 passed with documents off again.
+- Samples: `~/.tovaryn/capacity/documents/` on the server.
+
+Try again on a larger server, or after the owner decides on a different limit.

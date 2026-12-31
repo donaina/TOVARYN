@@ -97,7 +97,7 @@
     },
     {
       "path": "adr/ADR-0009-document-storage.md",
-      "sha256": "13c58cd2945c6116c5cba34a4b2363a86d19ac1b083736d0c576d1a531cda831"
+      "sha256": "0d62f65ee1fa96712284654bace2789c893f5888204a53e69ded0a63bcd40f81"
     },
     {
       "path": "adr/ADR-0010-search-platform.md",
@@ -1565,7 +1565,7 @@
     },
     {
       "path": "docs/09-Implementation/25-Pending_Work.md",
-      "sha256": "f689ccca9325eb791dd487bdbdc2488137a764a6b53679e35612a49e34cdc1ae"
+      "sha256": "0042f26bfb806e9637f70c77df1e0571911aa14e8fbe9fc07e5ab3d2a0530c3d"
     },
     {
       "path": "docs/09-Implementation/CHANGELOG.md",
@@ -1657,7 +1657,7 @@
     },
     {
       "path": "docs/11-Build-Packs/document-management/r1/integrations.md",
-      "sha256": "f904e0c0aefed095290ea85f1c23029f06335f5b7f13eb73ea98c8034648c64a"
+      "sha256": "3de4d5a968920ee538759cc65ab8913aea7ce94a7db860b12a767471d113c933"
     },
     {
       "path": "docs/11-Build-Packs/document-management/r1/permissions.md",
@@ -1665,7 +1665,7 @@
     },
     {
       "path": "docs/11-Build-Packs/document-management/r1/security-and-operations.md",
-      "sha256": "c1a4d2489e01df0fb97076198d3adce361b7d65787c89b63a83754980e6b31a7"
+      "sha256": "30a2d0f173177138b0aa0cd5a07f4554e03a93275e1ef1ffe97b613e40398883"
     },
     {
       "path": "docs/11-Build-Packs/document-management/r1/state-machine.md",
@@ -1805,7 +1805,7 @@
     },
     {
       "path": "ops/runbooks/document-storage.md",
-      "sha256": "95dec8d90bc9ba7542887a366e070d5da0e1b3cfad7bf0df54da9aee5d95b966"
+      "sha256": "85e69858fac9452af6fb53baa7a1ca021ee8a1eec7c7427a9b433a99478c6462"
     },
     {
       "path": "ops/runbooks/notification-worker.md",

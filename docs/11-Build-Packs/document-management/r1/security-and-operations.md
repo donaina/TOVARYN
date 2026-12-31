@@ -85,7 +85,8 @@ own limit. Not built: showing documents as degraded in the readiness answer.
 
 ## Capacity gate on the reference server
 
-**Not run yet.** Steps are in `ops/runbooks/document-storage.md`.
+**Run on 2026-12-31 and not met:** swap grew by 237 MB. Documents are off on that server.
+Results and steps are in `ops/runbooks/document-storage.md`.
 
 Run before switching documents on. Add storage and scanner under CPU caps and the lower
 CPU share used by the other TOVARYN services, then watch for 24 hours, including one

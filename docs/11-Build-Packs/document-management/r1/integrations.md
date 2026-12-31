@@ -37,7 +37,7 @@ same name refused, including two at once; 10 MB file; timeout before and after t
 write; wrong credential; one changed byte detected; a public request refused.
 
 **Tested:** VersityGW 1.12.0, pinned by digest, passes on amd64 (2026-12-30,
-`npm run test:documents`). **Not run on arm64**, which the reference server uses. Since
+`npm run test:documents`) and on the arm64 reference server (2026-12-31). Since
 step 5 the test uses the same limited account as a deployment
 (`scripts/document-store-setup.mjs`): deleting a file, replacing one, or writing without
 `If-None-Match` answers 403.
@@ -69,8 +69,8 @@ catches a scanner started without the settings above.
 
 **Tested:** ClamAV 1.5.5 (`1.5.5-debian-unprivileged`, pinned by digest) passes on amd64
 (2026-12-30, `npm run test:scanner`). It took about a minute to start, used about 1 GB
-with one signature set loaded, and scanned a 10 MB file in about a second. **Not run on
-arm64. Memory during a signature update was not measured.** Signatures inside the image
+with one signature set loaded, and scanned a 10 MB file in about a second. It also passes on the arm64
+reference server (2026-12-31), where it peaked at 1.9 GB during a signature update. Signatures inside the image
 are as old as the image, so a new scanner must update before anything is scanned.
 
 The 15-minute, 48-hour and 7-day figures are proposals for the operations owner.
