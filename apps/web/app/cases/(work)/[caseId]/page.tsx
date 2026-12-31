@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useContext, useEffect, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { EvidenceForm } from "@/components/case-evidence";
+import { useCaseLists } from "@/components/case-lists";
 import { useCustomerNames } from "@/components/customer-names";
 import { DocumentsSection, Download, useRecordDocuments } from "@/components/documents";
 import { useAttempt, useStaff } from "@/components/hooks";
@@ -11,11 +12,13 @@ import { AssignTo, useColleagues } from "@/components/staff";
 import { Alert, Field, Pair, Tile, errorText, isSignedOut } from "@/components/ui";
 import {
   getCase,
+  isWholeCase,
   listCaseEntries,
   sendCaseAction,
   type CaseActionBodies,
   type CaseCommentWire,
   type CaseEvidenceWire,
+  type CaseReceipt,
   type CaseWire,
 } from "@/lib/api";
 import { when, words } from "@/lib/format";
@@ -34,6 +37,7 @@ const NEXT_STEPS: Record<string, { status: string; label: string }[]> = {
 export default function CaseDetailPage() {
   const { tenantId, subject, can } = useStaff();
   const colleagues = useColleagues();
+  const lists = useCaseLists();
   const list = useContext(CasesContext);
   const router = useRouter();
   const params = useParams();
@@ -139,8 +143,14 @@ export default function CaseDetailPage() {
   const change = async <A extends "assign" | "status" | "close" | "reopen">(action: A, body: CaseActionBodies[A]) => {
     const updated = await run(action, body);
     if (updated === null) return;
-    setItem(updated as CaseWire);
-    list?.update(updated as CaseWire);
+    const changed = updated as CaseWire | CaseReceipt;
+    if (!isWholeCase(changed)) {
+      // Saved, but this person can no longer see the case.
+      router.push("/cases");
+      return;
+    }
+    setItem(changed);
+    list?.update(changed);
     setResolution("");
   };
 
@@ -198,7 +208,8 @@ export default function CaseDetailPage() {
     <article>
       {back}
       <p className="muted" style={{ fontSize: 15 }}>
-        <strong data-status={item.status}>{words(item.status)}</strong>. {words(item.case_type)}, opened {when(item.opened_at)}
+        <strong data-status={item.status}>{words(item.status)}</strong>. {lists.typeName(item.case_type)}, opened {when(item.opened_at)}
+        {item.restricted && <>. <strong>Restricted case</strong></>}
       </p>
       <h2 className="statement">{item.summary ?? "Case"}</h2>
 
@@ -229,6 +240,7 @@ export default function CaseDetailPage() {
           {item.sla_due_at ? <span className={late ? "late" : undefined}>{when(item.sla_due_at)}{late ? ", past" : ""}</span> : "None set"}
         </Tile>
         <Tile label="Priority">{words(item.priority)}</Tile>
+        {item.branch_code && <Tile label="Branch">{lists.branchName(item.branch_code)}</Tile>}
         {item.resolution_note && <Tile label="How it was resolved" isNew>{item.resolution_note}</Tile>}
       </dl>
 
@@ -263,7 +275,7 @@ export default function CaseDetailPage() {
         {comments.length === 0 && <p className="muted" style={{ marginTop: 10 }}>No comments yet.</p>}
         {comments.map((c) => (
           <div key={c.id} className="entry">
-            <div className="muted small wrap-any">{person(c.author_subject)}, {when(c.created_at)}</div>
+            <div className="muted small wrap-any">{person(c.author_subject)}, {when(c.created_at)}{c.purpose === "BRANCH_MOVED" && ". Moved the case to another branch"}</div>
             <p className="pre">{c.body}</p>
           </div>
         ))}

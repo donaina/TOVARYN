@@ -4,24 +4,47 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
+import { useCaseLists } from "@/components/case-lists";
 import { useStaff } from "@/components/hooks";
 import { Alert, Field, Tile } from "@/components/ui";
 import { useSubmit } from "@/components/use-submit";
-import { createCase, type CaseCreateRequest } from "@/lib/api";
-import { words } from "@/lib/format";
+import { createCase, isWholeCase, type CaseCreateRequest } from "@/lib/api";
+import { when, words } from "@/lib/format";
 
 const choices = (codes: readonly string[]) => codes.map((c) => ({ value: c, label: words(c) }));
+/** Offered while the institution keeps no list of its own. */
 const TYPES = choices(["CUSTOMER_COMPLAINT", "ACCOUNT_QUERY", "FEE_DISPUTE", "CARD_ISSUE"]);
 const PRIORITIES = choices(["LOW", "NORMAL", "HIGH"]);
 
 function CaseForm({ tenantId }: { tenantId: string }) {
-  const [caseType, setCaseType] = useState(TYPES[0].value);
+  const [caseType, setCaseType] = useState("");
+  const [branch, setBranch] = useState("");
+  const lists = useCaseLists();
+  const types = lists.types.length > 0 ? lists.types.map((t) => ({ value: t.code, label: t.label })) : TYPES;
+  const type = caseType || types[0].value;
+  const restricted = lists.types.find((t) => t.code === type)?.restricted === true;
+  const mustChooseBranch = lists.branches.length > 1;
   const [priority, setPriority] = useState("NORMAL");
   const [summary, setSummary] = useState("");
   const [customer, setCustomer] = useState(useSearchParams().get("customer") ?? "");
   const [dueAt, setDueAt] = useState("");
   const [requestId, setRequestId] = useState("");
   const { submit, busy, error, receipt } = useSubmit((body: CaseCreateRequest, key) => createCase(tenantId, body, key));
+
+  if (receipt && !isWholeCase(receipt)) {
+    return (
+      <div className="page narrow" role="status">
+        <h1>Case opened</h1>
+        <p style={{ marginTop: 10 }}>This is a restricted case, so you cannot open it again. Keep its number if you may need to refer to it.</p>
+        <dl className="tiles">
+          <Tile label="Case number"><span className="mono">{receipt.id}</span></Tile>
+          {receipt.case_type && <Tile label="Type">{lists.typeName(receipt.case_type)}</Tile>}
+          {receipt.opened_at && <Tile label="Opened">{when(receipt.opened_at)}</Tile>}
+        </dl>
+        <div className="row" style={{ marginTop: 24 }}><Link href="/cases" className="btn primary">All cases</Link></div>
+      </div>
+    );
+  }
 
   if (receipt) {
     return (
@@ -30,7 +53,7 @@ function CaseForm({ tenantId }: { tenantId: string }) {
         <p style={{ marginTop: 10 }}>Nobody is assigned yet.</p>
         <dl className="tiles">
           <Tile label="What happened">{receipt.summary}</Tile>
-          <Tile label="Type">{words(receipt.case_type)}</Tile>
+          <Tile label="Type">{lists.typeName(receipt.case_type)}</Tile>
           <Tile label="Priority">{words(receipt.priority)}</Tile>
         </dl>
         <div className="row" style={{ marginTop: 24 }}>
@@ -45,13 +68,16 @@ function CaseForm({ tenantId }: { tenantId: string }) {
     <div className="page narrow">
       <Link href="/cases" className="back">Back to cases</Link>
       <h1>Open a case</h1>
-      {error && <Alert>{error}</Alert>}
+      {(error ?? lists.error) && <Alert>{error ?? lists.error}</Alert>}
       <form
         className="form"
         onSubmit={(e) => {
           e.preventDefault();
-          submit(summary.trim() ? null : "Say what happened first.", () => ({
-            case_type: caseType,
+          const problem = !summary.trim() ? "Say what happened first."
+            : mustChooseBranch && !branch ? "Choose the branch this case belongs to." : null;
+          submit(problem, () => ({
+            case_type: type,
+            ...(mustChooseBranch ? { branch_code: branch } : {}),
             summary: summary.trim(),
             priority,
             ...(customer.trim() ? { customer_reference: customer.trim() } : {}),
@@ -63,16 +89,21 @@ function CaseForm({ tenantId }: { tenantId: string }) {
         <Field id="summary" label="What happened?" value={summary} onChange={setSummary} rows={3} disabled={busy}
           hint="One or two sentences. Made-up details only." />
         <div className="pair">
-          <Field id="caseType" label="Type" value={caseType} onChange={setCaseType} options={TYPES} disabled={busy} />
+          <Field id="caseType" label="Type" value={type} onChange={setCaseType} options={types} disabled={busy || lists.loading}
+            hint={restricted ? "Restricted. Only managers, compliance officers and the person it is given to will see it. You will not, unless you are one of them." : undefined} />
           <Field id="priority" label="Priority" value={priority} onChange={setPriority} options={PRIORITIES} disabled={busy} />
         </div>
+        {mustChooseBranch && (
+          <Field id="branch" label="Branch" value={branch} onChange={setBranch} disabled={busy}
+            options={[{ value: "", label: "Choose a branch" }, ...lists.branches.map((b) => ({ value: b.code, label: b.label }))]} />
+        )}
         <div className="pair">
           <Field id="customerReference" label="Customer number (optional)" value={customer} onChange={setCustomer} disabled={busy} />
           <Field id="slaDueAt" label="Deadline (optional)" type="datetime-local" value={dueAt} onChange={setDueAt} disabled={busy} />
         </div>
         <Field id="requestId" label="Linked request ID (optional)" value={requestId} onChange={setRequestId} disabled={busy}
           hint="If this case is about a request, copy its ID from the request’s reference numbers." />
-        <div><button type="submit" className="btn primary" disabled={busy}>{busy ? "Opening…" : "Open case"}</button></div>
+        <div><button type="submit" className="btn primary" disabled={busy || lists.loading}>{busy ? "Opening…" : "Open case"}</button></div>
       </form>
     </div>
   );

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "TOVARYN MVP Read and Status API",
-    "version": "0.17.0-draft",
+    "version": "0.18.0-draft",
     "description": "Proposed contracts for authorized customer/account enquiry, operation status, and the reference pilot customer phone-change request with maker-checker approval, rejection and withdrawal, plus the request/approval queue (B04a). Adds onboarding (client creation) and savings application contracts (B04) following the same maker-checker pattern, grounded in deployed-version core-banking contract probes (B03). The audit-evidence query implemented by B12, the minimal case lifecycle implemented by B25a, and the internal comments and append-only evidence references implemented by B25b are also described. The customer, account, phone-change, onboarding and savings application endpoints are not implemented and require institution policy and adapter verification; the audit query and the case endpoints are implemented against TOVARYN-owned storage."
   },
   "tags": [
@@ -1523,7 +1523,7 @@
         ],
         "operationId": "listCases",
         "summary": "List cases for a tenant",
-        "description": "Tenant-scoped, newest first, keyset-paginated. The effective query is echoed in page.filters so an empty page is distinguishable from an unfiltered one.",
+        "description": "Tenant-scoped, newest first, keyset-paginated. The effective query is echoed in page.filters so an empty page is distinguishable from an unfiltered one. Only cases the caller can see are returned.",
         "parameters": [
           {
             "name": "tenantId",
@@ -1591,6 +1591,16 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200
+            }
+          },
+          {
+            "name": "branch_code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
             }
           }
         ],
@@ -1663,7 +1673,7 @@
         ],
         "operationId": "createCase",
         "summary": "Open a case",
-        "description": "Creates a case in NEW. An optional request_id links an existing TOVARYN request; an optional sla_due_at supplies institutional policy. The platform never defaults an SLA duration.",
+        "description": "Creates a case in NEW. An optional request_id links an existing TOVARYN request; an optional sla_due_at supplies institutional policy. The platform never defaults an SLA duration. While the institution has branches, the case belongs to one the caller can work in. A caller who cannot see the case they opened, because its type is restricted, gets a receipt.",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -1701,17 +1711,24 @@
         },
         "responses": {
           "201": {
-            "description": "The created case",
+            "description": "The created case, or a receipt when the caller cannot see it",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Case"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Case"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CaseReceipt"
+                    }
+                  ]
                 }
               }
             }
           },
           "400": {
-            "description": "Invalid body",
+            "description": "Invalid body, BANKOS_CASE_TYPE_UNKNOWN or BANKOS_CASE_BRANCH_REQUIRED",
             "content": {
               "application/json": {
                 "schema": {
@@ -1741,7 +1758,7 @@
             }
           },
           "403": {
-            "description": "Missing capability, or the tenant does not match the caller",
+            "description": "Missing capability, tenant mismatch, or BANKOS_CASE_BRANCH_NOT_ALLOWED",
             "content": {
               "application/json": {
                 "schema": {
@@ -1874,7 +1891,8 @@
               }
             }
           }
-        }
+        },
+        "description": "A case in another branch, or a restricted one the caller may not see, answers 404 like a missing one. Opening a restricted case, or being refused, is recorded in the audit trail."
       }
     },
     "/api/v1/tenants/{tenantId}/cases/{caseId}/assign": {
@@ -1931,11 +1949,18 @@
         },
         "responses": {
           "200": {
-            "description": "The case after the command",
+            "description": "The case after the command, or a receipt when the caller can no longer see it",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Case"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Case"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CaseReceipt"
+                    }
+                  ]
                 }
               }
             }
@@ -2057,11 +2082,18 @@
         },
         "responses": {
           "200": {
-            "description": "The case after the command",
+            "description": "The case after the command, or a receipt when the caller can no longer see it",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Case"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Case"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CaseReceipt"
+                    }
+                  ]
                 }
               }
             }
@@ -2183,11 +2215,18 @@
         },
         "responses": {
           "200": {
-            "description": "The case after the command",
+            "description": "The case after the command, or a receipt when the caller can no longer see it",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Case"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Case"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CaseReceipt"
+                    }
+                  ]
                 }
               }
             }
@@ -2309,11 +2348,18 @@
         },
         "responses": {
           "200": {
-            "description": "The case after the command",
+            "description": "The case after the command, or a receipt when the caller can no longer see it",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Case"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Case"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CaseReceipt"
+                    }
+                  ]
                 }
               }
             }
@@ -7216,6 +7262,301 @@
           }
         }
       }
+    },
+    "/api/v1/tenants/{tenantId}/case-types": {
+      "get": {
+        "tags": [
+          "Reference lists"
+        ],
+        "operationId": "listCaseTypes",
+        "summary": "The institution's case types",
+        "description": "Requires case.view. Active types only. Empty when the institution keeps no list; case_type is then any well-formed code. Once any type is active, createCase accepts only active ones.",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "In order of label",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseTypeList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing case.view, or the tenant does not match the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tenants/{tenantId}/branches": {
+      "get": {
+        "tags": [
+          "Reference lists"
+        ],
+        "operationId": "listBranches",
+        "summary": "The branches the caller can work in",
+        "description": "Requires case.view. The caller's own active branches, every active branch with case.all_branches, and with case.assign the others too, marked mine=false. Empty until the institution loads branches.",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "In order of label",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing case.view, or the tenant does not match the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tenants/{tenantId}/cases/{caseId}/branch": {
+      "post": {
+        "tags": [
+          "Cases"
+        ],
+        "operationId": "moveCaseBranch",
+        "summary": "Move a case to another branch",
+        "description": "Requires case.assign and access to the case now. Keeps status, priority and deadline, and clears the assigned person. Allowed in every status, so older cases can be given a branch. Returns the case, or a receipt with only its ID when the caller can no longer see it.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 255
+            },
+            "description": "Client-generated key scoped to tenant, authenticated client, operation and payload fingerprint. A same-key replay returns the case without re-applying the command; a changed payload conflicts."
+          },
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "caseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaseMoveBranch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The case after the command, or a receipt when the caller can no longer see it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Case"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CaseReceipt"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Case not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale expected_version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing capability, or the tenant does not match the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body, unknown or retired branch, or the branch it is already in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -8869,7 +9210,10 @@
           "sla_state",
           "age_ms",
           "resolved_at",
-          "closed_at"
+          "closed_at",
+          "kind",
+          "restricted",
+          "branch_code"
         ],
         "properties": {
           "id": {
@@ -8969,6 +9313,25 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "STANDARD",
+              "COMPLAINT"
+            ],
+            "description": "Copied from the case type when opened."
+          },
+          "restricted": {
+            "type": "boolean",
+            "description": "Visible only to the assigned person and holders of case.view_restricted."
+          },
+          "branch_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null for a case opened before the institution had branches. Then only case.all_branches reaches it."
           }
         }
       },
@@ -9022,6 +9385,12 @@
                   },
                   "assignee_subject": {
                     "type": "string"
+                  },
+                  "customer_reference": {
+                    "type": "string"
+                  },
+                  "branch_code": {
+                    "type": "string"
                   }
                 }
               }
@@ -9062,6 +9431,12 @@
             "type": "string",
             "format": "uuid",
             "description": "Link an existing TOVARYN request at creation."
+          },
+          "branch_code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Required when the caller can work in more than one branch."
           }
         }
       },
@@ -9149,7 +9524,8 @@
           "visibility",
           "body",
           "author_subject",
-          "created_at"
+          "created_at",
+          "purpose"
         ],
         "properties": {
           "id": {
@@ -9178,6 +9554,9 @@
           "created_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "purpose": {
+            "$ref": "#/components/schemas/CaseCommentPurpose"
           }
         }
       },
@@ -10663,6 +11042,141 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "CaseReceipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ],
+        "description": "Returned in place of the case when the caller cannot see it after their own change. case_type and opened_at are present only for a case the caller opened.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "case_type": {
+            "type": "string"
+          },
+          "opened_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CaseMoveBranch": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "branch_code",
+          "reason",
+          "expected_version"
+        ],
+        "properties": {
+          "branch_code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "An active branch of the institution; it need not be the caller's."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "description": "Kept as an internal comment with purpose BRANCH_MOVED. The audit trail records only that a reason was given."
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "CaseCommentPurpose": {
+        "type": "string",
+        "enum": [
+          "COMMENT",
+          "ESCALATED",
+          "DEADLINE_MOVED",
+          "BRANCH_MOVED",
+          "SENT_BACK",
+          "REOPENED"
+        ],
+        "description": "COMMENT is written by hand; the others are reasons given with a command. Only COMMENT and BRANCH_MOVED are produced today."
+      },
+      "CaseTypeList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "label",
+                "kind",
+                "restricted"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "pattern": "^[A-Z][A-Z0-9_]{1,63}$"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "STANDARD",
+                    "COMPLAINT"
+                  ]
+                },
+                "restricted": {
+                  "type": "boolean",
+                  "description": "Cases of this type are visible only to the assigned person and holders of case.view_restricted."
+                }
+              }
+            }
+          }
+        }
+      },
+      "BranchList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "label",
+                "mine"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "mine": {
+                  "type": "boolean",
+                  "description": "True when the caller can work in it. Others are listed only for case.assign, as places to move a case to."
+                }
+              }
+            }
           }
         }
       }

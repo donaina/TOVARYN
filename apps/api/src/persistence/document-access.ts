@@ -9,6 +9,7 @@ import type { Pool } from "pg";
 import { branchAllowed, hasPermission, tenantAllowed } from "../auth/authorize.js";
 import type { Principal } from "../auth/model.js";
 import type { DocumentClassification, LinkTarget, LinkedType } from "../domain/document.js";
+import { canSeeCase } from "./case-access.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -44,8 +45,7 @@ export function createDocumentAccess(
     switch (link.linkedType) {
       case "CASE": {
         if (!hasPermission(principal, "case.view") || !UUID.test(link.linkedId)) return false;
-        const { rows } = await pool.query(`SELECT 1 FROM case_record WHERE tenant_id = $1 AND id = $2`, [tenantId, link.linkedId]);
-        return rows.length > 0;
+        return canSeeCase(pool, principal, tenantId, link.linkedId);
       }
       case "REQUEST": {
         if (!hasPermission(principal, "request.view") || !UUID.test(link.linkedId)) return false;

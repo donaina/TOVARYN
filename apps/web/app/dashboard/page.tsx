@@ -82,6 +82,7 @@ function Cases({ tenantId, counts }: { tenantId: string; counts: DashboardCounts
         <h2>{plural(open, "open case")}</h2>
         <Link href="/cases">See all cases</Link>
       </div>
+      <p className="muted small">Only cases you can see.</p>
       {open > 0 && (
         <>
           <div className="bar" role="img" aria-label={OPEN.map((s) => `${by[s] ?? 0} ${words(s).toLowerCase()}`).join(", ")}>

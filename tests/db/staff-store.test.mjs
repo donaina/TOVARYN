@@ -100,9 +100,9 @@ describe("staff directory (PostgreSQL)", { skip: !hasDatabase }, () => {
     for (const subject of NOBODY) assert.equal((await assign(subject)).error?.code, "unknown_assignee", subject);
     assert.equal((await assign("user:maker")).ok, true);
 
-    const found = await cases.list({ tenantId: TENANT, limit: 10, customerReference: "1001" });
+    const found = await cases.list(who, { tenantId: TENANT, limit: 10, customerReference: "1001" });
     assert.deepEqual(found.cases.map((c) => c.state.caseId), [view.state.caseId]);
-    assert.equal((await cases.list({ tenantId: OTHER, limit: 10, customerReference: "1001" })).cases.length, 0);
+    assert.equal((await cases.list({ ...who, tenantId: OTHER }, { tenantId: OTHER, limit: 10, customerReference: "1001" })).cases.length, 0);
   });
 
   it("0016 fills in the reason of older requests from their own creation event", async () => {

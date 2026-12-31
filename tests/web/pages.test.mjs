@@ -25,22 +25,28 @@ function caseView(overrides = {}) {
   };
 }
 
+/** The institution's lists. Empty unless a test loads them, as for a new institution. */
+function caseLists({ types = [], branches = [], permissions = ["case.view"] } = {}) {
+  return { verifier: verifierFor(permissions), store: { caseTypes: async () => types, branches: async () => branches } };
+}
+
 function caseApi(overrides = {}) {
   const calls = { list: [], create: [] };
   return {
     calls,
     api: {
+      caseLists: caseLists(overrides),
       cases: {
         verifier: verifierFor(["case.view", "case.create"]),
         service: {
-          list: async (query) => {
+          list: async (_principal, query) => {
             calls.list.push(query);
             return overrides.list?.(query) ?? { cases: [caseView()], nextCursor: null };
           },
           get: async () => caseView(),
           create: async (_p, tenantId, request) => {
             calls.create.push({ tenantId, request });
-            return { ok: true, view: caseView() };
+            return overrides.created ?? { ok: true, view: caseView() };
           }
         }
       }
@@ -105,8 +111,9 @@ test("a signed-out visitor is sent to sign in", async () => {
 
 test("a mistake in the create-case form keeps what was typed", async () => {
   const { api, calls } = caseApi();
-  await withPage({ page: "cases/create", api }, async ({ fill, click, see, el }) => {
+  await withPage({ page: "cases/create", api }, async ({ fill, click, see, shows, el }) => {
     await see("Open a case");
+    await shows("button[type=submit]:not([disabled])");
     await fill("#customerReference", "CUST-77");
     await fill("#summary", "   ");
     await click("Open case");
@@ -120,6 +127,55 @@ test("a mistake in the create-case form keeps what was typed", async () => {
   });
   assert.equal(calls.create[0].tenantId, SESSION.tenantId);
   assert.equal(calls.create[0].request.slaDueAt, new Date("2027-01-05T09:30").toISOString());
+});
+
+test("the create-case form offers the institution's own types and asks for a branch", async () => {
+  const { api, calls } = caseApi({
+    types: [{ code: "LOST_CARD", label: "Lost card", kind: "STANDARD", restricted: false }, { code: "STAFF_FRAUD", label: "Staff fraud", kind: "STANDARD", restricted: true }],
+    branches: [{ code: "north", label: "North Street", mine: true }, { code: "south", label: "South Road", mine: true }, { code: "west", label: "West End", mine: false }],
+    created: { ok: true, view: null, receipt: { caseId: CASE_ID, caseType: "STAFF_FRAUD", openedAt: AT } }
+  });
+  await withPage({ page: "cases/create", api }, async ({ fill, click, see, el, text }) => {
+    await see("Lost card");
+    assert.doesNotMatch(text(), /Fee dispute|West End|Restricted/);
+    await fill("#summary", "Money missing from a till");
+    await fill("#caseType", "STAFF_FRAUD");
+    await see("Restricted. Only managers");
+    await click("Open case");
+    await see("Choose the branch this case belongs to.");
+    await fill("#branch", "south");
+    await click("Open case");
+    await see("This is a restricted case");
+    assert.match(text(), /Staff fraud/);
+    assert.equal(el.querySelector(`a[href="/cases/${CASE_ID}"]`), null, "no link to a case they cannot open");
+  });
+  const [{ request }] = calls.create;
+  assert.deepEqual([request.caseType, request.branchCode], ["STAFF_FRAUD", "south"]);
+});
+
+test("the create-case form asks nothing about branches when there is one or none", async () => {
+  for (const branches of [[], [{ code: "north", label: "North Street", mine: true }]]) {
+    const { api, calls } = caseApi({ branches });
+    await withPage({ page: "cases/create", api }, async ({ fill, click, see, shows, el }) => {
+      await see("Fee dispute");
+      await shows("button[type=submit]:not([disabled])");
+      assert.equal(el.querySelector("#branch"), null);
+      await fill("#summary", "Card charged twice");
+      await click("Open case");
+      await see("Case opened");
+    });
+    assert.equal(calls.create[0].request.branchCode, undefined);
+  }
+});
+
+test("a case shows its branch by name and says when it is restricted", async () => {
+  const setup = liveCase({ branchCode: "north", restricted: true, branches: [{ code: "north", label: "North Street", mine: true }] });
+  setup.live.comments.push({ commentId: "m1", tenantId: SESSION.tenantId, caseId: CASE_ID, visibility: "INTERNAL", purpose: "BRANCH_MOVED", body: "Customer moved", authorSubject: "staff-1", createdAt: AT });
+  await withPage(setup, async ({ see }) => {
+    await see("Restricted case");
+    await see("North Street");
+    await see("Moved the case to another branch");
+  });
 });
 
 test("no page carries a hard-coded institution id", async () => {
@@ -281,6 +337,7 @@ function liveCase(initial = {}, permissions = CASE_PERMISSIONS) {
     page: "cases/(work)/[caseId]",
     params: { caseId: CASE_ID },
     api: {
+      caseLists: caseLists({ types: initial.types, branches: initial.branches, permissions }),
       cases: {
         verifier: verifierFor(permissions),
         service: {
@@ -295,7 +352,7 @@ function liveCase(initial = {}, permissions = CASE_PERMISSIONS) {
           listComments: async () => ({ comments: [...live.comments], nextCursor: null }),
           listEvidence: async () => ({ evidence: [...live.evidence], nextCursor: null }),
           addComment: add(live.comments, (input, caseId, n) => ({
-            comment: { ...base(caseId, n), commentId: `c${n}`, visibility: "INTERNAL", body: input.body, authorSubject: "staff-1", createdAt: AT }
+            comment: { ...base(caseId, n), commentId: `c${n}`, visibility: "INTERNAL", purpose: "COMMENT", body: input.body, authorSubject: "staff-1", createdAt: AT }
           })),
           addEvidence: add(live.evidence, (input, caseId, n) => ({
             evidence: { ...base(caseId, n), evidenceId: `e${n}`, note: null, ...input, addedBySubject: "staff-1", addedAt: AT }
@@ -658,7 +715,7 @@ test("a customer's page lists their cases, and offers only what this person may 
   const verifier = verifierFor(["customer.read", "case.view", "case.create"]);
   const api = {
     customers: { ...customersApi, verifier },
-    cases: { verifier, service: { list: async (q) => { asked.push(q); return { cases: [caseView()], nextCursor: null }; } } }
+    cases: { verifier, service: { list: async (_principal, q) => { asked.push(q); return { cases: [caseView()], nextCursor: null }; } } }
   };
   await withPage({ page: "customers/[customerId]", params: { customerId: "1001" }, api }, async ({ see, el, text }) => {
     await see("Duplicate debit reported");

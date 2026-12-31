@@ -1,0 +1,80 @@
+// The institution's branches and case types (W5.1), and the checks a new case
+// makes against them. Both lists are loaded by an operator and may be empty.
+
+import type { Pool } from "pg";
+
+import { hasPermission } from "../auth/authorize.js";
+import type { Principal } from "../auth/model.js";
+import type { BranchChoice, CaseListStore, CaseTypeChoice } from "../domain/case-lists.js";
+import { CaseRuleError, type CaseQueryable } from "./case-support.js";
+
+export function createCaseListStore(pool: Pool): CaseListStore {
+  return {
+    async caseTypes(tenantId) {
+      const { rows } = await pool.query<CaseTypeChoice>(
+        `SELECT code, label, kind, restricted FROM case_type
+          WHERE tenant_id = $1 AND status = 'ACTIVE' ORDER BY label, code`,
+        [tenantId]
+      );
+      return rows;
+    },
+
+    async branches(principal, tenantId) {
+      const all = hasPermission(principal, "case.all_branches");
+      const { rows } = await pool.query<BranchChoice>(
+        `SELECT code, label, mine FROM (
+            SELECT code, label, ($2::boolean OR code = ANY($3::text[])) AS mine
+              FROM branch WHERE tenant_id = $1 AND status = 'ACTIVE') b
+          WHERE mine OR $4::boolean ORDER BY label, code`,
+        [tenantId, all, [...principal.branchIds], hasPermission(principal, "case.assign")]
+      );
+      return rows;
+    }
+  };
+}
+
+/** The settings a new case copies from its type. */
+export async function settingsForType(
+  db: CaseQueryable, tenantId: string, code: string
+): Promise<{ kind: "STANDARD" | "COMPLAINT"; restricted: boolean }> {
+  const { rows } = await db.query(
+    `SELECT code, kind, restricted FROM case_type WHERE tenant_id = $1 AND status = 'ACTIVE'`,
+    [tenantId]
+  );
+  const types = rows as { code: string; kind: "STANDARD" | "COMPLAINT"; restricted: boolean }[];
+  if (types.length === 0) return { kind: "STANDARD", restricted: false };
+  const type = types.find((entry) => entry.code === code);
+  if (type === undefined) {
+    throw new CaseRuleError({ code: "case_type_unknown", message: "Choose a type from your institution's list." });
+  }
+  return { kind: type.kind, restricted: type.restricted };
+}
+
+/** The branch a new case belongs to, or null while the institution has no branches. */
+export async function branchForNewCase(
+  db: CaseQueryable, principal: Principal, tenantId: string, asked: string | null
+): Promise<string | null> {
+  const { rows } = await db.query(`SELECT code, status = 'ACTIVE' AS active FROM branch WHERE tenant_id = $1`, [tenantId]);
+  const branches = rows as { code: string; active: boolean }[];
+  if (branches.length === 0 && asked === null) return null;
+
+  const all = hasPermission(principal, "case.all_branches");
+  const usable = branches.filter((b) => b.active && (all || principal.branchIds.includes(b.code))).map((b) => b.code);
+  if (asked !== null ? !usable.includes(asked) : usable.length === 0) {
+    throw new CaseRuleError({
+      code: "branch_not_allowed",
+      message: asked === null ? "Your profile has no branch, so you cannot open a case." : "You cannot open a case for that branch."
+    });
+  }
+  if (asked !== null) return asked;
+  if (usable.length > 1) throw new CaseRuleError({ code: "branch_required", message: "Say which branch this case belongs to." });
+  return usable[0] as string;
+}
+
+export async function isActiveBranch(db: CaseQueryable, tenantId: string, code: string): Promise<boolean> {
+  const { rows } = await db.query(
+    `SELECT 1 FROM branch WHERE tenant_id = $1 AND code = $2 AND status = 'ACTIVE' FOR SHARE`,
+    [tenantId, code]
+  );
+  return rows.length > 0;
+}

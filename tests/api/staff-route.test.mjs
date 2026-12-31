@@ -81,5 +81,8 @@ test("the directory needs staff.view and the caller's own institution", async ()
 });
 
 test("every provisional role may see who their colleagues are", () => {
-  for (const [role, permissions] of Object.entries(PROVISIONAL_ROLES)) assert.ok(permissions.includes("staff.view"), role);
+  for (const [role, permissions] of Object.entries(PROVISIONAL_ROLES)) {
+    if (role === "staff.all_branches") continue; // Always held beside another role.
+    assert.ok(permissions.includes("staff.view"), role);
+  }
 });

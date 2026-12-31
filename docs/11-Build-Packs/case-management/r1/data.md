@@ -33,7 +33,11 @@ Every table has `tenant_id`, and children reference their parent by institution 
 
 **`case_code`**: `tenant_id`, `list` (`COMPLAINT_CATEGORY`, `CHANNEL`,
 `RESOLUTION_CATEGORY`, `CONTACT_METHOD`), `code`, `label`, `position`, `status`. A
-complaint type cannot be used until all four lists have an active entry.
+complaint type cannot be used until all four lists have an active entry. Before step 4 the
+database refuses an active complaint type.
+
+Each column of `case_type` is added by the step that applies it, so no rule can be loaded
+before it is enforced. Step 1 has `code`, `label`, `kind`, `restricted` and `status`.
 
 **`branch`**: `tenant_id`, `code`, `label`, `status`. The code equals the value used in
 staff profiles. A person's branches stay in the identity provider and are not copied here.

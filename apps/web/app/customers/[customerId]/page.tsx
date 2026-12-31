@@ -121,7 +121,7 @@ function Cases({ tenantId, customerId }: { tenantId: string; customerId: string 
       <h2>Cases</h2>
       {loading && <p className="muted" style={{ marginTop: 12 }}>Loading cases…</p>}
       {error && <Alert>{error}</Alert>}
-      {data?.items.length === 0 && <p className="muted" style={{ marginTop: 12 }}>No cases about this customer yet.</p>}
+      {data?.items.length === 0 && <p className="muted" style={{ marginTop: 12 }}>No cases about this customer that you can see.</p>}
       {data && data.items.length > 0 && (
         <div className="table-scroll">
           <table className="table">

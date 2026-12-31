@@ -8,7 +8,7 @@ import { SESSION, verifierFor } from "../web/support/page-harness.mjs";
 
 test("cases can be narrowed to one customer; a blank or repeated value is refused", async () => {
   const asked = [];
-  const service = { list: async (q) => { asked.push(q); return { cases: [], nextCursor: null }; } };
+  const service = { list: async (_principal, q) => { asked.push(q); return { cases: [], nextCursor: null }; } };
   const server = createApp({ logger: { info() {}, warn() {}, error() {} }, cases: { verifier: verifierFor(["case.view"]), service } }).listen(0, "127.0.0.1");
   await new Promise((resolve) => server.once("listening", resolve));
   try {

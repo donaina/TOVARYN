@@ -22,7 +22,7 @@ Deny by default. Every check happens in the API and again in the store.
 
 | Linked to | Existing rule reused | Branch check |
 |---|---|---|
-| Case | `case.view` in the institution | None: cases store no branch today |
+| Case | `case.view`, and the caller can see that case | Yes, and restricted cases, since W5.1: [case permissions](../../case-management/r1/permissions.md) |
 | Request | `request.view` | Yes, the request's branch |
 | Customer | `customer.read`, and the customer is found | As the customer page today |
 

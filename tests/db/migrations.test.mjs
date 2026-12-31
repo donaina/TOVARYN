@@ -109,7 +109,8 @@ describe("migrations applied to a database that already has data", { skip: !hasD
       "0018_request_reason_list.sql",
       "0019_document.sql",
       "0020_document_scan.sql",
-      "0021_document_open.sql"
+      "0021_document_open.sql",
+      "0022_case_visibility.sql"
     ]);
   });
 
@@ -424,7 +425,7 @@ describe("migrations applied to a database that already has data", { skip: !hasD
     );
     assert.deepEqual(
       rows.map((row) => row.indexname),
-      ["case_record_assignee_idx", "case_record_customer_idx", "case_record_pkey", "case_record_queue_idx", "case_record_type_idx"]
+      ["case_record_assignee_idx", "case_record_branch_idx", "case_record_customer_idx", "case_record_pkey", "case_record_queue_idx", "case_record_type_idx"]
     );
   });
 

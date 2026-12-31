@@ -50,6 +50,9 @@ function state(overrides = {}) {
     slaDueAt: "2026-10-20T10:00:00.000Z",
     resolvedAt: null,
     closedAt: null,
+    kind: "STANDARD",
+    restricted: false,
+    branchCode: null,
     version: 0,
     ...overrides
   };
@@ -78,11 +81,11 @@ function fakeService(overrides = {}) {
       calls.create.push({ principal: p, tenantId, request, idempotency });
       return overrides.create ?? { ok: true, view: view() };
     },
-    get: async (tenantId, caseId) => {
+    get: async (_principal, tenantId, caseId) => {
       calls.get.push({ tenantId, caseId });
       return overrides.get === undefined ? view() : overrides.get;
     },
-    list: async (query) => {
+    list: async (_principal, query) => {
       calls.list.push(query);
       return overrides.list ?? { cases: [view()], nextCursor: null };
     },

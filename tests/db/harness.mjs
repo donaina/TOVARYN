@@ -96,6 +96,8 @@ export function migrationFiles() {
  */
 const APPEND_ONLY_TABLES = [
   "audit_event",
+  "branch",
+  "case_type",
   "case_comment",
   "case_evidence",
   "document",

@@ -13,6 +13,7 @@ import type { TokenVerifier } from "./auth/verify.js";
 import { dependencyFailureError } from "./http/errors.js";
 import type { DocumentsConfig } from "./documents-config.js";
 import { queryAuditEvents, recordAuditEvent } from "./persistence/audit-store.js";
+import { createCaseListStore } from "./persistence/case-list-store.js";
 import { createCaseService } from "./persistence/case-store.js";
 import { createDocumentAccess } from "./persistence/document-access.js";
 import { createDocumentService } from "./persistence/document-service.js";
@@ -72,6 +73,7 @@ export function buildAppOptions(input: {
   options.operationResolution = { verifier, service: createOperationResolutionService(pool) };
   options.staff = { verifier, store: createStaffStore(pool) };
   options.requestReasons = { verifier, store: createRequestReasonStore(pool) };
+  options.caseLists = { verifier, store: createCaseListStore(pool) };
   options.metrics = { verifier, pool };
   if (documents !== undefined && documentAccess !== undefined) {
     options.documents = {

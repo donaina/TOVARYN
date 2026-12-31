@@ -1,5 +1,16 @@
 # TOVARYN Database Changelog
 
+## 0022_case_visibility — 2026-12-31
+
+Issue #205. Additive: `branch`, `case_type`, `case_record.kind`, `restricted` and
+`branch_code`, and `case_comment.purpose`. Both lists start empty and reject deletion.
+
+**Loading the first branch starts the branch check for the whole institution.** Put branches
+on every staff profile first, or staff will see no cases. Then move older cases to a branch.
+
+**Do not roll back past this once a branch or a restricted case exists.** The previous
+release would show every case to all staff who can see cases. Fix forward instead.
+
 ## 0018_request_reason_list — 2026-12-30
 
 Issue #185. `request_reason`: each institution's reasons per request type. It is

@@ -33,6 +33,7 @@ import {
   type LinkTarget
 } from "../domain/document.js";
 import { appendAuditEvent, recordAuditEvent } from "./audit-store.js";
+import { casesFor } from "./case-access.js";
 import { CaseRuleError, idempotencyFailure, staffIdFor } from "./case-support.js";
 import { mayOpenFile, type CustomerMemo, type DocumentAccess } from "./document-access.js";
 import { recordDocumentChange } from "./document-changes.js";
@@ -227,7 +228,7 @@ export function createDocumentWork(options: {
         // and paging past the hidden ones would show that they exist.
         const paths: string[] = [];
         if (hasPermission(principal, "case.view")) {
-          paths.push(`(l.linked_type = 'CASE' AND EXISTS (SELECT 1 FROM case_record c WHERE c.tenant_id = l.tenant_id AND c.id::text = lower(l.linked_id)))`);
+          paths.push(`(l.linked_type = 'CASE' AND EXISTS (SELECT 1 FROM ${casesFor(principal, tenantId, value)} c WHERE c.visible AND c.id::text = lower(l.linked_id)))`);
         }
         if (hasPermission(principal, "request.view")) {
           const branch = principal.branchIds.length === 0 ? "" : ` AND (r.branch_reference IS NULL OR r.branch_reference = ANY(${value(principal.branchIds)}::text[]))`;

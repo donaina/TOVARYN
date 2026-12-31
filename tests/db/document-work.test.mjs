@@ -321,7 +321,7 @@ describe("working with documents (PostgreSQL)", { skip: !hasDatabase }, () => {
     const { links } = await service.get(officer, T, doc.id);
     assert.equal(links.length, 2);
     for (const entry of links) assert.equal(code(await unlink(officer, doc, entry.linkId)), "invalid_state");
-    const page = await cases.listEvidence({ tenantId: T, caseId: CASE, limit: 10, cursor: null });
+    const page = await cases.listEvidence(officer, { tenantId: T, caseId: CASE, limit: 10, cursor: null });
     assert.deepEqual(page.evidence.map((entry) => entry.documentVersionId), [doc.v]);
   });
 

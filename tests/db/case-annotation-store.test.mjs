@@ -514,7 +514,7 @@ describe("case annotation store (PostgreSQL)", { skip: !hasDatabase }, () => {
       assert.equal(result.ok, true);
     }
 
-    const page = await service.listComments({ tenantId: TENANT, caseId, limit: 2, cursor: null });
+    const page = await service.listComments(principal(), { tenantId: TENANT, caseId, limit: 2, cursor: null });
     assert.notEqual(page, null);
     assert.deepEqual(
       page.comments.map((comment) => comment.body),
@@ -523,7 +523,7 @@ describe("case annotation store (PostgreSQL)", { skip: !hasDatabase }, () => {
     assert.notEqual(page.nextCursor, null);
     assert.equal(page.nextCursor.id, page.comments[1].commentId);
 
-    const next = await service.listComments({
+    const next = await service.listComments(principal(), {
       tenantId: TENANT,
       caseId,
       limit: 2,
@@ -553,7 +553,7 @@ describe("case annotation store (PostgreSQL)", { skip: !hasDatabase }, () => {
       assert.equal(result.ok, true);
     }
 
-    const page = await service.listEvidence({ tenantId: TENANT, caseId, limit: 10, cursor: null });
+    const page = await service.listEvidence(principal(), { tenantId: TENANT, caseId, limit: 10, cursor: null });
     assert.notEqual(page, null);
     assert.deepEqual(
       page.evidence.map((item) => item.documentReference),
@@ -571,11 +571,11 @@ describe("case annotation store (PostgreSQL)", { skip: !hasDatabase }, () => {
     });
 
     assert.equal(
-      await service.listComments({ tenantId: OTHER_TENANT, caseId, limit: 50, cursor: null }),
+      await service.listComments(principal({ tenantId: OTHER_TENANT }), { tenantId: OTHER_TENANT, caseId, limit: 50, cursor: null }),
       null
     );
     assert.equal(
-      await service.listEvidence({ tenantId: OTHER_TENANT, caseId, limit: 50, cursor: null }),
+      await service.listEvidence(principal({ tenantId: OTHER_TENANT }), { tenantId: OTHER_TENANT, caseId, limit: 50, cursor: null }),
       null
     );
 
@@ -586,12 +586,12 @@ describe("case annotation store (PostgreSQL)", { skip: !hasDatabase }, () => {
       { body: "cross-tenant" }
     );
     assert.equal(crossTenantComment.ok, false);
-    assert.equal(crossTenantComment.error.code, "tenant_mismatch");
+    assert.equal(crossTenantComment.error.code, "not_found", "the same answer as a missing case");
   });
 
   it("returns null for a case that does not exist", async () => {
     assert.equal(
-      await service.listComments({
+      await service.listComments(principal(), {
         tenantId: TENANT,
         caseId: "33333333-0000-0000-0000-00000000dead",
         limit: 50,
@@ -600,7 +600,7 @@ describe("case annotation store (PostgreSQL)", { skip: !hasDatabase }, () => {
       null
     );
     assert.equal(
-      await service.listEvidence({
+      await service.listEvidence(principal(), {
         tenantId: TENANT,
         caseId: "33333333-0000-0000-0000-00000000dead",
         limit: 50,
