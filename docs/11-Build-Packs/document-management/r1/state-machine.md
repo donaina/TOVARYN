@@ -45,7 +45,10 @@ a file becomes `AVAILABLE` and simply does not open properly. (Corrected in step
 | `UNVERIFIED` | `REJECTED` | The same | A reason, 1 to 1000 characters |
 | `VERIFIED` | `REJECTED` | The same | A reason; corrects a mistake |
 
-`REJECTED` is final. **Expired** is worked out from the expiry date when read, using the
+`REJECTED` is final. The version keeps the latest reason only: rejecting a verified version
+replaces the verifier's note. Who decided and when stays in the audit trail, without the text.
+
+**Expired** is worked out from the expiry date when read, using the
 institution's time zone if it has one and UTC until then; it is never stored, so it
 cannot be out of date. An expired document is always labelled expired, even if verified.
 

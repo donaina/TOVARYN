@@ -77,8 +77,7 @@ A clean scan means nothing known was found. It is not proof that a file is safe.
 
 ## HTTP contract
 
-Draft: `schemas/openapi/document-management-r1.openapi.json`; built operations are in the
-main contract. All paths start with
+All of it is in `schemas/openapi/mvp-read-and-status.openapi.json`. Paths start with
 `/api/v1/tenants/{tenantId}`.
 
 | Operation | Method and path | Success |
@@ -105,7 +104,15 @@ of the file; a browser's claim that disagrees is refused with 415.
 **Download.** Sent as `Content-Disposition: attachment` with `nosniff`,
 `Cache-Control: no-store` and a locked-down content policy. The whole file is opened and
 its integrity confirmed, and the audit record committed, before the first byte is sent.
-If the audit record cannot be written, there is no download.
+If the audit record cannot be written, there is no download. The name always ends in the
+ending of the real kind, so a PDF sent as `letter.exe` is saved as `letter.exe.pdf`. Four
+files at once for each API process.
+
+**List.** With a linked record, it lists that record's documents. Without one, it lists
+documents linked to a case or request the caller can open. A document linked only to a
+customer appears when listing for that customer: checking every customer with the core
+banking system would be slow, and skipping hidden ones would show that they exist.
+(Decided in step 3.)
 
 **Web proxy.** It accepts 64 KB today. Only the upload path gets the larger limit, and
 only the download path may return `Content-Disposition`.
@@ -123,4 +130,5 @@ name first proposed has an underscore, which the outbox refuses.)
 
 `addCaseEvidence` accepts either `document_version_id` or the existing
 `document_reference`, never both. The version must be `AVAILABLE` and openable by the
-caller. The document is linked to the case in the same transaction.
+caller. The document is linked to the case in the same transaction. That link cannot be
+removed afterwards, so the evidence stays readable from its case. (Added in step 3.)

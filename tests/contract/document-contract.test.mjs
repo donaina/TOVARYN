@@ -1,5 +1,4 @@
-// Document management is built one step at a time. Built operations live in the
-// main contract, the rest in a draft; this keeps both in step with the build pack.
+// Keeps the documents contract, the code and the build pack saying the same thing.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -8,45 +7,23 @@ import { DOCUMENT_MAX_BYTES, DOCUMENT_MEDIA_TYPES, CHECK_STATES, CONTENT_STATES,
 import { EVENT_TYPE_PATTERN } from "../../apps/api/src/domain/outbox.ts";
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
-const spec = JSON.parse(read("schemas/openapi/document-management-r1.openapi.json"));
 const event = JSON.parse(read("schemas/events/document-version-state.v0.1.schema.json"));
 const main = JSON.parse(read("schemas/openapi/mvp-read-and-status.openapi.json"));
 const pack = read("docs/11-Build-Packs/document-management/r1/integrations.md");
-const operationsOf = (contract) => Object.entries(contract.paths).flatMap(([path, item]) =>
-  Object.entries(item).map(([method, op]) => ({ path, method, op })));
-const draft = operationsOf(spec);
-const built = operationsOf(main).filter(({ op }) => op.tags.includes("Documents"));
+const built = Object.entries(main.paths).flatMap(([path, item]) =>
+  Object.entries(item).map(([method, op]) => ({ path, method, op }))).filter(({ op }) => op.tags.includes("Documents"));
 
-test("every reference in the draft resolves", () => {
-  const refs = [...JSON.stringify(spec).matchAll(/"\$ref":"#\/([^"]+)"/g)].map((m) => m[1]);
-  assert.ok(refs.length > 0);
-  for (const ref of refs) {
-    assert.ok(ref.split("/").reduce((node, key) => node?.[key], spec), `unresolved ${ref}`);
-  }
-});
-
-test("the build pack lists exactly the built and drafted operations, each in one contract", () => {
+test("the build pack lists exactly the built operations", () => {
   const listed = [...pack.matchAll(/^\| `(\w+)` \| (?:GET|POST|PUT) /gm)].map((m) => m[1]);
-  assert.deepEqual(listed.sort(), [...draft, ...built].map(({ op }) => op.operationId).sort());
-  for (const { path, method } of draft) assert.equal(main.paths[path]?.[method], undefined, `${method} ${path}`);
+  assert.deepEqual(listed.sort(), built.map(({ op }) => op.operationId).sort());
 });
 
 test("every operation can deny, every JSON write needs an idempotency key, and none deletes", () => {
-  assert.ok(spec.security.length > 0);
-  for (const { method, op } of [...draft, ...built]) {
+  assert.ok(main.security.length > 0);
+  for (const { method, op } of built) {
     assert.notEqual(method, "delete");
     for (const status of ["401", "403", "404"]) assert.ok(op.responses[status], `${op.operationId} ${status}`);
     assert.equal(op.parameters.some((p) => p.name === "Idempotency-Key"), method === "post", op.operationId);
-  }
-});
-
-test("a schema in both contracts says the same thing", () => {
-  for (const [name, schema] of Object.entries(spec.components.schemas)) {
-    if (main.components.schemas[name] === undefined) continue;
-    const properties = { ...schema.properties };
-    delete properties.same_file_as; // Added when duplicates are reported (W4.3).
-    const comparable = schema.properties === undefined ? schema : { ...schema, properties };
-    assert.deepEqual(comparable, main.components.schemas[name], name);
   }
 });
 

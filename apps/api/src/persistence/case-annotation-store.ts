@@ -44,6 +44,7 @@ import type {
   CaseService,
   CaseStatus
 } from "../domain/case.js";
+import { hasPermission } from "../auth/authorize.js";
 import { appendAuditEvent } from "./audit-store.js";
 import {
   CaseRuleError,
@@ -53,6 +54,8 @@ import {
   staffIdFor,
   type CaseQueryable
 } from "./case-support.js";
+import { mayOpenFile, type DocumentAccess } from "./document-access.js";
+import { insertLink, lockDocument } from "./document-work.js";
 import { withIdempotency } from "./idempotency-store.js";
 
 const COMMENT_SELECT = `
@@ -64,12 +67,13 @@ const COMMENT_FROM = `
   JOIN staff_user author ON author.id = c.author_id`;
 
 const EVIDENCE_SELECT = `
-  e.id, e.tenant_id, e.case_id, e.document_reference, e.title, e.note, e.added_at,
+  e.id, e.tenant_id, e.case_id, e.document_reference, e.document_version_id, v.document_id, e.title, e.note, e.added_at,
   adder.external_subject AS added_by_subject`;
 
 const EVIDENCE_FROM = `
   FROM case_evidence e
-  JOIN staff_user adder ON adder.id = e.added_by`;
+  JOIN staff_user adder ON adder.id = e.added_by
+  LEFT JOIN document_version v ON v.tenant_id = e.tenant_id AND v.id = e.document_version_id`;
 
 interface CommentRow {
   id: string;
@@ -86,6 +90,8 @@ interface EvidenceRow {
   tenant_id: string;
   case_id: string;
   document_reference: string;
+  document_version_id: string | null;
+  document_id: string | null;
   title: string;
   note: string | null;
   added_at: Date;
@@ -110,6 +116,8 @@ function toEvidence(row: EvidenceRow): CaseEvidence {
     tenantId: row.tenant_id,
     caseId: row.case_id,
     documentReference: row.document_reference,
+    documentId: row.document_id,
+    documentVersionId: row.document_version_id,
     title: row.title,
     note: row.note,
     addedBySubject: row.added_by_subject,
@@ -239,13 +247,49 @@ async function addCommentInClient(
   return comment;
 }
 
+/**
+ * The document behind a piece of evidence (W4.3). Asked before the transaction,
+ * because a customer's document may need the core banking system's answer.
+ */
+async function findEvidenceDocument(
+  pool: Pool, documents: DocumentAccess | undefined, principal: Principal, tenantId: string, versionId: string
+): Promise<string> {
+  const missing = new CaseRuleError({ code: "evidence_document_not_found", message: "The document was not found." });
+  if (documents === undefined) throw missing;
+  const { rows } = await pool.query<{ document_id: string; content_state: string; uploaded_by: string }>(
+    `SELECT v.document_id, v.content_state, s.external_subject AS uploaded_by
+       FROM document_version v JOIN staff_user s ON s.id = v.uploaded_by
+      WHERE v.tenant_id = $1 AND v.id = $2`,
+    [tenantId, versionId]
+  );
+  const version = rows[0];
+  const document = version === undefined ? null : await documents.open(principal, tenantId, version.document_id);
+  if (version === undefined || document === null || !mayOpenFile(principal, document.classification, version.uploaded_by)) throw missing;
+  if (version.content_state !== "AVAILABLE") {
+    throw new CaseRuleError({ code: "evidence_document_not_ready", message: "Only a file that passed its virus check can be evidence." });
+  }
+  return version.document_id;
+}
+
+/** Evidence must stay readable from its case, so the two are linked together. */
+async function linkEvidenceDocument(
+  client: PoolClient, principal: Principal, tenantId: string, caseId: string, documentId: string, staffId: string, at: string
+): Promise<void> {
+  await lockDocument(client, tenantId, documentId);
+  const linkId = await insertLink(client, principal, tenantId, documentId, { linkedType: "CASE", linkedId: caseId }, staffId, at, null);
+  if (linkId !== null && !hasPermission(principal, "document.link")) {
+    throw new CaseRuleError({ code: "evidence_link_denied", message: "This document is not linked to the case yet, and you may not link documents." });
+  }
+}
+
 async function addEvidenceInClient(
   client: PoolClient,
   principal: Principal,
   tenantId: string,
   caseId: string,
   request: AddCaseEvidenceRequest,
-  at: string
+  at: string,
+  documentId: string | null
 ): Promise<CaseEvidence> {
   const target = await loadTarget(client, tenantId, caseId);
   if (target === null) {
@@ -268,12 +312,13 @@ async function addEvidenceInClient(
 
   const addedBy = await staffIdFor(client, tenantId, principal.subject);
   const evidenceId = randomUUID();
+  if (documentId !== null) await linkEvidenceDocument(client, principal, tenantId, caseId.toLowerCase(), documentId, addedBy, at);
 
   try {
     await client.query(
       `INSERT INTO case_evidence
-         (id, tenant_id, case_id, document_reference, title, note, added_by, added_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+         (id, tenant_id, case_id, document_reference, title, note, added_by, added_at, document_version_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
       [
         evidenceId,
         tenantId,
@@ -282,7 +327,8 @@ async function addEvidenceInClient(
         request.title,
         request.note ?? null,
         addedBy,
-        new Date(at)
+        new Date(at),
+        request.documentVersionId ?? null
       ]
     );
   } catch (error) {
@@ -310,7 +356,8 @@ async function addEvidenceInClient(
     sourceModule: "tovaryn-api",
     metadata: {
       evidence_id: evidenceId,
-      document_reference: request.documentReference
+      document_reference: request.documentReference,
+      ...(documentId === null ? {} : { document_id: documentId })
     }
   });
 
@@ -326,7 +373,7 @@ type AnnotationMethods = Pick<
   "addComment" | "listComments" | "addEvidence" | "listEvidence"
 >;
 
-export function createCaseAnnotationMethods(pool: Pool): AnnotationMethods {
+export function createCaseAnnotationMethods(pool: Pool, documents?: DocumentAccess): AnnotationMethods {
   async function addComment(
     principal: Principal,
     tenantId: string,
@@ -393,9 +440,12 @@ export function createCaseAnnotationMethods(pool: Pool): AnnotationMethods {
     idempotency?: CaseIdempotency
   ): Promise<CaseEvidenceOutcome> {
     try {
+      const documentId = request.documentVersionId === undefined
+        ? null
+        : await findEvidenceDocument(pool, documents, principal, tenantId, request.documentVersionId);
       if (idempotency === undefined) {
         const evidence = await runInTransaction(pool, (client) =>
-          addEvidenceInClient(client, principal, tenantId, caseId, request, new Date().toISOString())
+          addEvidenceInClient(client, principal, tenantId, caseId, request, new Date().toISOString(), documentId)
         );
         return { ok: true, evidence };
       }
@@ -411,7 +461,8 @@ export function createCaseAnnotationMethods(pool: Pool): AnnotationMethods {
             tenantId,
             caseId,
             request,
-            idempotency.at
+            idempotency.at,
+            documentId
           );
           return { requestId: null, responseReference: added.evidenceId };
         }

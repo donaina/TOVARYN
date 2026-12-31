@@ -324,7 +324,9 @@ test("the annotation endpoints stay internal, bounded and reference-only (B25b)"
     "added_at",
     "added_by_subject",
     "case_id",
+    "document_id",
     "document_reference",
+    "document_version_id",
     "id",
     "note",
     "tenant_id",
@@ -332,10 +334,8 @@ test("the annotation endpoints stay internal, bounded and reference-only (B25b)"
   ]);
   assert.match(evidenceProperties.document_reference.description, /no document bytes/i);
   assert.equal(spec.components.schemas.CaseEvidenceCreate.additionalProperties, false);
-  assert.deepEqual(spec.components.schemas.CaseEvidenceCreate.required, [
-    "document_reference",
-    "title"
-  ]);
+  assert.deepEqual(spec.components.schemas.CaseEvidenceCreate.required, ["title"]);
+  assert.deepEqual(spec.components.schemas.CaseEvidenceCreate.oneOf, [{ required: ["document_reference"] }, { required: ["document_version_id"] }]);
 
   // The closure rule is part of the published contract, not only the code.
   assert.match(comments.post.description, /CLOSED/);

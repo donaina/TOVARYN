@@ -6,6 +6,9 @@ import type { Principal } from "../auth/model.js";
 export const DOCUMENT_MAX_BYTES = 10 * 1024 * 1024;
 export const DOCUMENT_UPLOADS_PER_HOUR = 60;
 export const DOCUMENT_UPLOADS_AT_ONCE = 4;
+export const DOCUMENT_DOWNLOADS_AT_ONCE = 4;
+export const DOCUMENT_PAGE_LIMIT_DEFAULT = 50;
+export const DOCUMENT_PAGE_LIMIT_MAX = 200;
 
 export const DOCUMENT_MEDIA_TYPES = ["application/pdf", "image/jpeg", "image/png"] as const;
 export type DocumentMediaType = (typeof DOCUMENT_MEDIA_TYPES)[number];
@@ -34,13 +37,16 @@ export interface LinkTarget {
   linkedId: string;
 }
 
-export interface CreateDocumentRequest {
-  documentType: string;
-  title: string;
-  link: LinkTarget;
+export interface AddVersionRequest {
   originalName: string;
   issueDate: string | null;
   expiryDate: string | null;
+}
+
+export interface CreateDocumentRequest extends AddVersionRequest {
+  documentType: string;
+  title: string;
+  link: LinkTarget;
 }
 
 export interface DocumentVersion {
@@ -59,6 +65,8 @@ export interface DocumentVersion {
   checkedBySubject: string | null;
   checkedAt: string | null;
   checkReason: string | null;
+  /** Other documents the caller can open that hold the same bytes. Only when reading one document. */
+  sameFileAs?: string[];
 }
 
 export interface DocumentLink extends LinkTarget {
@@ -68,13 +76,33 @@ export interface DocumentLink extends LinkTarget {
   removedAt: string | null;
 }
 
-export interface DocumentRecord {
+export interface DocumentSummary {
   documentId: string;
   documentType: string;
   documentTypeLabel: string;
   classification: DocumentClassification;
   title: string;
   createdAt: string;
+  /** The newest version that passed its scan. */
+  currentVersion: DocumentVersion | null;
+  latestVersion: DocumentVersion;
+}
+
+export interface DocumentCursor {
+  at: string;
+  id: string;
+}
+
+export interface DocumentQuery {
+  link: LinkTarget | null;
+  documentType: string | null;
+  checkState: CheckState | null;
+  expiresBefore: string | null;
+  limit: number;
+  cursor: DocumentCursor | null;
+}
+
+export interface DocumentRecord extends DocumentSummary {
   /** Newest first. */
   versions: DocumentVersion[];
   links: DocumentLink[];
@@ -90,6 +118,9 @@ export type DocumentErrorCode =
   | "expiry_date_not_allowed"
   | "too_many_uploads"
   | "content_conflict"
+  | "own_upload"
+  | "restricted"
+  | "file_unreadable"
   | "invalid_state"
   | "idempotency_conflict"
   | "idempotency_expired"
@@ -101,6 +132,19 @@ export interface DocumentError {
   message: string;
 }
 
+export interface DocumentIdempotency {
+  key: string;
+  operation: string;
+  fingerprint: string;
+  at: string;
+}
+
+export interface CheckDecision {
+  state: "VERIFIED" | "REJECTED";
+  /** Required when rejecting, a note when verifying. */
+  reason: string | null;
+}
+
 export type DocumentResult<T> = { ok: true; value: T; replayed: boolean } | { ok: false; error: DocumentError };
 
 export interface DocumentService {
@@ -109,7 +153,7 @@ export interface DocumentService {
     _principal: Principal,
     _tenantId: string,
     _request: CreateDocumentRequest,
-    _idempotency: { key: string; operation: string; fingerprint: string; at: string },
+    _idempotency: DocumentIdempotency,
     _correlationId: string
   ): Promise<DocumentResult<DocumentRecord>>;
   /** Asked before the body is read, so a stranger cannot make the API read 10 MB. */
@@ -122,6 +166,28 @@ export interface DocumentService {
     _file: { bytes: Uint8Array; mediaType: DocumentMediaType },
     _correlationId: string
   ): Promise<DocumentResult<DocumentVersion>>;
+  list(_principal: Principal, _tenantId: string, _query: DocumentQuery): Promise<DocumentResult<{ items: DocumentSummary[]; nextCursor: DocumentCursor | null }>>;
+  get(_principal: Principal, _tenantId: string, _documentId: string): Promise<DocumentRecord | null>;
+  /** The file, only after the download has been recorded. */
+  readContent(
+    _principal: Principal, _tenantId: string, _documentId: string, _versionId: string, _correlationId: string
+  ): Promise<DocumentResult<{ bytes: Buffer; mediaType: DocumentMediaType; originalName: string }>>;
+  addVersion(
+    _principal: Principal, _tenantId: string, _documentId: string, _request: AddVersionRequest,
+    _idempotency: DocumentIdempotency, _correlationId: string
+  ): Promise<DocumentResult<DocumentVersion>>;
+  decide(
+    _principal: Principal, _tenantId: string, _documentId: string, _versionId: string, _decision: CheckDecision,
+    _idempotency: DocumentIdempotency, _correlationId: string
+  ): Promise<DocumentResult<DocumentVersion>>;
+  link(
+    _principal: Principal, _tenantId: string, _documentId: string, _link: LinkTarget,
+    _idempotency: DocumentIdempotency, _correlationId: string
+  ): Promise<DocumentResult<DocumentLink>>;
+  unlink(
+    _principal: Principal, _tenantId: string, _documentId: string, _linkId: string, _reason: string,
+    _idempotency: DocumentIdempotency, _correlationId: string
+  ): Promise<DocumentResult<DocumentLink>>;
 }
 
 const SIGNATURES: ReadonlyArray<readonly [DocumentMediaType, readonly number[]]> = [
@@ -147,6 +213,18 @@ export function cleanFileName(value: string): string | null {
   const last = value.replace(HIDDEN, "").split(/[\\/]/).at(-1) ?? "";
   const name = [...last.trim()].slice(0, 200).join("").trim();
   return name === "" || /^\.+$/.test(name) ? null : name;
+}
+
+const EXTENSIONS: Record<DocumentMediaType, readonly string[]> = {
+  "application/pdf": [".pdf"],
+  "image/jpeg": [".jpg", ".jpeg"],
+  "image/png": [".png"]
+};
+
+/** The name a download gets. Its ending always matches what the file really is. */
+export function downloadName(originalName: string, mediaType: DocumentMediaType): string {
+  const endings = EXTENSIONS[mediaType];
+  return endings.some((ending) => originalName.toLowerCase().endsWith(ending)) ? originalName : `${originalName}${endings[0]}`;
 }
 
 export function isCalendarDate(value: string): boolean {

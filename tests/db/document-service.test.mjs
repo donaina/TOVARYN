@@ -7,6 +7,7 @@ import { after, before, beforeEach, describe, it } from "node:test";
 
 import { S3DocumentStoreError as DocumentStoreError } from "../../packages/document-store-s3/src/index.ts";
 import { openFile, parseMasterKeys } from "../../apps/api/src/domain/document-crypto.ts";
+import { createDocumentAccess } from "../../apps/api/src/persistence/document-access.ts";
 import { createDocumentService } from "../../apps/api/src/persistence/document-service.ts";
 import { applyMigrations, createScratchDatabase, dropScratchDatabase, hasDatabase, truncateAll } from "./harness.mjs";
 
@@ -68,7 +69,7 @@ describe("document service (PostgreSQL)", { skip: !hasDatabase }, () => {
         objects.set(key, Buffer.from(bytes));
       }
     };
-    service = createDocumentService({ pool, store, keys, customerExists: async (_t, id) => id === "7" });
+    service = createDocumentService({ pool, store, keys, access: createDocumentAccess(pool, async (_t, id) => id === "7") });
   });
 
   const create = (who = person(), body = request(), key = `key-${sequence++}-abcdef`, fingerprint = JSON.stringify(body)) =>

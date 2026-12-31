@@ -108,7 +108,8 @@ describe("migrations applied to a database that already has data", { skip: !hasD
       "0017_notification_list_index.sql",
       "0018_request_reason_list.sql",
       "0019_document.sql",
-      "0020_document_scan.sql"
+      "0020_document_scan.sql",
+      "0021_document_open.sql"
     ]);
   });
 

@@ -5,7 +5,7 @@
 import type { PoolClient } from "pg";
 
 import type { AuditActor, AuditEventType } from "../domain/audit.js";
-import type { ContentState } from "../domain/document.js";
+import type { CheckState, ContentState } from "../domain/document.js";
 import { appendAuditEvent } from "./audit-store.js";
 import { enqueueEvent } from "./outbox-store.js";
 
@@ -21,6 +21,7 @@ export interface DocumentChange {
   action: string;
   eventType?: AuditEventType;
   contentState: ContentState;
+  checkState?: CheckState;
   at: string;
   correlationId: string;
   metadata: Record<string, unknown>;
@@ -53,7 +54,7 @@ export async function recordDocumentChange(client: PoolClient, change: DocumentC
       document_id: change.documentId,
       document_version_id: change.versionId,
       content_state: change.contentState,
-      check_state: "UNVERIFIED"
+      check_state: change.checkState ?? "UNVERIFIED"
     }
   });
 }

@@ -16,7 +16,12 @@ const D = "22222222-2222-2222-2222-222222222222";
 const V = "33333333-3333-3333-3333-333333333333";
 const CONTENT = `/api/v1/tenants/${T}/documents/${D}/versions/${V}/content`;
 const { schemas } = JSON.parse(readFileSync(new URL("../../schemas/openapi/mvp-read-and-status.openapi.json", import.meta.url), "utf8")).components;
-const matches = (json, name) => assert.deepEqual(Object.keys(json).sort(), Object.keys(schemas[name].properties).sort(), name);
+/** Every required field is there, and nothing the contract does not name. */
+const matches = (json, name) => {
+  const { required, properties } = schemas[name];
+  for (const field of required) assert.ok(field in json, `${name} lacks ${field}`);
+  for (const field of Object.keys(json)) assert.ok(field in properties, `${name} has an extra ${field}`);
+};
 const PDF = Buffer.from("%PDF-1.7 made up");
 const version = {
   versionId: V, versionNumber: 1, originalName: "id.pdf", issueDate: null, expiryDate: null, contentState: "SCANNING",
@@ -30,11 +35,12 @@ const body = {
 
 async function withApp(run, { role = "staff.operations_officer", service = {}, documents = true, logs = [] } = {}) {
   const calls = [];
-  const fake = Object.fromEntries(["listTypes", "create", "findUpload", "storeContent"].map((name) => [name, async (...args) => {
+  const fake = Object.fromEntries(["listTypes", "create", "findUpload", "storeContent", "list", "get", "readContent", "addVersion", "decide", "link", "unlink"].map((name) => [name, async (...args) => {
     calls.push([name, ...args]);
     if (service[name]) return service[name](...args);
     if (name === "listTypes") return [];
     if (name === "findUpload") return version;
+    if (name === "get") return null;
     return { ok: true, value: version, replayed: false };
   }]));
   const verifier = {
@@ -159,7 +165,7 @@ test("a storage failure is a 503 that names no internals", async () => {
 });
 
 test("creating a document validates every field and passes on clean values", async () => {
-  const record = { documentId: D, documentType: "identity_document", documentTypeLabel: "ID", classification: "RESTRICTED", title: "Passport", createdAt: version.createdAt, versions: [version], links: [] };
+  const record = { documentId: D, documentType: "identity_document", documentTypeLabel: "ID", classification: "RESTRICTED", title: "Passport", createdAt: version.createdAt, currentVersion: null, latestVersion: version, versions: [version], links: [] };
   await withApp(async ({ post, calls }) => {
     const bad = [
       [{ ...body, extra: 1 }, "extra"], [{ ...body, title: " " }, "title"], [{ ...body, title: "a\u202eb" }, "title"],
@@ -205,4 +211,131 @@ test("settings: off by default, and never half on", () => {
   }
   assert.throws(() => read({ ...env, TOVARYN_DOCUMENT_STORE_ENDPOINT: "http://storage:7070" }, readFile), /HTTPS/);
   assert.throws(() => read({ ...env, TOVARYN_DOCUMENT_KEYS_FILE: "secret" }, readFile), (error) => !error.message.includes("test-only"));
+});
+
+const ONE = `/api/v1/tenants/${T}/documents/${D}`;
+const LINK = { linkId: V, linkedType: "CASE", linkedId: D, addedBySubject: "staff-1", addedAt: version.createdAt, removedAt: null };
+const summary = {
+  documentId: D, documentType: "letter", documentTypeLabel: "Letter", classification: "CONFIDENTIAL", title: "Letter",
+  createdAt: version.createdAt, currentVersion: null, latestVersion: version
+};
+const json = (payload, headers = {}) => ({ headers: { "content-type": "application/json", "idempotency-key": "key-12345678", ...headers }, body: JSON.stringify(payload) });
+const fetchFile = async (port, path, init = {}) => {
+  const res = await fetch(`http://127.0.0.1:${port}${path}`, { headers: { authorization: "Bearer x" }, ...init });
+  return { status: res.status, headers: res.headers, bytes: Buffer.from(await res.arrayBuffer()) };
+};
+
+test("each action needs its own permission", async () => {
+  const actions = [
+    ["GET", `/api/v1/tenants/${T}/documents`, "view"], ["GET", ONE, "view"], ["GET", CONTENT, "view"], ["POST", `${ONE}/versions`, "upload"],
+    ["POST", `${ONE}/versions/${V}/verify`, "verify"], ["POST", `${ONE}/versions/${V}/reject`, "verify"],
+    ["POST", `${ONE}/links`, "link"], ["POST", `${ONE}/links/${V}/remove`, "link"]
+  ];
+  const allowed = { operations_officer: ["view", "upload", "link"], operations_manager: ["view", "upload", "link", "verify"], compliance_officer: ["view", "verify"] };
+  for (const [role, can] of Object.entries(allowed)) {
+    await withApp(async ({ send, calls }) => {
+      for (const [method, path, permission] of actions) {
+        const before = calls.length;
+        const status = (await send(method, path, method === "POST" ? json({ wrong: 1 }) : { })).status;
+        if (can.includes(permission)) assert.notEqual(status, 403, `${role} ${path}`);
+        else assert.deepEqual([status, calls.length], [403, before], `${role} ${path}`);
+      }
+    }, { role: `staff.${role}`, service: { list: async () => ({ ok: true, value: { items: [], nextCursor: null } }), readContent: async () => ({ ok: false, error: { code: "not_found", message: "" } }) } });
+  }
+});
+
+test("a download is an attachment that cannot run, named for what it really is", async () => {
+  const name = 'Zo\u00eb "id"\'s.exe';
+  await withApp(async ({ port, calls }) => {
+    const res = await fetchFile(port, CONTENT);
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.bytes, PDF);
+    const header = (key) => res.headers.get(key);
+    assert.equal(header("content-disposition"), `attachment; filename="Zo_ _id_'s.exe.pdf"; filename*=UTF-8''Zo%C3%AB%20%22id%22%27s.exe.pdf`);
+    assert.deepEqual([header("content-type"), header("content-length"), header("x-content-type-options"), header("cache-control"), header("etag")], ["application/pdf", String(PDF.length), "nosniff", "no-store", null]);
+    assert.match(header("content-security-policy"), /default-src 'none'; sandbox/);
+    assert.deepEqual(calls[0].slice(2, 5), [T, D, V]);
+  }, { service: { readContent: async () => ({ ok: true, value: { bytes: PDF, mediaType: "application/pdf", originalName: name } }) } });
+});
+
+test("download refusals are plain errors with no file", async () => {
+  for (const [code, status, wire] of [["not_found", 404, "BANKOS_DOCUMENT_NOT_FOUND"], ["restricted", 403, "BANKOS_AUTH_PERMISSION_DENIED"], ["invalid_state", 409, "BANKOS_INVALID_STATE"], ["file_unreadable", 503, "BANKOS_DOCUMENT_UNREADABLE"]]) {
+    const logs = [];
+    await withApp(async ({ send }) => {
+      const res = await send("GET", CONTENT);
+      assert.deepEqual([res.status, res.json.error.code, res.headers.get("content-disposition")], [status, wire, null]);
+    }, { logs, service: { readContent: async () => ({ ok: false, error: { code, message: "no" } }) } });
+    assert.equal(logs.some(([event, fields]) => event === "document_alert" && fields.alert === "file_not_opened"), code === "file_unreadable");
+  }
+  await withApp(async ({ send }) => assert.equal((await send("GET", CONTENT)).status, 503), { service: { readContent: async () => { throw new DocumentStoreError("unavailable", "down"); } } });
+});
+
+test("only four files are opened at once, and the places are given back", async () => {
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  let started = 0;
+  await withApp(async ({ port }) => {
+    const four = [1, 2, 3, 4].map(() => fetchFile(port, CONTENT));
+    while (started < 4) await new Promise((resolve) => setTimeout(resolve, 5));
+    const fifth = await fetchFile(port, CONTENT);
+    assert.deepEqual([fifth.status, fifth.headers.get("retry-after")], [429, "5"]);
+    release();
+    assert.deepEqual((await Promise.all(four)).map((res) => res.status), [200, 200, 200, 200]);
+    assert.equal((await fetchFile(port, CONTENT)).status, 200);
+  }, { service: { readContent: async () => { started += 1; await gate; return { ok: true, value: { bytes: PDF, mediaType: "application/pdf", originalName: "a.pdf" } }; } } });
+});
+
+test("lists and single documents match the published contract", async () => {
+  await withApp(async ({ send, calls }) => {
+    const list = await send("GET", `/api/v1/tenants/${T}/documents?linked_type=CASE&linked_id=${D.toUpperCase()}&check_state=VERIFIED&expires_before=2027-01-01&limit=5`);
+    matches(list.json, "DocumentPage");
+    matches(list.json.items[0], "DocumentSummary");
+    assert.deepEqual(calls[0][3], { link: { linkedType: "CASE", linkedId: D }, documentType: null, checkState: "VERIFIED", expiresBefore: "2027-01-01", limit: 5, cursor: null });
+    const next = await send("GET", `/api/v1/tenants/${T}/documents?cursor=${list.json.next_cursor}`);
+    assert.equal(next.status, 200);
+    assert.deepEqual(calls[1][3].cursor, { at: version.createdAt, id: D });
+    const one = await send("GET", ONE);
+    matches(one.json, "Document");
+    matches(one.json.versions[0], "DocumentVersion");
+    assert.deepEqual(one.json.versions[0].same_file_as, []);
+    matches(one.json.links[0], "DocumentLink");
+  }, { service: {
+    list: async () => ({ ok: true, value: { items: [summary], nextCursor: { at: version.createdAt, id: D } } }),
+    get: async () => ({ ...summary, versions: [{ ...version, sameFileAs: [] }], links: [LINK] })
+  } });
+});
+
+test("bad questions are refused before anything is looked up", async () => {
+  await withApp(async ({ send, calls }) => {
+    for (const query of ["linked_type=CASE", "linked_id=1", "linked_type=FILE&linked_id=1", "check_state=OK", "expires_before=2027-02-30", "limit=0", "limit=201", "limit=x", "cursor=nope", "colour=red", "document_type=a&document_type=b"]) {
+      assert.equal((await send("GET", `/api/v1/tenants/${T}/documents?${query}`)).status, 400, query);
+    }
+    assert.equal((await send("GET", `/api/v1/tenants/${T}/documents/not-an-id`)).status, 404);
+    for (const [path, payload] of [
+      ["versions", {}], ["versions", { original_name: "a", expiry_date: "tomorrow" }], [`versions/${V}/reject`, {}], [`versions/${V}/reject`, { reason: "  " }],
+      [`versions/${V}/verify`, { note: 5 }], ["links", { linked_type: "CASE" }], ["links", { linked_type: "CASE", linked_id: "a b" }], [`links/${V}/remove`, { reason: "x".repeat(1001) }], ["links", [1]]
+    ]) assert.equal((await send("POST", `${ONE}/${path}`, json(payload))).status, 400, `${path} ${JSON.stringify(payload)}`);
+    assert.equal((await send("POST", `${ONE}/versions/nope/verify`, json({}))).status, 404);
+    assert.equal((await send("POST", `${ONE}/versions/${V}/verify`, { headers: { "content-type": "application/json" }, body: "{}" })).json.error.code, "BANKOS_IDEMPOTENCY_KEY_REQUIRED");
+    assert.deepEqual(calls, []);
+  }, { role: "staff.platform_administrator" });
+});
+
+test("changes pass on exactly what was asked, and conflicts are named", async () => {
+  await withApp(async ({ send, calls }) => {
+    assert.equal((await send("POST", `${ONE}/versions/${V}/verify`, json({ note: " Seen " }))).status, 200);
+    assert.deepEqual(calls.at(-1)[5], { state: "VERIFIED", reason: "Seen" });
+    assert.equal((await send("POST", `${ONE}/versions`, json({ original_name: "../b.pdf" }))).status, 201);
+    assert.deepEqual(calls.at(-1)[4], { originalName: "b.pdf", issueDate: null, expiryDate: null });
+    const linked = await send("POST", `${ONE}/links`, json({ linked_type: "REQUEST", linked_id: D.toUpperCase() }));
+    assert.equal(linked.status, 201);
+    assert.deepEqual(calls.at(-1)[4], { linkedType: "REQUEST", linkedId: D });
+    matches(linked.json, "DocumentLink");
+    const [a, b] = [calls.at(-1)[5].fingerprint, (await send("POST", `${ONE.replace(D, V)}/links`, json({ linked_type: "REQUEST", linked_id: D.toUpperCase() })), calls.at(-1)[5].fingerprint)];
+    assert.notEqual(a, b, "the same key for another document is a different request");
+    assert.equal((await send("POST", `${ONE}/versions/${V}/reject`, json({ reason: "Blurred" }))).json.error.code, "BANKOS_DOCUMENT_OWN_UPLOAD");
+  }, { role: "staff.platform_administrator", service: {
+    link: async () => ({ ok: true, value: LINK, replayed: false }),
+    decide: async (...args) => (args[4].state === "REJECTED" ? { ok: false, error: { code: "own_upload", message: "no" } } : { ok: true, value: version, replayed: false })
+  } });
 });

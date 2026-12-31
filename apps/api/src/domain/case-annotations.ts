@@ -34,8 +34,10 @@ export interface AddCaseCommentRequest {
 }
 
 export interface AddCaseEvidenceRequest {
-  /** The Enterprise Document platform's document id. Opaque to TOVARYN. */
+  /** A typed reference to a paper kept elsewhere. For a TOVARYN document, its version id. */
   documentReference: string;
+  /** One exact version of a TOVARYN document (W4.3), so a later replacement changes nothing here. */
+  documentVersionId?: string;
   title: string;
   note?: string | null;
 }
@@ -68,6 +70,8 @@ export interface CaseEvidence {
   tenantId: string;
   caseId: string;
   documentReference: string;
+  documentId: string | null;
+  documentVersionId: string | null;
   title: string;
   note: string | null;
   addedBySubject: string;
