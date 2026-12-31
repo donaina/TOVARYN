@@ -163,7 +163,9 @@ test("returns zero counts when there are no cases or requests", async () => {
       });
       assert.deepEqual(body.cases.by_sla_state, {
         ON_TRACK: 0,
+        WARNING: 0,
         BREACHED: 0,
+        PAUSED: 0,
         COMPLETED: 0,
         null: 0
       });

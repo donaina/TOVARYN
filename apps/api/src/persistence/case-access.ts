@@ -10,7 +10,7 @@ import type { Pool } from "pg";
 import { hasPermission, tenantAllowed } from "../auth/authorize.js";
 import type { Principal } from "../auth/model.js";
 import { actorTypeForIdentityKind } from "../domain/audit.js";
-import type { CaseStatus } from "../domain/case.js";
+import type { CaseServiceError, CaseStatus } from "../domain/case.js";
 import { recordAuditEvent } from "./audit-store.js";
 import { CaseRuleError, type CaseQueryable } from "./case-support.js";
 
@@ -55,25 +55,35 @@ export interface CaseAccess {
   tenantId: string;
   status: CaseStatus;
   restricted: boolean;
+  assigneeSubject: string | null;
+  teamId: string | null;
   visible: boolean;
 }
 
-/** `lock` keeps the case as it is until the caller's transaction ends. */
+/**
+ * `lock` keeps the case as it is until the caller's transaction ends. "alone" also
+ * makes others who add to it wait, for rules that count what is there.
+ */
 export async function readCaseAccess(
-  db: CaseQueryable, principal: Principal, tenantId: string, caseId: string, lock = false
+  db: CaseQueryable, principal: Principal, tenantId: string, caseId: string, lock: boolean | "alone" = false
 ): Promise<CaseAccess | null> {
   const values: unknown[] = [];
   const bind = binder(values);
   const { rows } = await db.query(
-    `SELECT c.tenant_id, c.status, c.restricted, c.visible
+    `SELECT c.tenant_id, c.status, c.restricted, c.assignee_subject, c.team_id, c.visible
        FROM ${casesFor(principal, tenantId, bind)} c
-      WHERE c.id = ${bind(caseId)}${lock ? " FOR SHARE OF c" : ""}`,
+      WHERE c.id = ${bind(caseId)}${lock === "alone" ? " FOR NO KEY UPDATE OF c" : lock ? " FOR SHARE OF c" : ""}`,
     values
   );
-  const row = rows[0] as { tenant_id: string; status: string; restricted: boolean; visible: boolean } | undefined;
+  const row = rows[0] as {
+    tenant_id: string; status: string; restricted: boolean; assignee_subject: string | null; team_id: string | null; visible: boolean;
+  } | undefined;
   return row === undefined
     ? null
-    : { tenantId: row.tenant_id, status: row.status as CaseStatus, restricted: row.restricted, visible: row.visible };
+    : {
+        tenantId: row.tenant_id, status: row.status as CaseStatus, restricted: row.restricted,
+        assigneeSubject: row.assignee_subject, teamId: row.team_id, visible: row.visible
+      };
 }
 
 export async function canSeeCase(db: CaseQueryable, principal: Principal, tenantId: string, caseId: string): Promise<boolean> {
@@ -83,10 +93,13 @@ export async function canSeeCase(db: CaseQueryable, principal: Principal, tenant
 /** Looks the same as a missing case. `restricted` is for the audit trail only. */
 export class HiddenCaseError extends CaseRuleError {
   readonly restricted: boolean;
+  /** Set when it is another case than the one being worked on. */
+  readonly caseId: string | null;
 
-  constructor(hidesRestricted: boolean) {
-    super({ code: "not_found", message: "The requested case was not found." });
+  constructor(hidesRestricted: boolean, other?: { caseId: string; detail: CaseServiceError }) {
+    super(other?.detail ?? { code: "not_found", message: "The requested case was not found." });
     this.restricted = hidesRestricted;
+    this.caseId = other?.caseId ?? null;
     this.name = "HiddenCaseError";
   }
 }

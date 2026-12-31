@@ -1,5 +1,31 @@
 # TOVARYN API Changelog
 
+## mvp-read-and-status 0.20.0-draft — 2027-01-01
+
+Cases, step 3: deadlines, tasks, linked records and the history (issue #209).
+
+Added:
+
+- `POST .../cases/{caseId}/deadline`, behind the new permission `case.deadline` (managers).
+- `GET` and `POST .../tasks`, and `POST .../tasks/{taskId}/finish`.
+- `GET` and `POST .../links`, and `POST .../links/{linkId}/remove`.
+- `GET .../timeline`: everything that happened to a case, newest first.
+- `POST .../case-search`: cases linked to an account or transaction reference. It takes no key.
+- `first_due_at`, `paused_at` and `completed_late` on a case; `due_hours` on a case type.
+- Deadline states `WARNING` and `PAUSED`, also in the dashboard counts.
+- Comment purposes `DEADLINE_MOVED` and `RESOLVED`. Resolving now also keeps its note as a comment.
+- Errors `BANKOS_CASE_DEADLINE_FIXED`, `BANKOS_CASE_TASK_NOT_FOUND` and `BANKOS_CASE_LINK_NOT_FOUND`.
+
+Changed:
+
+- `sla_due_at` is refused when the case type sets its own deadline.
+- `late` leaves out cases whose deadline is paused.
+
+Fixed:
+
+- Opening a case with `request_id` could take a request away from another case, or link one from
+  a branch the caller cannot see. It now answers `409` or `404`.
+
 ## mvp-read-and-status 0.19.0-draft — 2027-01-01
 
 Cases, step 2: teams, taking a case, priority, escalation and list filters (issue #207).

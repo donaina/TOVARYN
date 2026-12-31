@@ -100,6 +100,8 @@ const APPEND_ONLY_TABLES = [
   "case_type",
   "staff_team",
   "staff_team_member",
+  "case_task",
+  "case_link",
   "case_comment",
   "case_evidence",
   "document",

@@ -143,6 +143,10 @@ Migrations after the baseline:
   team and latest escalation of a case; where each case type escalates to; and indexes for
   the case list, a team's list and deadline order (W5.2). Existing cases have no team.
 
+- `0024_case_deadlines_tasks_links.sql` — each case type's deadline, warning and pause, with no
+  period supplied; a case's first deadline, which cannot change; and tasks and linked records,
+  which are finished or removed but never deleted (W5.3).
+
 `external_links` and CBA-owned field mapping are deliberately **absent** — they are
 CBA-derived (B05b) and wait for the B03 contract probes. See
 `docs/09-Implementation/22-CBA_Independent_Build_Sequence.md`.

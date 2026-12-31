@@ -447,10 +447,14 @@ difference is not mistaken for the intended end state:
 | — | `sla_due_at`, `resolved_at`, `updated_at`, `version` | Policy-supplied SLA, resolution time and the optimistic lock. |
 | — | `branch_code`, `kind`, `restricted` | W5.1. Decide who can see the case. The lists are `branch` and `case_type`, loaded per institution. |
 | — | `team_id`, `escalated_at` | W5.2. The team whose list the case waits in, and its latest escalation. Teams are `staff_team` and `staff_team_member`, loaded per institution. |
+| — | `first_due_at`, `paused_at`, `warning_hours`, `pause_allowed` | W5.3. The deadline rules are copied from `case_type` when the case opens. |
+| `CaseTask` | `case_task` | W5.3. Finished once, never deleted. |
+| `CaseAssociation` | `case_link` | W5.3. Another case, or an account or transaction reference typed by staff. Requests use `operational_request.case_id`; documents use `document_link`. |
+| `CaseTimelineEntry` | *(no table)* | W5.3. Read from `audit_event`, with text from comments, evidence and tasks. |
 | `CaseAssignment` | *(not modelled)* | Reassignment is an audited field change, not a separate entity, in B25a. |
 | `CaseComment` | `case_comment` | B25b. Internal only (`visibility = INTERNAL`); append-only. Customer-facing communication is B27. |
 | Evidence association (BANKOS-CASE-180/181) | `case_evidence` | B25b. A governed document reference with a title and note, unique per case. TOVARYN stores no bytes; both annotation tables reject `UPDATE`/`DELETE`/`TRUNCATE`. |
-| `CaseTask`, `CaseTimelineEntry`, `CaseAssociation`, `ComplaintDetails`, `CaseResolution` | *(not modelled)* | Later tickets. The timeline is projected from `audit_event`; request links use the existing `operational_request.case_id`; a general association model is deferred. |
+| `ComplaintDetails`, `CaseResolution` | *(not modelled)* | W5.4. |
 
 ---
 

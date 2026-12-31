@@ -81,7 +81,9 @@ accepted its [design](../11-Build-Packs/case-management/r1/README.md) for made-u
 2026-12-31. Step 1 of 5, who can see a case, is written (#205): branches, case types, restricted
 cases, their documents and the status event. No lists are loaded anywhere, so cases still
 work as before. Step 2 (#207) adds teams, taking a case, priority, escalation, list filters and
-deadline order, in the API. The buttons and filters for steps 1 and 2 come with step 5.
+deadline order, in the API. Step 3 (#209) adds deadlines per case type, tasks, linked records,
+search by reference and the history, in the API. The buttons and filters for steps 1 to 3 come
+with step 5.
 
 Document management came first. The owner accepted its design for
 made-up data on 2026-12-30: [ADR-0009](../../adr/ADR-0009-document-storage.md) and the

@@ -1,5 +1,16 @@
 # TOVARYN Database Changelog
 
+## 0024_case_deadlines_tasks_links — 2027-01-01
+
+Issue #209. Additive: `case_task` and `case_link`; `due_hours`, `warning_hours` and
+`pause_allowed` on `case_type`; `warning_hours`, `pause_allowed`, `first_due_at` and `paused_at` on
+`case_record`, with a `(tenant_id, id)` key; and the comment purpose `RESOLVED`. The present
+deadline of each case becomes its first. No type gets a period. Building the key blocks changes to
+cases for a moment.
+
+The previous release runs on it, and ignores tasks, links and type deadlines. It cannot move on a
+case whose deadline is paused. Once a type allows pausing, fix forward instead of rolling back.
+
 ## 0023_case_teams — 2027-01-01
 
 Issue #207. Additive: `staff_team`, `staff_team_member`, `case_type.escalation_team_id`,

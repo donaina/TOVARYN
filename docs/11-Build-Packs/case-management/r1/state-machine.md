@@ -66,7 +66,15 @@ Worked out when read, so it is never out of date.
 
 `OPEN` to `DONE` or `CANCELLED`, both final. Cancelling needs a reason, and cancelling a
 required task needs `case.close`, so the person working a case cannot clear their own
-closing rules. No new tasks once the case is resolved.
+closing rules. No new tasks once the case is resolved. The rule that an open required task blocks
+closing comes with the other closing rules, in step 4. At most 50 open tasks.
+
+## Linked records
+
+Another case, or an account or transaction reference, at most 50. A linked case shows on both.
+Nothing can be linked or removed from a closed case, but an open case can link to a closed one.
+Anything that looks like a card number is refused. By chance, about one in ten account numbers
+with 13 to 19 digits and a first digit from 2 to 6 looks like one too, and cannot be linked.
 
 ## Complaints
 

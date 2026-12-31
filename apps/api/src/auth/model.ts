@@ -30,6 +30,7 @@ export const PERMISSIONS = [
   "case.evidence",
   "case.assign",
   "case.take",
+  "case.deadline",
   "case.close",
   "case.view_restricted",
   "case.all_branches",
@@ -72,7 +73,7 @@ export type Permission = (typeof PERMISSIONS)[number];
  */
 export const PROVISIONAL_ROLES = {
   "staff.operations_officer": ["case.view", "case.create", "case.take", "case.update", "case.comment", "case.evidence", "request.view", "request.create", "notification.view", "notification.send", "customer.read", "staff.view", "metrics.view", "document.view", "document.upload", "document.link"],
-  "staff.operations_manager": ["case.view", "case.assign", "case.take", "case.update", "case.comment", "case.evidence", "case.close", "case.view_restricted", "workflow.approve", "request.view", "request.assign", "customer.read", "operation.view", "operation.enquire", "operation.resolve", "notification.view", "notification.send", "staff.view", "metrics.view", "document.view", "document.view_restricted", "document.upload", "document.link", "document.verify"],
+  "staff.operations_manager": ["case.view", "case.assign", "case.take", "case.deadline", "case.update", "case.comment", "case.evidence", "case.close", "case.view_restricted", "workflow.approve", "request.view", "request.assign", "customer.read", "operation.view", "operation.enquire", "operation.resolve", "notification.view", "notification.send", "staff.view", "metrics.view", "document.view", "document.view_restricted", "document.upload", "document.link", "document.verify"],
   "staff.compliance_officer": ["case.view", "case.comment", "case.evidence", "case.view_restricted", "document.view", "document.view_restricted", "document.verify", "audit.view", "notification.view", "staff.view", "metrics.view"],
   // Given beside another role. It widens where that role applies and adds no action.
   "staff.all_branches": ["case.all_branches"],

@@ -22,7 +22,7 @@ import type { Express, Request, RequestHandler } from "express";
 import { principalOf, protect } from "../auth/middleware.js";
 import type { TokenVerifier } from "../auth/verify.js";
 import type { CaseService, CaseView } from "../domain/case.js";
-import { caseAgeMs, caseSlaState } from "../domain/case.js";
+import { CASE_SLA_STATES, caseAgeMs, caseSlaState } from "../domain/case.js";
 import type { RequestReadStore } from "../domain/request-read.js";
 import { REQUEST_PAGE_LIMIT_MAX } from "../domain/request-read.js";
 import { REQUEST_WORKFLOW_STATUSES } from "../domain/request-workflow.js";
@@ -43,8 +43,6 @@ const CASE_STATUSES = [
   "RESOLVED",
   "CLOSED"
 ] as const;
-
-const SLA_STATES = ["ON_TRACK", "BREACHED", "COMPLETED"] as const;
 
 const AGE_BUCKETS = ["0_24h", "1_7d", "7d_plus"] as const;
 
@@ -155,7 +153,7 @@ export function mountDashboardRoutes(app: Express, options: DashboardRoutesOptio
       }
 
       const byStatus = zeroRecord(CASE_STATUSES);
-      const bySlaState = zeroRecord([...SLA_STATES, "null"]);
+      const bySlaState = zeroRecord([...CASE_SLA_STATES, "null"]);
       const byAgeBucket = zeroRecord(AGE_BUCKETS);
 
       for (const view of cases) {

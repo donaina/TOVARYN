@@ -30,7 +30,7 @@ export const COMMENT_VISIBILITIES = ["INTERNAL"] as const;
 export type CommentVisibility = (typeof COMMENT_VISIBILITIES)[number];
 
 /** Why an internal comment was written: by hand, or as the reason for a command (W5). */
-export const COMMENT_PURPOSES = ["COMMENT", "ESCALATED", "DEADLINE_MOVED", "BRANCH_MOVED", "SENT_BACK", "REOPENED"] as const;
+export const COMMENT_PURPOSES = ["COMMENT", "ESCALATED", "DEADLINE_MOVED", "BRANCH_MOVED", "SENT_BACK", "REOPENED", "RESOLVED"] as const;
 export type CommentPurpose = (typeof COMMENT_PURPOSES)[number];
 
 export interface AddCaseCommentRequest {

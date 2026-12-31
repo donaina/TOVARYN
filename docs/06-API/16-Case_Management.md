@@ -18,7 +18,7 @@ the API surface for the MVP part of
 `docs/03-Modules/Case_and_Complaint_Management_PRD.md` §5–§11 and §25, over the
 storage defined in `docs/07-Database/03-Logical_Data_Model.md` §23–§25.
 
-It does **not** define complaints, tasks, resolution approval or reporting. Internal comments and evidence references are implemented by B25b
+It does **not** define complaints, resolution approval or reporting. Internal comments and evidence references are implemented by B25b
 and defined in `17-Case_Annotations.md`; customer-facing communication remains
 behind B27.
 
@@ -44,8 +44,6 @@ Deliberately absent, with the reason:
 | Per-type lifecycle configuration | BANKOS-CASE-110 says the lifecycle is configurable; configuration is a product feature of its own. The MVP uses one fixed graph. |
 | Customer-facing comments | Internal comments and evidence references are implemented by B25b (`17-Case_Annotations.md`). The governed send path is B27 (BANKOS-CASE-161). |
 | Severity and automatic escalation | Only `priority` is recorded, and only a person escalates (§5.9). |
-| SLA warning and pause | Warning needs a policy threshold and pause needs a pause rule. Only On track / Breached / Completed are derived. |
-| General case associations | The request link uses the existing `operational_request.case_id`; a general association model is deferred. |
 | Resolution approval | BANKOS-CASE-220, via the Workflow module. |
 | Timeline | It can be projected from append-only `audit_event`; duplicating it would create a second history. |
 
@@ -108,7 +106,8 @@ token, a tenant match, and one capability:
 | read / list | `case.view` |
 | assign to a person or team, move to another branch | `case.assign` |
 | take | `case.take` |
-| non-close transition, priority, escalate | `case.update` |
+| non-close transition, priority, escalate, tasks, linked records | `case.update` |
+| move the deadline | `case.deadline` |
 | close | `case.close` |
 | reopen | `case.close` |
 
@@ -168,7 +167,9 @@ All paths are under `/api/v1/tenants/{tenantId}/cases`.
   (`GET /branches`). With one, it is filled in.
 - `priority` defaults to `NORMAL`.
 - `customer_reference` is a CBA-side reference, never authoritative.
-- `sla_due_at` is institutional policy. The platform never defaults a duration.
+- The deadline comes from the case type, if the institution gave it one (`due_hours` in
+  `GET /case-types`), and then `sla_due_at` is refused. Otherwise it may be sent. The platform
+  never supplies a duration.
 - `request_id` links an existing TOVARYN request at creation. The link is stored
   on `operational_request.case_id`. A missing request fails the whole creation.
 
@@ -186,7 +187,8 @@ Someone who opens a restricted case and may not see it gets only
 - Newest first, keyset paginated by `(opened_at, id)`. `limit` is 1–200, default
   50.
 - `team_id` is a team's ID, or `mine` for every team the caller is in. `unassigned`, `late` and
-  `escalated` accept only `true`. `late` means past its deadline and neither resolved nor closed.
+  `escalated` accept only `true`. `late` means past its deadline and neither resolved, closed
+  nor paused.
 - `order=deadline` lists the soonest deadline first and cases without one last. It leaves out
   resolved and closed cases. A cursor works only with the order it came from.
 - The effective query is echoed in `page.filters`, so an empty page is
@@ -262,6 +264,61 @@ comment with purpose `ESCALATED`. It can be repeated. Nobody is notified.
 
 Taking, giving to a team, priority and escalating are refused once a case is resolved or closed.
 
+### 5.10 Move the deadline
+
+`POST .../cases/{caseId}/deadline` with
+`{ "due_at": "2027-02-01T09:00:00.000Z", "reason": "Customer agreed", "expected_version": 3 }`
+
+Needs `case.deadline`. The time must be in the future. `first_due_at` keeps the first deadline.
+The reason is kept as an internal comment with purpose `DEADLINE_MOVED`. Refused with
+`409 BANKOS_CASE_DEADLINE_FIXED` while paused, resolved or closed.
+
+### 5.11 Tasks
+
+`GET .../cases/{caseId}/tasks`, oldest first, finished ones included.
+
+`POST .../tasks` with `{ "title": "Check the fee", "required": true, "assignee_subject": "user:staff-2", "due_at": "…" }`;
+the last two are optional. At most 50 open tasks, and none once the case is resolved. On a
+restricted case, only the assigned person or a current member of its team can be given one.
+Nobody is notified. `required` does not block closing yet (W5.4).
+
+`POST .../tasks/{taskId}/finish` with `{ "outcome": "DONE" }`, or
+`{ "outcome": "CANCELLED", "reason": "…" }`. For holders of `case.update` and the task's own
+person. Cancelling a required task also needs `case.close`. It cannot be undone.
+
+### 5.12 Linked records
+
+`GET .../cases/{caseId}/links`, oldest first.
+
+`POST .../links` with `{ "linked_type": "CASE", "reference": "<case id>" }`, or `ACCOUNT` or
+`TRANSACTION` with a reference typed by staff, which is never checked against the core banking
+system. Anything that looks like a card number is refused. A linked case shows on both cases;
+one the caller cannot see is left out, and linking to it answers `404`. Nothing is merged.
+
+`POST .../links/{linkId}/remove` takes it off, from both cases. The record of it is kept.
+
+### 5.13 Find cases by reference
+
+`POST /api/v1/tenants/{tenantId}/case-search` with
+`{ "linked_type": "ACCOUNT", "reference": "0123456789", "cursor": null }`
+
+Exact match, newest first, 50 a page, only cases the caller can see. It is a POST so that
+references stay out of addresses and logs. It changes nothing and needs no `Idempotency-Key`.
+
+### 5.14 History
+
+`GET .../cases/{caseId}/timeline`, newest first.
+
+```json
+{ "id": "…", "action": "case.deadline_moved", "at": "…", "actor_subject": "user:staff-2",
+  "before": { "status": "NEW", "sla_due_at": "…" }, "after": { "status": "NEW", "sla_due_at": "…" },
+  "text": "Customer agreed", "about": null }
+```
+
+Read from the audit trail, with text from the case itself, so nothing is kept twice. Links to
+a case the caller cannot see are left out. Events recorded before this release have no text.
+Openings of a restricted case are in the audit trail only.
+
 ---
 
 ## 6. Response
@@ -282,7 +339,10 @@ Taking, giving to a team, priority and escalating are refused once a case is res
   "opened_at": "2026-10-19T10:00:00.000Z",
   "updated_at": "2026-10-19T12:00:00.000Z",
   "sla_due_at": "2026-10-20T10:00:00.000Z",
+  "first_due_at": "2026-10-20T10:00:00.000Z",
+  "paused_at": null,
   "sla_state": "ON_TRACK",
+  "completed_late": null,
   "age_ms": 7200000,
   "resolved_at": null,
   "closed_at": null,
@@ -297,8 +357,13 @@ Taking, giving to a team, priority and escalating are refused once a case is res
 ### 6.1 SLA and age
 
 - `age_ms` is milliseconds since `opened_at`.
-- `sla_state` is `ON_TRACK`, `BREACHED` or `COMPLETED`, or `null` when no SLA
-  policy applied.
+- `sla_state` is `null` when the case has no deadline. Otherwise it is worked out when read:
+  `ON_TRACK`; `WARNING` within the type's warning hours; `BREACHED` at or after the deadline;
+  `PAUSED`; or `COMPLETED`, with `completed_late` saying whether it was late.
+- Where the type allows it, the deadline stops while the case is `PENDING_EXTERNAL_INPUT`, and
+  moves by the time waited when that ends. A case that is already late does not stop.
+- Warning, pause and length are copied when the case opens. A later policy moves no open case.
+- A reopened case keeps its old deadline, so it may be late at once.
 - `COMPLETED` covers `RESOLVED` and `CLOSED`, even if the clock is past due.
 - These fields are **informational** (BANKOS-CASE-151). Nothing is escalated,
   notified or transitioned from them (BANKOS-CASE-152 needs a control design).
@@ -344,6 +409,9 @@ transaction** as the case change
 | take | `case.taken` |
 | priority | `case.priority_changed` |
 | escalate | `case.escalated` |
+| move the deadline | `case.deadline_moved` |
+| tasks | `case.task_added`, `case.task_done`, `case.task_cancelled` |
+| linked records | `case.link_added`, `case.link_removed`, on both cases when it is a case |
 | any other transition | `case.status_changed` |
 | resolve | `case.resolved` |
 | close | `case.closed` |
@@ -354,7 +422,9 @@ Each event records the tenant, the actor (`Principal.subject`), the case as
 `resource_type = CASE`, the before/after status and assignee, what else the
 command changed, and the reassignment flag. A reason is recorded only as given. If the audit write fails, the case mutation fails with it.
 
-Opening a **restricted** case, its comments or its evidence writes `case.restricted_access`
+Titles, references and other text are never recorded, only IDs.
+
+Opening a **restricted** case or any part of it writes `case.restricted_access`
 before the answer is sent; if it cannot be written, nothing is shown. A refused attempt is
 recorded as `DENIED`. Other reads are not audited.
 
@@ -392,9 +462,12 @@ job (the same split as B13a/B13b).
 | `BANKOS_CASE_BRANCH_NOT_ALLOWED` | 403 | The caller has no branch, or named one that is not theirs |
 | `BANKOS_CASE_ALREADY_TAKEN` | 409 | Taking a case someone has |
 | `BANKOS_CASE_NOT_YOUR_TEAM` | 403 | Taking a case that waits for another team |
-| `BANKOS_REQUEST_NOT_FOUND` | 404 | The request to link does not exist |
+| `BANKOS_CASE_DEADLINE_FIXED` | 409 | Moving a deadline that is paused, or on a resolved or closed case |
+| `BANKOS_CASE_TASK_NOT_FOUND` | 404 | No such task on this case |
+| `BANKOS_CASE_LINK_NOT_FOUND` | 404 | No such linked record on this case, or it is a case the caller cannot see |
+| `BANKOS_REQUEST_NOT_FOUND` | 404 | The request to link does not exist, or the caller cannot see it |
 | `BANKOS_RESOURCE_VERSION_CONFLICT` | 409 | Stale `expected_version` |
-| `BANKOS_INVALID_STATE` | 409 | Illegal transition, reopen of a non-closed case, in-progress or unknown keyed request |
+| `BANKOS_INVALID_STATE` | 409 | Illegal transition, reopen of a non-closed case, in-progress or unknown keyed request, finished task, record already linked, request already linked to a case, or a limit reached |
 | `BANKOS_CASE_RESOLUTION_REQUIRED` | 409 | Resolving without a note |
 | `BANKOS_CASE_EVIDENCE_DUPLICATE` | 409 | The document is already attached to this case (B25b) |
 | `BANKOS_IDEMPOTENCY_KEY_REUSED` | 409 | Same key, different payload |
@@ -414,7 +487,9 @@ job (the same split as B13a/B13b).
 - Schema: `db/migrations/0007_case_lifecycle.sql`,
   `db/migrations/0008_idempotency_response_reference.sql` and
   `db/migrations/0009_case_annotations.sql`; `0022_case_visibility.sql` (W5.1);
-  `0023_case_teams.sql` (W5.2).
+  `0023_case_teams.sql` (W5.2); `0024_case_deadlines_tasks_links.sql` (W5.3).
+- Tasks and linked records: `apps/api/src/domain/case-work.ts`, `case-work-store.ts` and
+  `case-work-routes.ts`. History: `case-history-store.ts`.
 - Lists: `apps/api/src/persistence/case-list-store.ts`.
 - Contract: `schemas/openapi/mvp-read-and-status.openapi.json` (`0.6.0-draft`).
 - The domain works in identity-provider subjects; the store translates to
@@ -430,12 +505,13 @@ job (the same split as B13a/B13b).
 2. **No document upload or verification** — B25b stores governed references; the
    Enterprise Document platform owns bytes and integrity.
 3. **No screen to load branches, case types and teams** — an operator loads them; the runbook is W5.5.
-4. **No screen for teams, taking, priority, escalating or the new filters** — W5.5.
+4. **No screen for teams, taking, priority, escalating, moving a deadline, tasks, linked records,
+   search, the history or the new filters** — W5.5.
 5. **No `PENDING_APPROVAL` or resolution approval** — needs the Workflow module
    and a reviewed closure policy (BANKOS-CASE-220).
-6. **No severity, automatic escalation, warning or pause** — deadlines are W5.3.
-7. **No general association model** — request links use the existing FK.
-8. **No case timeline** — project it from `audit_event` rather than duplicate it.
+6. **No severity or automatic escalation.**
+7. **An open required task does not block closing** — closing rules are W5.4.
+8. **An operator sets each type's deadline hours** — there is no screen for it.
 9. **No idempotency retention window** — decision D11/D15; `expires_at` is null.
 10. **Replay returns current state, not the original response body** — recorded
     above; revisit if a client needs byte-identical replay.

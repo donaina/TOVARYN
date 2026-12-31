@@ -189,6 +189,36 @@ test("a case shows its team, and that it was escalated and why", async () => {
   });
 });
 
+test("a case says when its deadline is near, paused, moved or was missed", async () => {
+  const due = new Date(Date.now() + 3_600_000).toISOString();
+  for (const [state, expected] of [
+    [{ slaDueAt: due, firstDueAt: due, warningHours: 4 }, ", soon"],
+    [{ slaDueAt: due, firstDueAt: due, pausedAt: AT, status: "PENDING_EXTERNAL_INPUT" }, ", paused while waiting"],
+    [{ slaDueAt: due, firstDueAt: AT }, ", first "],
+    [{ slaDueAt: AT, firstDueAt: AT, resolvedAt: due, status: "RESOLVED" }, ", resolved late"]
+  ]) {
+    await withPage(liveCase(state), async ({ see }) => { await see(expected); });
+  }
+});
+
+test("opening a case of a type with its own deadline says so, and sends none", async () => {
+  const { api, calls } = caseApi({ types: [
+    { code: "FEE", label: "Fee question", kind: "STANDARD", restricted: false, due_hours: null },
+    { code: "CARD", label: "Card problem", kind: "STANDARD", restricted: false, due_hours: 48 }
+  ] });
+  await withPage({ page: "cases/create", api }, async ({ fill, click, see, shows, el }) => {
+    await shows("button[type=submit]:not([disabled])");
+    await fill("#slaDueAt", "2027-03-01T09:00");
+    await fill("#caseType", "CARD");
+    await see("48 hours after opening");
+    assert.equal(el.querySelector("#slaDueAt"), null);
+    await fill("#summary", "Card does not work");
+    await click("Open case");
+    await see("Case opened");
+  });
+  assert.deepEqual([calls.create[0].request.caseType, calls.create[0].request.slaDueAt], ["CARD", undefined]);
+});
+
 test("no page carries a hard-coded institution id", async () => {
   const app = fileURLToPath(new URL("../../apps/web/app", import.meta.url));
   for (const file of await readdir(app, { recursive: true })) {

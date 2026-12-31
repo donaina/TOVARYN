@@ -26,6 +26,17 @@ import { authorize } from "../auth/authorize.js";
 import type { AuthorizationDecision } from "../auth/authorize.js";
 import type { Permission, Principal } from "../auth/model.js";
 import type {
+  AddCaseLinkRequest,
+  AddCaseTaskRequest,
+  CaseHistoryEntry,
+  CaseLink,
+  CasePart,
+  CasePartOutcome,
+  CaseTask,
+  FinishCaseTaskRequest,
+  ReferenceType
+} from "./case-work.js";
+import type {
   AddCaseCommentRequest,
   AddCaseEvidenceRequest,
   AnnotationQuery,
@@ -49,12 +60,8 @@ export type CaseStatus = (typeof CASE_STATUSES)[number];
 export const CASE_PRIORITIES = ["LOW", "NORMAL", "HIGH"] as const;
 export type CasePriority = (typeof CASE_PRIORITIES)[number];
 
-/**
- * BANKOS-CASE-151 names On track / Warning / Breached / Paused / Completed.
- * Only three are derivable without a policy threshold: Warning needs a warning
- * window and Paused needs a pause rule, so neither is invented here.
- */
-export const CASE_SLA_STATES = ["ON_TRACK", "BREACHED", "COMPLETED"] as const;
+/** BANKOS-CASE-151. Warning and Paused happen only where the case type's policy asks for them (W5.3). */
+export const CASE_SLA_STATES = ["ON_TRACK", "WARNING", "BREACHED", "PAUSED", "COMPLETED"] as const;
 export type CaseSlaState = (typeof CASE_SLA_STATES)[number];
 
 /**
@@ -133,8 +140,16 @@ export interface CaseState {
   openedBySubject: string;
   openedAt: string;
   updatedAt: string;
-  /** Policy-supplied. Null means no SLA policy applied to this case. */
+  /** The deadline now, or null for none. */
   slaDueAt: string | null;
+  /** The first deadline. Never changes, so moving one cannot hide a late case. */
+  firstDueAt: string | null;
+  /** Copied from the case type when opened, like `pauseAllowed`. */
+  warningHours: number | null;
+  /** Whether the deadline waits while the case waits for outside input. */
+  pauseAllowed: boolean;
+  /** When the deadline stopped, while it is stopped. */
+  pausedAt: string | null;
   resolvedAt: string | null;
   closedAt: string | null;
   /** Copied from the case type when opened (W5.1). */
@@ -156,6 +171,8 @@ export interface CreateCaseInput {
   customerReference?: string | null;
   /** Policy-supplied. The platform never defaults a due time. */
   slaDueAt?: string | null;
+  warningHours?: number | null;
+  pauseAllowed?: boolean;
   openedBySubject: string;
   kind?: CaseKind;
   restricted?: boolean;
@@ -202,6 +219,10 @@ export function createCase(input: CreateCaseInput): CaseState {
     openedAt: input.at,
     updatedAt: input.at,
     slaDueAt: input.slaDueAt ?? null,
+    firstDueAt: input.slaDueAt ?? null,
+    warningHours: input.warningHours ?? null,
+    pauseAllowed: input.pauseAllowed ?? false,
+    pausedAt: null,
     resolvedAt: null,
     closedAt: null,
     kind: input.kind ?? "STANDARD",
@@ -277,7 +298,18 @@ export interface MoveCaseBranchCommand {
   at: string;
 }
 
+export interface MoveCaseDeadlineCommand {
+  type: "deadline";
+  actor: string;
+  dueAt: string;
+  /** Kept as an internal comment, like the reason for moving branch. */
+  reason: string;
+  expectedVersion: number;
+  at: string;
+}
+
 export type CaseCommand =
+  | MoveCaseDeadlineCommand
   | AssignCaseCommand
   | AssignCaseTeamCommand
   | TakeCaseCommand
@@ -300,6 +332,9 @@ export type CaseErrorCode =
   | "branch_unchanged"
   | "already_taken"
   | "priority_unchanged"
+  | "deadline_fixed"
+  | "deadline_in_past"
+  | "deadline_unchanged"
   | "reason_required"
   | "already_closed";
 
@@ -327,6 +362,23 @@ export type CaseServiceErrorCode =
   // W5.2 teams
   | "team_unknown"
   | "not_your_team"
+  // W5.3 deadlines, tasks and links
+  | "deadline_set_by_policy"
+  | "request_already_linked"
+  | "case_resolved"
+  | "task_title_invalid"
+  | "task_due_in_past"
+  | "task_assignee_not_on_case"
+  | "task_limit"
+  | "task_not_found"
+  | "task_finished"
+  | "task_reason_not_used"
+  | "link_reference_invalid"
+  | "link_case_not_found"
+  | "link_to_itself"
+  | "link_exists"
+  | "link_limit"
+  | "link_not_found"
   // B25b annotations (internal comments and evidence references)
   | "case_closed"
   | "comment_body_invalid"
@@ -365,6 +417,8 @@ function permissionFor(state: CaseState, command: CaseCommand): Permission {
       return "case.assign";
     case "take":
       return "case.take";
+    case "deadline":
+      return "case.deadline";
     case "priority":
     case "escalate":
       return "case.update";
@@ -453,6 +507,8 @@ export function applyCaseCommand(state: CaseState, command: CaseCommand): CaseAp
       return whileOpen(state, command, "change priority", { priority: command.priority });
     case "escalate":
       return applyEscalate(state, command);
+    case "deadline":
+      return applyDeadline(state, command);
     case "move_branch":
       return applyMoveBranch(state, command);
     default:
@@ -519,6 +575,40 @@ function applyAssign(state: CaseState, command: AssignCaseCommand): CaseApplyRes
   };
 }
 
+function applyDeadline(state: CaseState, command: MoveCaseDeadlineCommand): CaseApplyResult {
+  const refuse = (code: CaseErrorCode, message: string): CaseApplyResult => ({ ok: false, error: { code, message } });
+  if (isBlank(command.reason)) return refuse("reason_required", "Say why the deadline is moving.");
+  if (state.pausedAt !== null) return refuse("deadline_fixed", "The deadline is paused while the case waits for outside input.");
+  if (state.status === "RESOLVED" || state.status === "CLOSED") {
+    return refuse("deadline_fixed", `The deadline of a ${state.status} case cannot be moved.`);
+  }
+  if (Date.parse(command.dueAt) <= Date.parse(command.at)) return refuse("deadline_in_past", "Choose a deadline in the future.");
+  if (state.slaDueAt !== null && Date.parse(state.slaDueAt) === Date.parse(command.dueAt)) {
+    return refuse("deadline_unchanged", "That is already the deadline.");
+  }
+  const dueAt = new Date(command.dueAt).toISOString();
+  return {
+    ok: true,
+    state: { ...state, slaDueAt: dueAt, firstDueAt: state.firstDueAt ?? dueAt, version: state.version + 1, updatedAt: command.at }
+  };
+}
+
+/**
+ * The deadline stops while the case waits for outside input, if its type allows
+ * that, and moves by the time waited when the wait ends. A case that is already
+ * late does not stop and stays late.
+ */
+function pauseFor(state: CaseState, target: CaseStatus, at: string): Pick<CaseState, "slaDueAt" | "pausedAt"> {
+  const { slaDueAt, pausedAt } = state;
+  if (slaDueAt === null) return { slaDueAt, pausedAt: null };
+  if (pausedAt !== null) {
+    const waited = Math.max(0, Date.parse(at) - Date.parse(pausedAt));
+    return { slaDueAt: new Date(Date.parse(slaDueAt) + waited).toISOString(), pausedAt: null };
+  }
+  const stops = target === "PENDING_EXTERNAL_INPUT" && state.pauseAllowed && Date.parse(at) < Date.parse(slaDueAt);
+  return { slaDueAt, pausedAt: stops ? at : null };
+}
+
 /**
  * Allowed in every status, so that older cases can be given a branch. The person
  * and team are cleared because their profiles may not reach the new branch.
@@ -577,6 +667,7 @@ function applyTransition(state: CaseState, command: TransitionCaseCommand): Case
     ok: true,
     state: {
       ...state,
+      ...pauseFor(state, target, command.at),
       status: target,
       version: state.version + 1,
       updatedAt: command.at,
@@ -590,15 +681,23 @@ function applyTransition(state: CaseState, command: TransitionCaseCommand): Case
 }
 
 /**
- * BANKOS-CASE-151, restricted to what is derivable without inventing a policy
- * threshold. Returns null when no SLA policy applied. Informational only: a
- * breach flags and reports; nothing is auto-escalated (BANKOS-CASE-152 needs a
- * control design of its own).
+ * BANKOS-CASE-151, worked out when read so it is never out of date. Null when the
+ * case has no deadline. Informational only: a late case is shown as late, and
+ * nothing is reassigned or sent by itself (owner's decision 3).
  */
 export function caseSlaState(state: CaseState, now: string): CaseSlaState | null {
   if (state.slaDueAt === null) return null;
   if (state.status === "RESOLVED" || state.status === "CLOSED") return "COMPLETED";
-  return Date.parse(now) >= Date.parse(state.slaDueAt) ? "BREACHED" : "ON_TRACK";
+  if (state.pausedAt) return "PAUSED";
+  const left = Date.parse(state.slaDueAt) - Date.parse(now);
+  if (left <= 0) return "BREACHED";
+  return state.warningHours && left <= state.warningHours * 3_600_000 ? "WARNING" : "ON_TRACK";
+}
+
+/** Whether a resolved case was resolved at or after its deadline. Null while open, or without a deadline. */
+export function completedLate(state: CaseState): boolean | null {
+  if (state.slaDueAt === null || state.resolvedAt === null) return null;
+  return Date.parse(state.resolvedAt) >= Date.parse(state.slaDueAt);
 }
 
 /** Milliseconds since the case was opened. Never negative on a sane clock. */
@@ -667,7 +766,9 @@ export interface CaseQuery {
   unassigned?: boolean;
   priority?: CasePriority;
   kind?: CaseKind;
-  /** Past its deadline and still open. */
+  /** Exactly these references, linked to the case now. */
+  linkedTo?: { type: ReferenceType; reference: string };
+  /** Past its deadline, still open and not paused. */
   late?: boolean;
   escalated?: boolean;
   /** Opened at or after. */
@@ -797,4 +898,15 @@ export interface CaseService {
   ): Promise<CaseEvidenceOutcome>;
   /** `null` when the case is missing or hidden from this person. */
   listEvidence(_principal: Principal, _query: AnnotationQuery): Promise<CaseEvidencePage | null>;
+
+  // W5.3. Each read is null when the case is missing or hidden from this person.
+  addTask(_principal: Principal, _tenantId: string, _caseId: string, _request: AddCaseTaskRequest, _idempotency?: CaseIdempotency): Promise<CasePartOutcome<CaseTask>>;
+  finishTask(_principal: Principal, _tenantId: string, _caseId: string, _taskId: string, _request: FinishCaseTaskRequest, _idempotency?: CaseIdempotency): Promise<CasePartOutcome<CaseTask>>;
+  listTasks(_principal: Principal, _query: AnnotationQuery): Promise<CasePart<CaseTask> | null>;
+  addLink(_principal: Principal, _tenantId: string, _caseId: string, _request: AddCaseLinkRequest, _idempotency?: CaseIdempotency): Promise<CasePartOutcome<CaseLink>>;
+  /** Gives back the link that was removed. */
+  removeLink(_principal: Principal, _tenantId: string, _caseId: string, _linkId: string, _idempotency?: CaseIdempotency): Promise<CasePartOutcome<{ linkId: string }>>;
+  listLinks(_principal: Principal, _query: AnnotationQuery): Promise<CasePart<CaseLink> | null>;
+  /** Newest first. */
+  listHistory(_principal: Principal, _query: AnnotationQuery): Promise<CasePart<CaseHistoryEntry> | null>;
 }

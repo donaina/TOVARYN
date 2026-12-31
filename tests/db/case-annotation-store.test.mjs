@@ -441,7 +441,8 @@ describe("case annotation store (PostgreSQL)", { skip: !hasDatabase }, () => {
     assert.equal(evidence.ok, false);
     assert.equal(evidence.error.code, "case_closed");
 
-    assert.equal((await pool.query(`SELECT count(*)::int AS n FROM case_comment`)).rows[0].n, 0);
+    // Only how it was resolved, which came with the command.
+    assert.deepEqual((await pool.query(`SELECT purpose FROM case_comment`)).rows, [{ purpose: "RESOLVED" }]);
     assert.equal((await pool.query(`SELECT count(*)::int AS n FROM case_evidence`)).rows[0].n, 0);
 
     // Creation plus the three lifecycle moves, and nothing else.

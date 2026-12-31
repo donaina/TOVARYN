@@ -48,8 +48,7 @@ Deliberately absent, with the reason:
 | Customer-facing comments | B27 owns the governed send path and delivery evidence (BANKOS-CASE-161). |
 | Comment editing or deletion | The reviewed B25b decision is append-only. A correction is a new comment. |
 | Document upload, storage, scanning or hash verification | The Enterprise Document platform owns bytes and integrity. TOVARYN stores a reference and claims nothing more (BANKOS-CASE-180). |
-| Tasks and timeline | Tasks are B25 later; the timeline is projected from `audit_event` rather than duplicated. |
-| General case associations | The narrow evidence association is implemented; the general model remains deferred. |
+| Tasks, history and linked records | See `16-Case_Management.md`, sections 5.11 to 5.14 (W5.3). |
 | Read-access auditing | B10 data-access auditing; the audit writer is ready. |
 
 ---
@@ -338,8 +337,6 @@ invented here (decision register D15).
 5. **Retention and legal hold** — D15; mechanism must not seed a duration.
 6. **Role-matrix review** — `case.comment` and `case.evidence` are provisional,
    like the rest of the grants.
-7. **General associations** — the narrow evidence table is not the general model
-   in LDM §25.
 
 ---
 

@@ -21,6 +21,8 @@ function deadline(item: CaseWire): { text: string; late: boolean } {
   if (!item.sla_due_at || item.status === "RESOLVED" || item.status === "CLOSED") {
     return { text: `Opened ${when(item.opened_at)}`, late: false };
   }
+  // It moves by the time waited, so the present one would mislead.
+  if (item.sla_state === "PAUSED") return { text: "Deadline paused", late: false };
   const late = item.sla_state === "BREACHED";
   return { text: `${late ? "Was due" : "Due"} ${when(item.sla_due_at)}`, late };
 }
