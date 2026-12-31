@@ -5,7 +5,7 @@
 // browser never sees it. Error responses use the standard TOVARYN error
 // envelope: { error: { code, category, message, correlation_id, details } }.
 
-const API_BASE = "/web";
+export const API_BASE = "/web";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -32,39 +32,34 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+/** Read the standard error envelope. Anything else keeps status-based words. */
+export function apiErrorFrom(status: number, text: string): ApiError {
+  let error: {
+    code?: string;
+    category?: string;
+    message?: string;
+    correlation_id?: string | null;
+    details?: { field?: string; code: string; message: string }[];
+  } = {};
+  try {
+    error = (JSON.parse(text) as { error?: typeof error }).error ?? {};
+  } catch {
+    // Not JSON.
+  }
+  return new ApiError(
+    status, error.code ?? "UNKNOWN", error.category ?? "unknown", error.message ?? `Request failed with status ${status}`,
+    error.correlation_id ?? null, error.details ?? []
+  );
+}
+
+export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers: HeadersInit = {
     ...(init.headers ?? {}),
   };
 
   const res = await fetch(`${API_BASE}${path}`, { ...init, headers, credentials: "same-origin" });
 
-  if (!res.ok) {
-    let code = "UNKNOWN";
-    let category = "unknown";
-    let message = `Request failed with status ${res.status}`;
-    let correlationId: string | null = null;
-    let details: { field?: string; code: string; message: string }[] = [];
-    try {
-      const body = (await res.json()) as {
-        error?: {
-          code?: string;
-          category?: string;
-          message?: string;
-          correlation_id?: string | null;
-          details?: { field?: string; code: string; message: string }[];
-        };
-      };
-      code = body.error?.code ?? code;
-      category = body.error?.category ?? category;
-      message = body.error?.message ?? message;
-      correlationId = body.error?.correlation_id ?? null;
-      details = body.error?.details ?? [];
-    } catch {
-      // Non-JSON error body; use status-based defaults.
-    }
-    throw new ApiError(res.status, code, category, message, correlationId, details);
-  }
+  if (!res.ok) throw apiErrorFrom(res.status, await res.text().catch(() => ""));
 
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
@@ -662,6 +657,9 @@ export interface CaseCommentWire {
 
 export interface CaseEvidenceWire {
   id: string;
+  /** Both null when the evidence is kept outside TOVARYN. */
+  document_id: string | null;
+  document_version_id: string | null;
   document_reference: string;
   title: string;
   note: string | null;
@@ -675,7 +673,7 @@ export interface CaseActionBodies {
   close: { expected_version: number };
   reopen: { expected_version: number };
   comments: { body: string };
-  evidence: { document_reference: string; title: string; note?: string };
+  evidence: ({ document_reference: string } | { document_version_id: string }) & { title: string; note?: string };
 }
 
 interface CaseActionResults {

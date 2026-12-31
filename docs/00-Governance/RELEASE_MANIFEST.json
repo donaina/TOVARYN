@@ -513,7 +513,7 @@
     },
     {
       "path": "apps/web/app/api/[...path]/route.ts",
-      "sha256": "fabcd80558fba534778a3b1991531925ea4fdb53a022e0fa007f953b045b84b9"
+      "sha256": "a83afca0ce8a13423d4647f1db441ee98b2c6214c35dd536f1e3ac351b05c171"
     },
     {
       "path": "apps/web/app/assets/facets-band.svg",
@@ -529,7 +529,7 @@
     },
     {
       "path": "apps/web/app/audit/page.tsx",
-      "sha256": "f98bad9d6569f44332580d815f11523973a1181c132b802093d599b0cf60b538"
+      "sha256": "e7fcd5adf869baf233a4b8b0d025186fdbec64d07c65a7f2c1fefcc33062ef22"
     },
     {
       "path": "apps/web/app/auth/callback/route.ts",
@@ -549,7 +549,7 @@
     },
     {
       "path": "apps/web/app/cases/(work)/[caseId]/page.tsx",
-      "sha256": "fa648d8004e575cf3ad79747f14facf4d2796cbc0fbd0775f8cb11b88ceb6509"
+      "sha256": "9b70b8684db50407781f26b75de65733e9c8dd5902f7c9d43ab6836989839759"
     },
     {
       "path": "apps/web/app/cases/(work)/cases.ts",
@@ -573,7 +573,7 @@
     },
     {
       "path": "apps/web/app/customers/[customerId]/page.tsx",
-      "sha256": "67bd91c31fc803a97b40b8b41e4473810ef27c9a5627992aa75fdad7c065e865"
+      "sha256": "318c9d2aa57aee55635016e61d43544d381ff9100bfb9e4695c2b587ba947afd"
     },
     {
       "path": "apps/web/app/customers/[customerId]/phone-change-requests/create/page.tsx",
@@ -596,8 +596,12 @@
       "sha256": "cdbae5f833c9390b9e4d5af45eac6c1d5113d5a14343f9fa030fc65056b1a3c1"
     },
     {
+      "path": "apps/web/app/documents/[documentId]/page.tsx",
+      "sha256": "023fbd630cdac5ac2318f194e83d17e4e383e76b7d88bb317dc715c2958ab2a3"
+    },
+    {
       "path": "apps/web/app/globals.css",
-      "sha256": "5e28a9ab438ec91b5e0bc02443697e791c36d3208c3e5b6c331896db553c0d59"
+      "sha256": "eb003152774830d28a31a1399da9145308a73ed14b0ebb46c9d923f9621a58d6"
     },
     {
       "path": "apps/web/app/healthz/route.ts",
@@ -625,7 +629,7 @@
     },
     {
       "path": "apps/web/app/operational-requests/[requestId]/page.tsx",
-      "sha256": "09536f3d39f4b5558529496affe14f919386b67c129b0f8623b460edce199817"
+      "sha256": "061f2c7abb1fd5454bf347cb5d8ddaed090ef547ccf12a9bb4c34228692ab957"
     },
     {
       "path": "apps/web/app/operational-requests/approvals.tsx",
@@ -648,12 +652,20 @@
       "sha256": "ac32e5ef247fb2373b7d97f95615d5d2a65bad69663f40de279af9ed2873af26"
     },
     {
+      "path": "apps/web/components/case-evidence.tsx",
+      "sha256": "37e4ec57354c865b58f463e198cfb9a8868804bf560d9654e7974774e436d9f0"
+    },
+    {
       "path": "apps/web/components/customer-form.tsx",
       "sha256": "95fb16ffdfe2c1462ddb4177444f712f99e3236411181f5cded4e40c2c876f3a"
     },
     {
       "path": "apps/web/components/customer-names.ts",
       "sha256": "0eb12b0a0d3a8e4a78f34a867055ac6c24d006449b4542f5df2820d150427577"
+    },
+    {
+      "path": "apps/web/components/documents.tsx",
+      "sha256": "c17dcdbb1fdfcf1d638fb199fe07ddef8e3878bff94c2e1444fc063818491d4d"
     },
     {
       "path": "apps/web/components/hooks.ts",
@@ -697,11 +709,15 @@
     },
     {
       "path": "apps/web/lib/api.ts",
-      "sha256": "77822208a888a8dc29bac2693045b73f2599d7ac7b8fc7ad993084af4c3b7d18"
+      "sha256": "41cbd630ddf8ea1cdda9bf6e8d078415410065413a43185b98efb34b52a130af"
     },
     {
       "path": "apps/web/lib/auth.ts",
       "sha256": "c2ab196c31663c6ec77b92493c12329975a4729b70effc9b7acee9af83640b10"
+    },
+    {
+      "path": "apps/web/lib/documents.ts",
+      "sha256": "01aab2ed314b1ede5d6d87e19f30daa2eac95d578ad44227e49028200cfb1142"
     },
     {
       "path": "apps/web/lib/format.ts",
@@ -713,7 +729,7 @@
     },
     {
       "path": "apps/web/lib/server/session.ts",
-      "sha256": "cc2990b5196cdfa034b659cdd4c2a75cc11be75c29cf47cb5357910fa3c21451"
+      "sha256": "75b01d002060061102a05305caf219de8e9825a8aad04a4619ba0b659ebac49e"
     },
     {
       "path": "apps/web/next-env.d.ts",
@@ -1305,7 +1321,7 @@
     },
     {
       "path": "docs/06-API/19-Documents.md",
-      "sha256": "ed882aab2aca7e11580a547d8cddb77a9b1e669e65b42141600697aa542a8fd0"
+      "sha256": "e572018c2000abea2cc071f7b23f58c6a11d143ebe64f1bf00837e5774c72452"
     },
     {
       "path": "docs/06-API/CHANGELOG.md",
@@ -1541,7 +1557,7 @@
     },
     {
       "path": "docs/09-Implementation/25-Pending_Work.md",
-      "sha256": "d673ae2c5dd017d8c16d0d3582de1e7e758cb9348a2d6bac724d94eac43cb39e"
+      "sha256": "af16ecfba98db5fcd93bc880e6573a02a6689585ee257b2725d3bc2c7057bd1e"
     },
     {
       "path": "docs/09-Implementation/CHANGELOG.md",
@@ -1625,7 +1641,7 @@
     },
     {
       "path": "docs/11-Build-Packs/document-management/r1/README.md",
-      "sha256": "1a2b8c628386ace8122e9ff5dc60b0216f66d9dcbccdd3ae3536f39b1a81c0df"
+      "sha256": "e680c12761344a4a3ac372892ffbe195fd8ac10b14838807eb0f404a37e76bb7"
     },
     {
       "path": "docs/11-Build-Packs/document-management/r1/data.md",
@@ -1633,7 +1649,7 @@
     },
     {
       "path": "docs/11-Build-Packs/document-management/r1/integrations.md",
-      "sha256": "6e15726d769c656aff9bf123de961ad7a3988492165e6038121497caf9e5445b"
+      "sha256": "3759c41d60ddd1d251de177038127e13e1b57451a4dd06152f51a19e16a4e407"
     },
     {
       "path": "docs/11-Build-Packs/document-management/r1/permissions.md",
@@ -1641,7 +1657,7 @@
     },
     {
       "path": "docs/11-Build-Packs/document-management/r1/security-and-operations.md",
-      "sha256": "be7a66653769403c9f76180aa2969b7168916d360b29ccb2e6f6193b1363021d"
+      "sha256": "04db654c5ba5c4d6459aab6caa3dbeed892e3688a24603eee9de6e5805a26555"
     },
     {
       "path": "docs/11-Build-Packs/document-management/r1/state-machine.md",
@@ -2380,6 +2396,10 @@
       "sha256": "31ea9bb23c4e2724211a3f4736b1a395a6dc5dfc46c689cacfedf13b82e7d36c"
     },
     {
+      "path": "tests/web/documents.test.mjs",
+      "sha256": "ade31c97e131e0c61a4b7e60f8b931d13d2e0e2af27d3053bc758752a7dff1bb"
+    },
+    {
       "path": "tests/web/pages.test.mjs",
       "sha256": "4480970a5825206a352ead4e49312380daa94263fe4c3bcfa1335313bf2f3bff"
     },
@@ -2389,7 +2409,7 @@
     },
     {
       "path": "tests/web/support/page-harness.mjs",
-      "sha256": "205bc6b1c4d84c55bc2be9b149cef7be74d8e3e20cd7675aa8343377643174be"
+      "sha256": "d61cbadd68f1b24f5ab192ab207eca93e2570c569810b1426b55e23bf3708eb2"
     },
     {
       "path": "tsconfig.base.json",

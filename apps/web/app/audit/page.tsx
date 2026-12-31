@@ -36,6 +36,18 @@ const ACTIONS: Record<string, string> = {
   "case.reopened": "Reopened a case",
   "case.comment_added": "Commented on a case",
   "case.evidence_added": "Added evidence to a case",
+  "document.created": "Added a document",
+  "document.file_stored": "Uploaded a document's file",
+  "document.version_added": "Started replacing a document's file",
+  "document.scan_passed": "A file passed its virus check",
+  "document.scan_refused": "A file could not be checked for viruses",
+  "document.quarantined": "A file was locked because of a virus",
+  "document.upload_abandoned": "An upload was never finished",
+  "document.download": "Downloaded a document",
+  "document.verified": "Verified a document",
+  "document.rejected": "Rejected a document",
+  "document.linked": "Linked a document to a record",
+  "document.unlinked": "Removed a document's link",
   "notification.requested": "Asked for a notification",
   "audit.queried": "Looked at the audit trail"
 };
@@ -49,6 +61,7 @@ const RESULTS = [
 const ABOUT: Record<string, { label: string; href?: string; needs?: string }> = {
   OPERATIONAL_REQUEST: { label: "Request", href: "/operational-requests/", needs: "request.view" },
   CASE: { label: "Case", href: "/cases/", needs: "case.view" },
+  DOCUMENT: { label: "Document", href: "/documents/", needs: "document.view" },
   OPERATION: { label: "Change sent to the core banking system" },
   NOTIFICATION: { label: "Notification" },
   AUDIT_LOG: { label: "Audit trail" }
