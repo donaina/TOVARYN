@@ -11,7 +11,7 @@ last_updated: 2026-12-31
 
 # Case and complaint management release contract pack — r1
 
-> **Proposed. The owner has not yet decided the questions under Decisions, and nothing is built.**
+> **Design decisions accepted by the owner on 2026-12-31, for made-up data only. Nothing is built.**
 > No independent product, security, data or operations review has taken place.
 
 ## What staff will be able to do
@@ -27,6 +27,8 @@ reopened. This release adds:
   answered.
 - **Closing rules**, including a second person where the institution wants one.
 - **Restricted cases**, such as a fraud investigation, that most staff cannot see.
+- **Branches.** Staff see their own branch's cases. Someone's profile can list more
+  branches, or give them all.
 - **One history** of everything that happened, and a summary of open, late and closed cases.
 
 **A closed case decides nothing in the core banking system.** It moves no money, settles
@@ -48,6 +50,7 @@ no unconfirmed change, and is not a compliance finding.
 | CASE-102 types | Any code accepted | Institution's own list | `listCaseTypes`, `createCase` | Unknown or retired type refused |
 | CASE-110, 111 lifecycle | Built | Unchanged | | Existing tests still pass |
 | CASE-120, 121 related records | Customer, request | Account and transaction references, other cases | `addCaseLink`, `removeCaseLink` | Hidden case never named |
+| Section 26 visibility | Everyone in the institution | Own branch; restricted types | all; `moveCaseBranch` | A test for every place a case appears |
 | CASE-130, 131 assignment | One person | Team, take | `assignCase`, `takeCase` | Two people take at once: one wins |
 | CASE-140 queues | Status, type, person | Team, priority, late, deadline order | `listCases` | Paging has no gaps or repeats |
 | CASE-150, 151 deadline | Typed date | Policy, warning, pause | `createCase`, `changeCaseDeadline` | Clock tests at each boundary |
@@ -81,6 +84,8 @@ maintain the lists.
    not resolve it checks it and closes it.
 5. The customer disagrees. A manager reopens it with a reason. The first closure stays in the history.
 6. An officer reports suspected fraud. They get a reference number, but can no longer open the case.
+7. An officer at one branch cannot find another branch's case. A colleague whose profile
+   lists both branches can.
 
 ## Authority and trust
 
@@ -110,15 +115,16 @@ No new container or background job, so no added memory on the reference server.
 
 ## Decisions
 
-**Open.** Any answer is for made-up data only; a pilot institution decides each one again.
+Decided by Ayoola Aina, Owner, 2026-12-31, for made-up data only. Six as recommended;
+number 5 is the owner's own answer. A pilot institution decides each one again.
 
-| # | Question | Recommended | Why | Blocks |
+| # | Question | Accepted answer | Why | Applies to |
 |---|---|---|---|---|
 | 1 | How is closing approved? | Whoever resolved a case cannot close it. Always for complaints; the institution chooses for other types | It uses the resolve and close steps that exist. The PRD names a shared Workflow module, but no reusable one is built | Step 4 |
 | 2 | How is a deadline counted? | In hours on the clock, weekends and holidays included | Working days need each country's calendar, and TOVARYN stores no time zone yet. A manager can move a deadline, with a reason | Step 3 |
 | 3 | What happens when a case is late? | It is shown as late and moves up the list. Nothing is reassigned or sent | Automatic action needs an approved policy and D16 | Step 3 |
 | 4 | Who can see restricted cases? | Managers, compliance officers, and the person or team it is given to. Not the officer who opened it | Keeps an investigation from people it may concern | Step 1 |
-| 5 | Should cases be limited to a branch? | Not in r1; decide with the role matrix (D06) before a pilot | Same answer as for documents. Teams may cross branches | Pilot |
+| 5 | Should cases be limited to a branch? | Yes. Staff see only their branch's cases, unless their profile gives them others. The recommendation was to wait | Owner's decision. Details in [permissions](permissions.md) | Step 1 |
 | 6 | Does TOVARYN tell the customer? | No. Staff record that they did, how and when | Channels and consent are open (D16) | Step 4 |
 | 7 | Which types, teams, categories and periods exist? | None built in. A made-up set for testing only | They differ by country and institution (D29) | Real use |
 
@@ -126,21 +132,21 @@ No new container or background job, so no added memory on the reference server.
 
 One issue and one pull request each:
 
-1. Case types, restricted cases including their documents, and the event.
+1. Who sees a case: branches, case types and restricted cases, their documents, and the event.
 2. Teams, take, priority, escalate, and list filters.
 3. Deadlines, tasks, related records and the history.
 4. Complaints, closing rules and the summary.
-5. Screens, and the made-up lists for the synthetic server.
+5. Screens, and the made-up lists and staff branches for the synthetic server.
 
-An institution with no case types loaded keeps today's behaviour, so steps 1 to 4 change
-little until lists are loaded.
+An institution with no case types and no branches loaded keeps today's behaviour, so steps
+1 to 4 change little until lists are loaded.
 
 ## Acceptance
 
 | Gate | Exercise | Result | Reviewer and date |
 |---|---|---|---|
-| R0 design | Owner decides; named reviewers read this pack | NOT RUN | |
+| R0 design | Owner decides; named reviewers read this pack | Decisions accepted for made-up data. Independent review NOT RUN | Ayoola Aina, Owner, 2026-12-31 (decisions only) |
 | R1 merge | Lint, types, all tests, build, migration from empty and from 0021 | NOT RUN | |
 | R2 integration | Denial, duplicate and same-moment tests; clock boundaries | NOT RUN | |
-| R3 synthetic release | The six journeys, restore, list speed with realistic volume | NOT RUN | |
+| R3 synthetic release | The seven journeys, restore, list speed with realistic volume | NOT RUN | |
 | R4 institution pilot | D01, D06, D15, D16, D29, D30 and named owners | BLOCKED | |

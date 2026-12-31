@@ -110,7 +110,7 @@ institution decides each one again.
 | 3 | May the uploader verify their own document? | No, always a second person | Verify |
 | 4 | Who may open restricted documents, such as identity papers? | Managers, compliance officers, and the person who uploaded that document | Read |
 | 5 | Which document types exist? | None built in. Each institution approves its own; a made-up list for testing only | Upload on a real deployment |
-| 6 | Is it acceptable that case documents are visible to everyone who can see cases? | Yes for made-up data; decide with D06 before a pilot. Cases have no branch today | Pilot |
+| 6 | Is it acceptable that case documents are visible to everyone who can see cases? | Yes for made-up data; decide with D06 before a pilot. Cases have no branch today. **Replaced on 2026-12-31:** they will follow their case's branch once [cases r1](../../case-management/r1/permissions.md) step 1 is built | Pilot |
 
 ## Build order
 

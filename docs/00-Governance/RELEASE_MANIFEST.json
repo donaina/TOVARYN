@@ -1565,7 +1565,7 @@
     },
     {
       "path": "docs/09-Implementation/25-Pending_Work.md",
-      "sha256": "959acbb5b7e4462776e4480fd48894b051a5b5a77ea266cd916750186ff35254"
+      "sha256": "2f68d80a25eb1364cfc351b5c7707b0ee03964afa6a5cbbde3dd0f72e54f9ed3"
     },
     {
       "path": "docs/09-Implementation/CHANGELOG.md",
@@ -1649,31 +1649,31 @@
     },
     {
       "path": "docs/11-Build-Packs/case-management/r1/README.md",
-      "sha256": "beeba045f5b6cc369b667ba0ee36ae6de16af193e80b10d10af3a096e2293324"
+      "sha256": "c1b7c1422e13c0a4fb16cfcb81f5c15da9ed4a0c8ad9402cbdb346c9ed3ec885"
     },
     {
       "path": "docs/11-Build-Packs/case-management/r1/data.md",
-      "sha256": "68190042ad3dd3ab0a76461b63836168118b045a6fd05757e58b014c843e3ca6"
+      "sha256": "887d528385507aa0800dc1b6ea25d47119cddf933404e4e83a1b286323ad918e"
     },
     {
       "path": "docs/11-Build-Packs/case-management/r1/integrations.md",
-      "sha256": "afb0ca692dd6e4b31002e350af6009a682d93b0bb975813117d34604efedaed3"
+      "sha256": "1c76557138112fbfe2fe3e97cdedbadce99a7fd79d017b30a3d9a72b0b91a9ed"
     },
     {
       "path": "docs/11-Build-Packs/case-management/r1/permissions.md",
-      "sha256": "f71ca5d85b1474e27900bbec42b514ce01a1cf58934af8516592b7d77c424052"
+      "sha256": "5dee273eeb692873dbd17f499f5df98f89832b2662ca8fb61d2628407cba8f3a"
     },
     {
       "path": "docs/11-Build-Packs/case-management/r1/security-and-operations.md",
-      "sha256": "e86f5d50c7394e43d5c5517898cbebe4febb027323edcafecad8b73b81685d28"
+      "sha256": "dff3b9627b32530581e4fc4abdc3e3f8292b6478b512d26091397f0462f556d1"
     },
     {
       "path": "docs/11-Build-Packs/case-management/r1/state-machine.md",
-      "sha256": "1d8e4c1257a94585e3221b45831a6b1f64c79deb21ab89f911bf1230e130e821"
+      "sha256": "2c1001710911d110831405b978b76cfc0d951228fe138682375f46b1fab776c3"
     },
     {
       "path": "docs/11-Build-Packs/document-management/r1/README.md",
-      "sha256": "e680c12761344a4a3ac372892ffbe195fd8ac10b14838807eb0f404a37e76bb7"
+      "sha256": "a148b7537aa251c1bb30973541646aa210a414e46096a96cfe705dbd74dbdce5"
     },
     {
       "path": "docs/11-Build-Packs/document-management/r1/data.md",

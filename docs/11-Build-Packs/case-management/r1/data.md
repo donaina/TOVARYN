@@ -35,6 +35,9 @@ Every table has `tenant_id`, and children reference their parent by institution 
 `RESOLUTION_CATEGORY`, `CONTACT_METHOD`), `code`, `label`, `position`, `status`. A
 complaint type cannot be used until all four lists have an active entry.
 
+**`branch`**: `tenant_id`, `code`, `label`, `status`. The code equals the value used in
+staff profiles. A person's branches stay in the identity provider and are not copied here.
+
 **`staff_team`**: `id`, `tenant_id`, `code`, `label`, `status`. **`staff_team_member`**:
 `team_id`, `staff_user_id`, `added_at`, `removed_at`; one current row per person and team.
 
@@ -46,6 +49,7 @@ trail. While an institution has no active type, any well-formed code is accepted
 | Column | Type | Rule |
 |---|---|---|
 | `kind`, `restricted`, `second_person_closes`, `evidence_required`, `acknowledgement_required`, `warning_hours`, `pause_allowed` | As above | Copied from the type when opened. Existing cases: ordinary, not restricted, no added rules |
+| `branch_code` | text | References `branch`; empty for older cases |
 | `team_id` | uuid | Optional |
 | `first_due_at` | timestamptz(3) | The first deadline, never changed |
 | `paused_at` | timestamptz(3) | Only while `PENDING_EXTERNAL_INPUT` |
@@ -66,8 +70,8 @@ person, it must be sent back and resolved again.
 | `case_task` | Title, person, due date, required, status, who finished it and when, reason if cancelled | Never deleted |
 | `case_link` | `CASE`, `ACCOUNT` or `TRANSACTION`, reference, added and removed by and when | Removing keeps the row |
 
-`case_comment` gains `purpose`: `COMMENT`, `ESCALATED`, `DEADLINE_MOVED`, `SENT_BACK` or
-`REOPENED`; existing rows are `COMMENT`. Requests keep their existing link
+`case_comment` gains `purpose`: `COMMENT`, `ESCALATED`, `DEADLINE_MOVED`, `BRANCH_MOVED`,
+`SENT_BACK` or `REOPENED`; existing rows are `COMMENT`. Requests keep their existing link
 (`operational_request.case_id`).
 
 ## History
@@ -79,7 +83,7 @@ case, its history gets shorter.
 
 ## Indexes
 
-Cases by team and status, by deadline while open, and by customer; links by type and
+Cases by branch and status, by team and status, by deadline while open, and by customer; links by type and
 reference; tasks by case, and by person while open; members by person. Checked with query
 plans on 100,000 made-up cases in step 2.
 
@@ -96,6 +100,6 @@ plans on 100,000 made-up cases in step 2.
 - Nothing is deleted and no period is proposed (D15). Proposed categories stay "Cases" and
   add the new tables to it; a legal hold must cover all of a case's rows.
 - Covered by the existing database backup and restore. The drill must also count the new tables.
-- The previous release runs on the new database, **but it does not know about restricted
-  cases and would show them to everyone.** After the first restricted case exists, fix
-  forward instead of rolling back, or stop case access first.
+- The previous release runs on the new database, **but it does not know about branches or
+  restricted cases and would show every case to all staff who can see
+  cases.** Once branches are loaded or a restricted case exists, fix forward instead of rolling back, or stop case access first.

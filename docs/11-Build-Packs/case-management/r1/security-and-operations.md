@@ -17,9 +17,9 @@ No new menu item.
 
 | Place | What changes |
 |---|---|
-| Cases list | Views: "Mine", "My teams", "Nobody yet", "Late", "All"; filters for type, team and priority; deadline order |
+| Cases list | Views: "Mine", "My teams", "Nobody yet", "Late", "All"; filters for branch, type, team and priority; deadline order |
 | Open a case | The institution's types. A complaint adds its own fields. A restricted type says who will be able to see it |
-| Case page | Deadline in words, take, assign to team, escalate, tasks, customer contact, related records, history |
+| Case page | Branch, deadline in words, move to another branch, take, assign to team, escalate, tasks, customer contact, related records, history |
 | Closing | A checklist of the closing rules, done and not done, before the button |
 | Home | Late cases counted by the server, not from the 100 newest |
 | Case summary | One page of counts, reached from the cases list |
@@ -35,7 +35,8 @@ No new menu item.
 | Threat | Control | Test |
 |---|---|---|
 | Someone learns they are being investigated | One shared visibility rule; 404; left out of lists, counts and events | A test for every place in the permissions table, plus one that fails if new code reads cases without the rule |
-| Reaching a restricted case through its documents or a related case | The same rule there | Denial tests |
+| Seeing another branch's case | Branch from the profile only; no branch means none | A test for each profile in the branch table, in every place |
+| Reaching a hidden case through its documents or a related case | The same rule there | Denial tests |
 | Closing one's own work | Second person, checked in the store | 409, also for two at once and for an administrator |
 | Hiding a late case | First deadline kept; moving one needs a reason and a manager | Summary counts against both |
 | Clearing one's own closing rules | Cancelling a required task needs `case.close` | Denial test |
@@ -44,8 +45,9 @@ No new menu item.
 | Quiet browsing of restricted cases | Every opening recorded | Audit test |
 | Using a case to imply a bank decision | Closing touches no request or operation | Existing test extended |
 
-**Remaining risks to accept or fix:** everyone with `case.view` sees every ordinary case in
-the institution until D06 decides on branches; a manager who is the subject of a restricted
+**Remaining risks to accept or fix:** a change to someone's branches
+takes effect when their sign-in token renews, not at once; a case moved or given to someone
+whose profile lacks that branch waits unseen by them, though its branch still sees it; a manager who is the subject of a restricted
 case can see it; team membership is loaded by an operator, so it can be out of date.
 
 ## When something is down
@@ -74,12 +76,15 @@ for operators.
 
 Each step is safe to deploy alone. Loading an institution's lists is what turns the new
 rules on. **Read the rollback warning in [data](data.md) first:** the previous release would
-show restricted cases to everyone.
+show every branch's cases and restricted cases to all staff who can see cases.
 
-Restricted types must not be loaded on any server until step 1 is deployed there.
+**To switch on branches:** put branches on every staff profile, then load the branch list,
+then move older cases to a branch.
 
-Runbook to write in step 5, `ops/runbooks/case-lists.md`: loading and retiring types, codes
-and teams; a person who leaves; what to do if a restricted case was seen by the wrong person.
+Restricted types and branches must not be loaded on any server until step 1 is deployed there.
+
+Runbook to write in step 5, `ops/runbooks/case-lists.md`: loading and retiring types, codes,
+branches and teams; giving a person another branch or all; a person who leaves; what to do if a restricted case was seen by the wrong person.
 
 ## Not decided here
 

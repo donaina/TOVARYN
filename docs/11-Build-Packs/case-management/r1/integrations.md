@@ -22,11 +22,13 @@ exact contract. Changed operations are marked.
 | Operation | Method and path | Body or filters | Success |
 |---|---|---|---|
 | `listCaseTypes` | GET `/case-types` | | 200, active types and their code lists |
+| `listBranches` | GET `/branches` | | 200, the caller's own, or all with `case.all_branches` |
 | `listTeams` | GET `/teams` | | 200, with "is this my team" |
-| `createCase` *changed* | POST `/cases` | Adds `complaint` with `category`, `channel`, `received_at`, `statement` | 201 |
-| `listCases` *changed* | GET `/cases` | Adds `team_id`, `unassigned`, `priority`, `kind`, `late`, `escalated`, `opened_from`, `opened_to`, `order` (`newest` or `deadline`) | 200 |
+| `createCase` *changed* | POST `/cases` | Adds `branch_code`, needed when the caller has more than one; and `complaint` with `category`, `channel`, `received_at`, `statement` | 201 |
+| `listCases` *changed* | GET `/cases` | Adds `branch_code`, `team_id`, `unassigned`, `priority`, `kind`, `late`, `escalated`, `opened_from`, `opened_to`, `order` (`newest` or `deadline`) | 200 |
 | `getCase` *changed* | GET `/cases/{caseId}` | | 200, adds `closure_blockers` |
 | `assignCase` *changed* | POST `.../assign` | `assignee_subject` or `team_id` | 200 |
+| `moveCaseBranch` | POST `.../branch` | `branch_code`, `reason` | 200; the case, or its ID only if the caller can no longer see it |
 | `takeCase` | POST `.../take` | | 200 |
 | `changeCasePriority` | POST `.../priority` | `priority` | 200 |
 | `escalateCase` | POST `.../escalate` | `reason` | 200 |
@@ -61,6 +63,8 @@ The standard envelope: 400, 401, 403, 404, 409, 503. New codes:
 | Code | Status | Meaning |
 |---|---|---|
 | `BANKOS_CASE_TYPE_UNKNOWN` | 400 | Not on the institution's list, or retired |
+| `BANKOS_CASE_BRANCH_REQUIRED` | 400 | The caller has several branches and named none |
+| `BANKOS_CASE_BRANCH_NOT_ALLOWED` | 403 | The caller has no branch, or opened a case for one that is not theirs |
 | `BANKOS_CASE_CLOSE_BLOCKED` | 409 | Lists every unmet closing rule |
 | `BANKOS_CASE_SECOND_PERSON` | 409 | The resolver tried to close, and no other rule is unmet |
 | `BANKOS_CASE_ALREADY_TAKEN` | 409 | A colleague has it |
@@ -75,7 +79,7 @@ every consumer. No consumer in r1.
 
 ## Summary
 
-Counted when asked, from the cases the caller can see, never stored: open by status, type
-and team; open by age; late now; opened, resolved, resolved on time and reopened in the
+Counted when asked, from the cases the caller can see, never stored: open by status, type,
+branch and team; open by age; late now; opened, resolved, resolved on time and reopened in the
 period; median time to resolve; complaints by category, and acknowledged and answered on
 time. Times are UTC. Older cases without the new dates are counted apart as "not known".

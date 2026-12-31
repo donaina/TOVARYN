@@ -27,6 +27,8 @@ Assigning to a team does not change the status and clears the person. Assigning 
 keeps the team. Escalating sets high priority, records who and why, and moves the case to
 the type's escalation team if it has one. It can be done again.
 
+Moving to another branch keeps the status, priority and deadline.
+
 Reasons are kept as internal comments marked with their purpose, so they appear in the
 history. The audit trail records that a reason was given, not its text.
 
