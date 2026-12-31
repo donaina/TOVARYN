@@ -220,7 +220,7 @@ test("deploy scripts run from the repository root and create the migration ledge
 test("image builds use the repository root as context", () => {
   // `context: ..` from infra/compose is infra/, where no Dockerfile path resolves.
   assert.ok(!/context: \.\.\n/.test(COMPOSE), "no build context points at infra/");
-  assert.equal((COMPOSE.match(/context: \.\.\/\.\.\n/g) ?? []).length, 5);
+  assert.equal((COMPOSE.match(/context: \.\.\/\.\.\n/g) ?? []).length, 6);
 });
 
 test("the Fineract default tenant database is created on first start", () => {
@@ -242,6 +242,43 @@ test("internal TLS: Fineract serves a CA-signed certificate the API trusts", () 
 
 test("the API image runs as a fixed uid so host secrets can be owned by it", () => {
   assert.ok(API_DOCKERFILE.includes("adduser -S tovaryn -G tovaryn -u 10001"));
+});
+
+test("documents are off, and their services wait for the profile", () => {
+  assert.ok(serviceBlock(COMPOSE, "tovaryn-api").includes("TOVARYN_DOCUMENTS: ${TOVARYN_DOCUMENTS:-off}"));
+  for (const svc of ["document-store", "document-scanner", "tovaryn-document-scan-worker"]) {
+    const block = serviceBlock(COMPOSE, svc);
+    assert.ok(block.includes('profiles: ["documents"]'), svc);
+    assert.ok(block.includes("ports: []") && block.includes("healthcheck:"), svc);
+    assert.ok(block.includes('cap_drop: ["ALL"]') && block.includes("no-new-privileges:true"), svc);
+    assert.match(block, /mem_limit: (256m|3g)/, svc);
+    const cap = Number(block.match(/cpus: \$\{TOVARYN_CPUS_[A-Z_]+:-([0-9.]+)\}/)[1]);
+    assert.ok(cap > 0 && cap <= 0.5, svc);
+    assert.ok(block.includes("cpu_shares: ${TOVARYN_CPU_SHARES:-256}"), svc);
+  }
+});
+
+test("the virus scanner holds no secret and reaches neither files nor records", () => {
+  const networks = (svc) => [...serviceBlock(COMPOSE, svc).split("    networks:\n")[1].matchAll(/^ {6}- (\w+)$/gm)].map((m) => m[1]);
+  const scanner = serviceBlock(COMPOSE, "document-scanner");
+  assert.doesNotMatch(scanner, /secrets|DATABASE_URL|TOVARYN_DOCUMENT_/);
+  assert.deepEqual(networks("document-scanner"), ["tovaryn_scan", "tovaryn_scanner_updates"]);
+  assert.deepEqual(networks("document-store"), ["tovaryn_documents"]);
+  for (const other of ["tovaryn-api", "tovaryn-web", "caddy", "fineract", "db-tovaryn"]) assert.ok(!networks(other).includes("tovaryn_scan"), other);
+  for (const net of ["tovaryn_documents", "tovaryn_scan"]) assert.match(COMPOSE, new RegExp(`\\n  ${net}:\\n    driver: bridge\\n    internal: true`));
+  assert.ok(scanner.includes('CLAMD_CONF_AlertEncrypted: "yes"') && scanner.includes('ConcurrentDatabaseReload: "no"'));
+});
+
+test("the storage administrator's credential never reaches the API or the worker", () => {
+  for (const svc of ["tovaryn-api", "tovaryn-document-scan-worker"]) {
+    assert.ok(!serviceBlock(COMPOSE, svc).includes("secrets/document-store"), svc);
+  }
+  assert.ok(!serviceBlock(COMPOSE, "document-store").includes("secrets/documents"), "storage never sees the document key");
+  // Tested images: the deployment and the conformance scripts name the same ones.
+  for (const [svc, script] of [["document-store", "document-store-test.sh"], ["document-scanner", "document-scanner-test.sh"]]) {
+    const image = readFromRoot(`scripts/${script}`).match(/^IMAGE="([^"]+@sha256:[0-9a-f]{64})"$/m)[1];
+    assert.ok(serviceBlock(COMPOSE, svc).includes(`image: ${image}`), svc);
+  }
 });
 
 test("every service is CPU-capped with a low scheduling weight (#148)", () => {

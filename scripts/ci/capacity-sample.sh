@@ -14,7 +14,7 @@ INTERVAL="${2:-3}"
 PHASE_FILE="$OUT.phase"
 [ -f "$PHASE_FILE" ] || echo idle > "$PHASE_FILE"
 
-TOVARYN="tovaryn-caddy tovaryn-db-tovaryn tovaryn-db-keycloak tovaryn-db-fineract tovaryn-keycloak tovaryn-fineract tovaryn-api tovaryn-worker tovaryn-operation-resolution-worker tovaryn-operation-execution-worker tovaryn-web"
+TOVARYN="tovaryn-caddy tovaryn-db-tovaryn tovaryn-db-keycloak tovaryn-db-fineract tovaryn-keycloak tovaryn-fineract tovaryn-api tovaryn-worker tovaryn-operation-resolution-worker tovaryn-operation-execution-worker tovaryn-web tovaryn-document-store tovaryn-document-scanner tovaryn-document-scan-worker"
 [ -s "$OUT" ] || echo "ts,phase,host_cpu_pct,load1,mem_avail_mb,swap_used_mb,tovaryn_cpu_pct,tovaryn_mem_mb,other_cpu_pct,other_mem_mb,$(echo $TOVARYN | tr ' ' ',')" > "$OUT"
 
 cpu_ticks() { awk '/^cpu / { idle = $5 + $6; total = 0; for (i = 2; i <= NF; i++) total += $i; print total, idle }' /proc/stat; }

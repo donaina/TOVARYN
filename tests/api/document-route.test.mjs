@@ -8,7 +8,7 @@ import test from "node:test";
 import { S3DocumentStoreError as DocumentStoreError, createS3DocumentStore } from "../../packages/document-store-s3/src/index.ts";
 import { createApp } from "../../apps/api/src/app.ts";
 import { permissionsFromRoles } from "../../apps/api/src/auth/model.ts";
-import { DocumentsConfigError, documentsFromEnv } from "../../apps/api/src/documents-config.ts";
+import { DocumentsConfigError, documentsFromEnv, hasRoom } from "../../apps/api/src/documents-config.ts";
 import { DOCUMENT_MAX_BYTES } from "../../apps/api/src/domain/document.ts";
 
 const T = "11111111-1111-1111-1111-111111111111";
@@ -211,6 +211,29 @@ test("settings: off by default, and never half on", () => {
   }
   assert.throws(() => read({ ...env, TOVARYN_DOCUMENT_STORE_ENDPOINT: "http://storage:7070" }, readFile), /HTTPS/);
   assert.throws(() => read({ ...env, TOVARYN_DOCUMENT_KEYS_FILE: "secret" }, readFile), (error) => !error.message.includes("test-only"));
+});
+
+test("uploads stop when the disk is nearly full, or its free space cannot be read", async () => {
+  const files = { key: `k1:${Buffer.alloc(32, 7).toString("base64")}`, id: "test", secret: "test-only" };
+  const env = {
+    TOVARYN_DOCUMENTS: "on", DATABASE_URL: "postgres://x", TOVARYN_DOCUMENT_KEYS_FILE: "key",
+    TOVARYN_DOCUMENT_STORE_ENDPOINT: "http://127.0.0.1:7070", TOVARYN_DOCUMENT_STORE_BUCKET: "documents",
+    TOVARYN_DOCUMENT_STORE_ACCESS_KEY_FILE: "id", TOVARYN_DOCUMENT_STORE_SECRET_KEY_FILE: "secret"
+  };
+  const space = (extra) => documentsFromEnv({ ...env, ...extra }, createS3DocumentStore, (name) => files[name]).space;
+  assert.equal(space({}), undefined);
+  assert.equal(await hasRoom(undefined), true); // storage elsewhere looks after itself
+  assert.equal(space({ TOVARYN_DOCUMENT_SPACE_PATH: "/" }).minFreeBytes, 20e9);
+  assert.equal(await hasRoom({ ...space({ TOVARYN_DOCUMENT_SPACE_PATH: "/" }), minFreeBytes: 1 }), true);
+  assert.equal(await hasRoom(space({ TOVARYN_DOCUMENT_SPACE_PATH: "/", TOVARYN_DOCUMENT_MIN_FREE_GB: "99999" })), false);
+  assert.equal(await hasRoom(space({ TOVARYN_DOCUMENT_SPACE_PATH: "/no/such/place" })), false);
+  for (const wrong of ["0", "-1", "20GB"]) assert.throws(() => space({ TOVARYN_DOCUMENT_SPACE_PATH: "/", TOVARYN_DOCUMENT_MIN_FREE_GB: wrong }), DocumentsConfigError);
+
+  await withApp(async ({ send }) => {
+    const res = await send("PUT", CONTENT, { headers: { "content-type": "application/pdf" }, body: Buffer.from("%PDF-1.7 x") });
+    assert.equal(res.status, 503);
+    assert.equal(res.json.error.code, "BANKOS_DOCUMENT_STORAGE_FULL");
+  }, { service: { storeContent: async () => ({ ok: false, error: { code: "storage_full", message: "Storage is nearly full." } }) } });
 });
 
 const ONE = `/api/v1/tenants/${T}/documents/${D}`;

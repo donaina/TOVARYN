@@ -20,10 +20,10 @@ its own package. No product name appears in `apps/`, as with the core banking ad
 |---|---|---|
 | `putOnce(key, bytes)` | `PutObject` with `If-None-Match: *` and a checksum | An existing name is an error, never an overwrite |
 | `get(key)` | `GetObject` | Bounded by the recorded size |
-| `head(key)` | `HeadObject` | Used by the comparison check |
-| `list(prefix)` | `ListObjectsV2` | Comparison check only |
+| `head(key)` | `HeadObject` | Backup and restore only |
+| `list(prefix)` | `ListObjectsV2` | Backup, restore and comparison check only |
 
-There is deliberately no delete, and the credential given to TOVARYN should not allow one.
+There is deliberately no delete, and the credential given to TOVARYN must not allow one.
 
 | Case | Answer to the caller |
 |---|---|
@@ -37,9 +37,10 @@ same name refused, including two at once; 10 MB file; timeout before and after t
 write; wrong credential; one changed byte detected; a public request refused.
 
 **Tested:** VersityGW 1.12.0, pinned by digest, passes on amd64 (2026-12-30,
-`npm run test:documents`). **Not run on arm64**, which the reference server uses. The
-test uses the storage's own administrator credential, so a credential that cannot
-delete is still to be set up and tested in step 5.
+`npm run test:documents`). **Not run on arm64**, which the reference server uses. Since
+step 5 the test uses the same limited account as a deployment
+(`scripts/document-store-setup.mjs`): deleting a file, replacing one, or writing without
+`If-None-Match` answers 403.
 
 ## Scanner
 

@@ -21,6 +21,19 @@
 
 name: tovaryn
 
+# Shared by the API and the scan worker, so they cannot disagree.
+x-document-settings: &document-settings
+  TOVARYN_DOCUMENT_KEYS_FILE: /run/documents/keys
+  TOVARYN_DOCUMENT_STORE_ENDPOINT: http://document-store:7070
+  TOVARYN_DOCUMENT_STORE_BUCKET: documents
+  TOVARYN_DOCUMENT_STORE_ACCESS_KEY_FILE: /run/documents/access-key
+  TOVARYN_DOCUMENT_STORE_SECRET_KEY_FILE: /run/documents/secret-key
+  # Private container network on one host; files are already encrypted.
+  TOVARYN_DOCUMENT_STORE_ALLOW_HTTP: "true"
+  # Containers and the document volume share the host's disk. Uploads stop below this.
+  TOVARYN_DOCUMENT_SPACE_PATH: /
+  TOVARYN_DOCUMENT_MIN_FREE_GB: ${TOVARYN_DOCUMENT_MIN_FREE_GB:-20}
+
 services:
   # ── Public edge: Caddy TLS ingress ─────────────────────────────────────
   # The only service with public ports (80/443). Terminates TLS with private
@@ -294,14 +307,22 @@ services:
       # Trust the private internal CA that signs Fineract's certificate.
       NODE_EXTRA_CA_CERTS: /run/secrets/INTERNAL_CA
       NODE_ENV: production
+      # Documents (W4) are off unless .env says otherwise. See
+      # ops/runbooks/document-storage.md before switching them on.
+      TOVARYN_DOCUMENTS: ${TOVARYN_DOCUMENTS:-off}
+      <<: *document-settings
     secrets:
       - DB_PASSWORD
       - FINERACT_AUTH_HEADER
       - INTERNAL_CA
+    volumes:
+      # Empty until scripts/document-setup.sh has run.
+      - ./secrets/documents:/run/documents:ro
     networks:
       - tovaryn_app
       - tovaryn_data
       - tovaryn_integration
+      - tovaryn_documents
     ports: []
       # API port is NOT published to the host. Caddy proxies /api over the
       # internal app network only.
@@ -450,6 +471,125 @@ services:
     cpu_shares: ${TOVARYN_CPU_SHARES:-256}
     restart: unless-stopped
 
+  # ── Documents (W4, ADR-0009) ──────────────────────────────────────────
+  # Profile `documents`: storage, virus scanner and scan worker. None starts
+  # with a plain `docker compose up`. Set COMPOSE_PROFILES=documents in .env to
+  # keep them across deployments. See ops/runbooks/document-storage.md.
+  #
+  # Storage only ever holds encrypted files. The API and the worker use a
+  # credential that cannot delete or replace a file.
+  document-store:
+    profiles: ["documents"]
+    image: versity/versitygw:v1.12.0@sha256:6c597c8e9f7aa4ea25ebc1c414349949d1b385a08eac84705e1ec2a876bb8158
+    platform: linux/arm64
+    container_name: tovaryn-document-store
+    entrypoint: ["sh", "-c"]
+    command:
+      - >-
+        mkdir -p /data/documents &&
+        export ROOT_ACCESS_KEY="$$(cat /run/document-store/access-key)" ROOT_SECRET_KEY="$$(cat /run/document-store/secret-key)" &&
+        exec /usr/local/bin/versitygw --quiet --health /healthz --iam-dir /iam posix --fsync /data
+    volumes:
+      - document-files:/data
+      - document-store-accounts:/iam
+      - ./secrets/document-store:/run/document-store:ro
+    networks:
+      - tovaryn_documents
+    ports: []
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:7070/healthz || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 10s
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 200
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: ${TOVARYN_CPUS_DOCUMENT_STORE:-0.25}
+    cpu_shares: ${TOVARYN_CPU_SHARES:-256}
+    restart: unless-stopped
+
+  # Reads files chosen by strangers, so it holds no secret and shares a network
+  # with the scan worker only. It needs the internet for its signatures.
+  document-scanner:
+    profiles: ["documents"]
+    image: clamav/clamav:1.5.5-debian-unprivileged@sha256:b3270869eb25ca2d1688186d10b6a5d0552bb7c675216eab7c41c5b1d3c8ae08
+    platform: linux/arm64
+    container_name: tovaryn-document-scanner
+    environment:
+      CLAMD_CONF_AlertEncrypted: "yes"
+      CLAMD_CONF_AlertExceedsMax: "yes"
+      CLAMD_CONF_StreamMaxLength: 11M
+      CLAMD_CONF_MaxScanTime: "60000"
+      # Reload in place: slower, but without a second copy in memory.
+      CLAMD_CONF_ConcurrentDatabaseReload: "no"
+    volumes:
+      - document-scanner-signatures:/var/lib/clamav
+    networks:
+      - tovaryn_scan
+      - tovaryn_scanner_updates
+    ports: []
+    healthcheck:
+      test: ["CMD-SHELL", "clamdscan --config-file=/run/clamav/clamd.conf --ping=1 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 600s
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 200
+    # No swap: it must fail here rather than slow the host's other workloads.
+    mem_limit: 3g
+    memswap_limit: 3g
+    cpus: ${TOVARYN_CPUS_DOCUMENT_SCANNER:-0.5}
+    cpu_shares: ${TOVARYN_CPU_SHARES:-256}
+    restart: unless-stopped
+
+  tovaryn-document-scan-worker:
+    profiles: ["documents"]
+    platform: linux/arm64
+    build:
+      # Repository root (this file lives in infra/compose/).
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+    container_name: tovaryn-document-scan-worker
+    command: ["node", "apps/api/dist/worker/document-scan-worker-main.js"]
+    depends_on:
+      db-tovaryn:
+        condition: service_healthy
+      document-store:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://tovaryn:${DB_PASSWORD}@db-tovaryn:5432/tovaryn
+      DOCUMENT_SCAN_WORKER_ID: tovaryn-document-scan-1
+      TOVARYN_DOCUMENT_SCANNER_HOST: document-scanner
+      TOVARYN_DOCUMENTS: "on"
+      <<: *document-settings
+      NODE_ENV: production
+    volumes:
+      - ./secrets/documents:/run/documents:ro
+    networks:
+      - tovaryn_data
+      - tovaryn_documents
+      - tovaryn_scan
+    ports: []
+      # Worker opens no port.
+    healthcheck:
+      test: ["CMD-SHELL", "kill -0 1"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    cpus: ${TOVARYN_CPUS_DOCUMENT_SCAN_WORKER:-0.2}
+    cpu_shares: ${TOVARYN_CPU_SHARES:-256}
+    restart: unless-stopped
+
   # ── TOVARYN web (Next.js staff frontend) ──────────────────────────────
   # Staff web frontend. Reads TOVARYN APIs only through Caddy; never calls
   # Fineract directly. Included for completeness of the reference stack.
@@ -501,6 +641,10 @@ services:
 #                   from services that need them.
 # tovaryn_integration: Fineract and Keycloak — integration boundary; Keycloak
 #                   admin and Fineract ports are not publicly exposed.
+# tovaryn_documents: document storage, reached by the API and scan worker only.
+# tovaryn_scan:      scan worker and virus scanner only.
+# tovaryn_scanner_updates: the scanner's way out to its signature service.
+#                   Nothing else is on it.
 #
 networks:
   tovaryn_public:
@@ -514,6 +658,14 @@ networks:
   tovaryn_integration:
     driver: bridge
     internal: true
+  tovaryn_documents:
+    driver: bridge
+    internal: true
+  tovaryn_scan:
+    driver: bridge
+    internal: true
+  tovaryn_scanner_updates:
+    driver: bridge
 
 # ── Volumes ──────────────────────────────────────────────────────────────
 volumes:
@@ -523,6 +675,9 @@ volumes:
   caddy-data:
   caddy-config:
   caddy-certs:
+  document-files:
+  document-store-accounts:
+  document-scanner-signatures:
 
 # ── Secrets ──────────────────────────────────────────────────────────────
 #

@@ -117,6 +117,7 @@ export type DocumentErrorCode =
   | "expiry_date_required"
   | "expiry_date_not_allowed"
   | "too_many_uploads"
+  | "storage_full"
   | "content_conflict"
   | "own_upload"
   | "restricted"

@@ -15,6 +15,10 @@ notification_*, retention_*, external_link).
 databases (AGENTS.md CBA boundary, Data_Ownership_Model §31). They are managed by
 their own lifecycle and must not be included in TOVARYN backups.
 
+**Document files** are backed up by `scripts/document-files.sh`, which runs this backup
+first. Until documents are switched on there are none. See
+[document-storage.md](document-storage.md).
+
 ## Scripts
 
 - `scripts/backup.sh` — dump, encrypt, store off-host, prune by retention.

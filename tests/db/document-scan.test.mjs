@@ -198,6 +198,14 @@ describe("document scanning (PostgreSQL)", { skip: !hasDatabase }, () => {
     assert.equal((await pool.query(`SELECT action FROM audit_event`)).rows[0].action, "document.upload_abandoned");
   });
 
+  it("keeps scanning, and raises an alert, while storage is nearly full", async () => {
+    await add("fine");
+    const space = (free) => ({ minFreeBytes: 50, freeBytes: async () => free });
+    const summary = await run({ space: space(49) });
+    assert.deepEqual([summary.available, summary.alerts], [1, ["space_low"]]);
+    assert.deepEqual((await run({ space: space(50) })).alerts, []);
+  });
+
   it("raises an alert when a file has waited over 15 minutes, and stops between files", async () => {
     await add("one", { ageMs: 16 * 60_000 });
     await add("two");

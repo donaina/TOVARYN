@@ -3,12 +3,12 @@
 // docs/11-Build-Packs/document-management/r1/integrations.md
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createServer, request as httpRequest } from "node:http";
 import test from "node:test";
 
 import { DocumentIntegrityError, openFile, parseMasterKeys, sealFile } from "../../apps/api/src/domain/document-crypto.ts";
-import { createS3DocumentStore } from "../../packages/document-store-s3/src/index.ts";
+import { createS3DocumentStore, signRequest } from "../../packages/document-store-s3/src/index.ts";
 
 const { DOCUMENT_STORE_TEST_ENDPOINT: endpoint, DOCUMENT_STORE_TEST_ACCESS: accessKeyId, DOCUMENT_STORE_TEST_SECRET: secretAccessKey, DOCUMENT_STORE_TEST_CONTAINER: container } = process.env;
 assert.ok(endpoint, "run this with: npm run test:documents");
@@ -75,6 +75,28 @@ test("on the disk a document is unreadable, and one changed byte is noticed", as
   const changed = await store.get(key, 5000);
   assert.equal(changed.byteLength, sealed.bytes.length);
   assert.throws(() => openFile(keys, T, versionId, { ...sealed, bytes: changed }), DocumentIntegrityError);
+});
+
+test("TOVARYN's own account cannot delete or replace a file, or change its rules", async () => {
+  const key = newKey();
+  await store.putOnce(key, Buffer.from("kept"));
+  const attempt = async (method, path, text = "", headers = {}) => {
+    const url = new URL(path, endpoint);
+    const body = Buffer.from(text);
+    const signed = signRequest({ method, url, headers, body, region: "us-east-1", accessKeyId, secretAccessKey, now: new Date() });
+    const res = await fetch(url, { method, headers: signed, body: body.length ? body : undefined });
+    return { status: res.status, text: await res.text() };
+  };
+  for (const [method, path, body] of [
+    ["DELETE", `/documents/${key}`], ["PUT", `/documents/${key}`, "replaced"], ["PUT", `/documents/${newKey()}`, "unguarded"],
+    ["DELETE", "/documents"], ["PUT", "/documents?policy", "{}"], ["PATCH", "/list-users"]
+  ]) assert.equal((await attempt(method, path, body)).status, 403, `${method} ${path}`);
+
+  // Deleting many at once answers 200 and lists what it refused.
+  const many = `<Delete><Object><Key>${key}</Key></Object></Delete>`;
+  const bulk = await attempt("POST", "/documents?delete", many, { "x-amz-checksum-sha256": createHash("sha256").update(many).digest("base64") });
+  assert.ok(bulk.status === 403 || /AccessDenied/.test(bulk.text), `${bulk.status} ${bulk.text}`);
+  assert.equal(Buffer.from(await store.get(key, 10)).toString(), "kept");
 });
 
 test("strangers and wrong credentials get nothing", async () => {

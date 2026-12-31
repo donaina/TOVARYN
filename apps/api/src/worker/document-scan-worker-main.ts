@@ -17,7 +17,7 @@ import { startOperationResolutionWorkerLoop } from "./operation-resolution-worke
 
 async function main(): Promise<void> {
   const config = parseDocumentScanWorkerConfig(process.env);
-  const { store, keys } = documentsFromEnv(process.env, createS3DocumentStore) as DocumentsConfig;
+  const { store, keys, space } = documentsFromEnv(process.env, createS3DocumentStore) as DocumentsConfig;
   const scanner = createDocumentScanner({ host: config.scannerHost, port: config.scannerPort });
   const logger = createLogger();
   const report = createDocumentScanReport(logger, config.workerId);
@@ -38,7 +38,7 @@ async function main(): Promise<void> {
     logger,
     runBatch: async () => {
       const summary = await scanDocuments(pool, {
-        store, keys, scanner, batchLimit: config.batchLimit, stopping: () => handle.stopped
+        store, keys, space, scanner, batchLimit: config.batchLimit, stopping: () => handle.stopped
       });
       report(summary);
       return summary;

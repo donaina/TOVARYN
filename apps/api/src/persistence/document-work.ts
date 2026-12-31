@@ -12,6 +12,7 @@ import type { Pool, PoolClient } from "pg";
 
 import { hasPermission } from "../auth/authorize.js";
 import type { Permission, Principal } from "../auth/model.js";
+import { hasRoom, type DocumentSpace } from "../documents-config.js";
 import { actorTypeForIdentityKind, type AuditActor } from "../domain/audit.js";
 import { DocumentIntegrityError, openFile, type MasterKeys } from "../domain/document-crypto.js";
 import {
@@ -92,6 +93,11 @@ export async function once<T>(
   }
 }
 
+export const STORAGE_FULL: DocumentError = {
+  code: "storage_full",
+  message: "New files cannot be added because storage is nearly full. Tell your administrator."
+};
+
 /** A courtesy limit, not a security one: simultaneous requests can pass it slightly. */
 export async function refuseTooMany(client: PoolClient, staffId: string, at: string): Promise<void> {
   const { rows } = await client.query<{ count: number }>(
@@ -155,8 +161,9 @@ export function createDocumentWork(options: {
   store: Pick<DocumentStore, "get">;
   keys: MasterKeys;
   access: DocumentAccess;
+  space?: DocumentSpace;
 }): Work {
-  const { pool, store, keys, access } = options;
+  const { pool, store, keys, access, space } = options;
 
   /** For display only: a customer nobody can confirm right now is simply left out. */
   const visible = async (check: Promise<unknown>): Promise<boolean> => {
@@ -346,6 +353,7 @@ export function createDocumentWork(options: {
         const expiry = expiryError(rule as ExpiryRule, request.expiryDate);
         if (expiry !== null) throw new DocumentRuleError(expiry);
         await refuseTooMany(client, staffId, idempotency.at);
+        if (!(await hasRoom(space))) throw new DocumentRuleError(STORAGE_FULL);
 
         const versionId = randomUUID();
         await client.query(

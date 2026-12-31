@@ -95,6 +95,8 @@ function toApiError(error: DocumentError): ApiError {
     case "expiry_date_required":
     case "expiry_date_not_allowed":
       return validationError([{ field: "version.expiry_date", code: error.code, message: error.message }]);
+    case "storage_full":
+      return new ApiError("BANKOS_DOCUMENT_STORAGE_FULL", "dependency_failure", 503, error.message);
     case "too_many_uploads":
       return tooMany(error.message);
     case "content_conflict":
