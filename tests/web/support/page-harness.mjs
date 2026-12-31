@@ -126,7 +126,7 @@ export async function withPage({ page, params = {}, session = SESSION, api: rout
     saved.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
     Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
   };
-  for (const name of ["window", "document", "navigator", "HTMLElement", "HTMLIFrameElement", "Node", "Event"]) {
+  for (const name of ["window", "document", "navigator", "HTMLElement", "HTMLIFrameElement", "Node", "Event", "File", "Blob"]) {
     set(name, name === "window" ? dom.window : dom.window[name]);
   }
   // React's act() opens a MessageChannel per call, and an open port keeps Node
@@ -139,7 +139,7 @@ export async function withPage({ page, params = {}, session = SESSION, api: rout
   });
   set("IS_REACT_ACT_ENVIRONMENT", true);
   set("__nav", { pushed: [], params });
-  set("fetch", async (url, init = {}) => {
+  const fetchLikeProxy = async (url, init = {}) => {
     if (url === "/web/auth/session") {
       return Response.json(session, { status: session.authenticated ? 200 : 401 });
     }
@@ -153,9 +153,38 @@ export async function withPage({ page, params = {}, session = SESSION, api: rout
     } finally {
       pending--;
     }
-    requests.push({ method: init.method ?? "GET", path: target, status: res.status, key: init.headers?.["Idempotency-Key"], body: init.body ? JSON.parse(init.body) : undefined });
+    requests.push({ method: init.method ?? "GET", path: target, status: res.status, key: init.headers?.["Idempotency-Key"], body: typeof init.body === "string" ? JSON.parse(init.body) : undefined });
     return res;
+  };
+  set("fetch", fetchLikeProxy);
+  // Uploads use XMLHttpRequest for its progress. This one goes the same way.
+  set("XMLHttpRequest", class {
+    upload = {};
+    #headers = {};
+    open(method, url) { Object.assign(this, { method, url }); }
+    setRequestHeader(name, value) { this.#headers[name] = value; }
+    async send(file) {
+      try {
+        const body = Buffer.from(await file.arrayBuffer());
+        this.upload.onprogress?.({ lengthComputable: true, loaded: body.length, total: body.length });
+        const res = await fetchLikeProxy(this.url, { method: this.method, headers: this.#headers, body });
+        this.status = res.status;
+        this.responseText = await res.text();
+      } catch {
+        this.onerror?.();
+        return;
+      }
+      this.onload?.();
+    }
   });
+  // Files the page saves, instead of a browser's download folder.
+  const saves = [];
+  const blobs = new Map();
+  set("URL", class extends URL {
+    static createObjectURL(blob) { const url = `blob:synthetic-${blobs.size}`; blobs.set(url, blob); return url; }
+    static revokeObjectURL() {}
+  });
+  dom.window.HTMLAnchorElement.prototype.click = function click() { saves.push({ name: this.download, blob: blobs.get(this.href) }); };
 
   const el = dom.window.document.getElementById("app");
   let root;
@@ -185,6 +214,18 @@ export async function withPage({ page, params = {}, session = SESSION, api: rout
       navigated: globalThis.__nav.pushed,
       button,
       shows: (selector) => until(() => el.querySelector(selector), selector),
+      saves,
+      /** Pick a file, as the browser's own dialog would. */
+      choose: async (selector, name, bytes) => {
+        const input = el.querySelector(selector);
+        Object.defineProperty(input, "files", { value: [new dom.window.File([bytes], name, { lastModified: 1 })], configurable: true });
+        await act(async () => { input.dispatchEvent(new dom.window.Event("change", { bubbles: true })); });
+      },
+      /** For what the page finds out by itself, a few seconds later. */
+      seeLater: async (wanted) => {
+        await act(async () => { await new Promise((r) => setTimeout(r, 2_600)); });
+        return until(() => text().includes(wanted), JSON.stringify(wanted));
+      },
       see: (wanted) => until(() => text().includes(wanted), JSON.stringify(wanted)),
       click: async (label) => {
         const target = await until(() => button(label), `button ${label}`);

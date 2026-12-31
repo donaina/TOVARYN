@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useCallback, useContext, useEffect, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
+import { EvidenceForm } from "@/components/case-evidence";
 import { useCustomerNames } from "@/components/customer-names";
+import { DocumentsSection, Download, useRecordDocuments } from "@/components/documents";
 import { useAttempt, useStaff } from "@/components/hooks";
 import { AssignTo, useColleagues } from "@/components/staff";
 import { Alert, Field, Pair, Tile, errorText, isSignedOut } from "@/components/ui";
@@ -48,14 +50,12 @@ export default function CaseDetailPage() {
 
   const [resolution, setResolution] = useState("");
   const [comment, setComment] = useState("");
-  const [reference, setReference] = useState("");
-  const [title, setTitle] = useState("");
-  const [evidenceNote, setEvidenceNote] = useState("");
 
   // A comment sent twice would be recorded twice, so a retry reuses its key.
   const attempt = useAttempt();
   const customer = item?.customer_reference ?? null;
   const customerName = useCustomerNames([customer]);
+  const documents = useRecordDocuments("CASE", item?.id ?? null);
 
   const fail = useCallback(
     (err: unknown, fallback: string) => {
@@ -81,9 +81,6 @@ export default function CaseDetailPage() {
     setItem(null);
     setResolution("");
     setComment("");
-    setReference("");
-    setTitle("");
-    setEvidenceNote("");
     Promise.all([
       getCase(caseId, tenantId),
       listCaseEntries(tenantId, caseId, "comments"),
@@ -159,21 +156,13 @@ export default function CaseDetailPage() {
     setComment("");
   };
 
-  const addEvidence = async () => {
-    if (!reference.trim() || !title.trim()) {
-      setError("Evidence needs a document reference and a title.");
-      return;
-    }
-    const added = await run("evidence", {
-      document_reference: reference.trim(),
-      title: title.trim(),
-      ...(evidenceNote.trim() ? { note: evidenceNote.trim() } : {}),
-    });
-    if (added === null) return;
+  const addEvidence = async (body: CaseActionBodies["evidence"]): Promise<boolean> => {
+    const added = await run("evidence", body);
+    if (added === null) return false;
     if (evidenceCursor === null) setEvidence((list) => [...list, added]);
-    setReference("");
-    setTitle("");
-    setEvidenceNote("");
+    // A customer's document is now linked to this case too.
+    if (added.document_id) documents.refresh().catch(() => {});
+    return true;
   };
 
   const resolve = () => {
@@ -287,12 +276,21 @@ export default function CaseDetailPage() {
         )}
       </section>
 
+      <DocumentsSection key={item.id} documents={documents} />
+
       <section className="section">
         <h2>Evidence</h2>
         {evidence.length === 0 && <p className="muted" style={{ marginTop: 10 }}>No evidence yet.</p>}
         {evidence.map((e) => (
           <div key={e.id} className="entry wrap-any">
-            <strong>{e.title}</strong> ({e.document_reference})
+            {!e.document_id || !e.document_version_id ? (
+              <><strong>{e.title}</strong> ({e.document_reference})</>
+            ) : (
+              <div className="head">
+                <strong><Link href={`/documents/${e.document_id}?from=CASE:${item.id}`}>{e.title}</Link></strong>
+                {documents.on && <Download documentId={e.document_id} version={{ id: e.document_version_id, original_name: e.title }} label="Download this file" />}
+              </div>
+            )}
             {e.note && <p className="pre">{e.note}</p>}
             <div className="muted small">{person(e.added_by_subject)}, {when(e.added_at)}</div>
           </div>
@@ -301,12 +299,7 @@ export default function CaseDetailPage() {
         {!closed && can("case.evidence") && (
           <details style={{ marginTop: 10 }}>
             <summary>Add evidence to this case</summary>
-            <div className="stack">
-              <Field id="reference" label="Document reference" value={reference} onChange={setReference} />
-              <Field id="title" label="Title" value={title} onChange={setTitle} />
-              <Field id="evidence_note" label="Note (optional)" value={evidenceNote} onChange={setEvidenceNote} />
-              {button("Add evidence", () => void addEvidence())}
-            </div>
+            <EvidenceForm key={item.id} documents={documents} customer={customer} busy={busy} onProblem={setError} onAdd={addEvidence} />
           </details>
         )}
       </section>

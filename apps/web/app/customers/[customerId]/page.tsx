@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 
+import { Documents } from "@/components/documents";
 import { useLoad, useStaff } from "@/components/hooks";
 import { Alert, Pair, Sign, errorText, requestState } from "@/components/ui";
 import {
@@ -192,6 +193,7 @@ export default function CustomerPage() {
         <div className="wide">
           <Accounts customerId={customer.id} />
           {can("case.view") && <Cases tenantId={tenantId} customerId={customer.id} />}
+          <Documents type="CUSTOMER" id={customer.id} />
           {(customer.identifiers?.length ?? 0) > 0 && (
             <section className="section">
               <h2>Identifiers</h2>

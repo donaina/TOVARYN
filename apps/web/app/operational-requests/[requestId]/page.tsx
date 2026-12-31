@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { useCustomerNames } from "@/components/customer-names";
+import { Documents } from "@/components/documents";
 import { useAttempt, useLoad, useStaff } from "@/components/hooks";
 import { Settle, SettledBy } from "@/components/settle";
 import { useReasons } from "@/components/reason-field";
@@ -287,6 +288,8 @@ export default function OperationalRequestDetailPage() {
         <Tile label="Evidence">{request.evidence_reference ?? "None"}</Tile>
         {request.assignee_subject !== null && <Tile label="Assigned to">{colleagues.nameOf(request.assignee_subject)}</Tile>}
       </dl>
+
+      <Documents key={request.id} type="REQUEST" id={request.id} />
 
       {request.status === "APPROVED" && request.outcome_status === "UNKNOWN" && decision === null && (
         <Settle key={request.id} request={request} colleagues={colleagues} onSettled={() => void reload()} />

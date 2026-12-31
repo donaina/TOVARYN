@@ -1,7 +1,7 @@
 ---
 id: BOS-API-DOCUMENT-001
 title: Documents API
-version: 0.2.0-draft
+version: 0.3.0-draft
 status: Draft
 owner: API Platform & Architecture
 category: API
@@ -11,11 +11,11 @@ last_updated: 2026-12-31
 
 # TOVARYN Documents API
 
-Steps 1 to 3 of [document management r1](../11-Build-Packs/document-management/r1/README.md):
-send a document, have it scanned for viruses, then open, replace, check and link it. The API answers 404 to all of it unless the
+Steps 1 to 4 of [document management r1](../11-Build-Packs/document-management/r1/README.md):
+send a document, have it scanned for viruses, then open, replace, check and link it, with the staff screens for all of that. The API answers 404 to all of it unless the
 deployment sets `TOVARYN_DOCUMENTS=on`.
 
-There are no screens yet; that is step 4. Use made-up files only.
+The screens show nothing about documents while it answers 404. Use made-up files only.
 
 ## Sending a document
 
@@ -106,4 +106,8 @@ answer is 200.
 - Scanning `apps/api/src/persistence/document-scan.ts`; scanner client `packages/document-scanner`.
   `npm run test:scanner` runs it against a real scanner and needs Docker.
 - Running it: `ops/runbooks/document-scan-worker.md`.
+- Screens `apps/web/components/documents.tsx` (the list and the upload form on a case, customer or
+  request), `apps/web/app/documents/[documentId]/page.tsx`, `apps/web/components/case-evidence.tsx`.
+- The web proxy `apps/web/app/api/[...path]/route.ts` takes 10 MB on the upload path only, four
+  uploads at once, and returns the file's name on the download path only.
 - Settings: `.env.example`.

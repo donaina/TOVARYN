@@ -438,6 +438,64 @@ export function devSessionView(token: string, expiresAt: number): SessionView {
 export const FORWARDED_REQUEST_HEADERS = ["accept", "content-type", "idempotency-key", "if-match", "x-correlation-id"] as const;
 export const FORWARDED_RESPONSE_HEADERS = ["content-type", "etag", "location", "x-correlation-id", "x-request-id", "retry-after"] as const;
 
+/** A download may also name its file, and keeps the API's rules for handling it. */
+export const FORWARDED_DOWNLOAD_HEADERS = [
+  "content-disposition", "content-length", "content-security-policy", "cross-origin-resource-policy", "x-content-type-options"
+] as const;
+
+export const MAX_BODY_BYTES = 64 * 1024;
+/** The API's own limit for one document. */
+export const MAX_DOCUMENT_BYTES = 10 * 1024 * 1024;
+
+const DOCUMENT_CONTENT = /^\/api\/v1\/tenants\/[^/]+\/documents\/[^/]+\/versions\/[^/]+\/content$/;
+
+/** Sending or fetching one document's file: the only calls that carry more than a form. */
+export function documentTransfer(method: string, apiPath: string): "upload" | "download" | null {
+  if (!DOCUMENT_CONTENT.test(apiPath)) return null;
+  return method === "PUT" ? "upload" : method === "GET" ? "download" : null;
+}
+
+/** The whole body, or why not: over the limit, or too slow or cut off. */
+export async function readBody(
+  req: Pick<Request, "headers" | "body">, max: number, deadlineMs = 120_000
+): Promise<Uint8Array<ArrayBuffer> | "too_large" | "incomplete"> {
+  if (Number(req.headers.get("content-length") ?? 0) > max) return "too_large";
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  if (req.body !== null) {
+    const reader = req.body.getReader();
+    let late = false;
+    const deadline = setTimeout(() => {
+      late = true;
+      reader.cancel().catch(() => {});
+    }, deadlineMs);
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > max) {
+          reader.cancel().catch(() => {});
+          return "too_large";
+        }
+        chunks.push(value);
+      }
+    } catch {
+      return "incomplete";
+    } finally {
+      clearTimeout(deadline);
+    }
+    if (late) return "incomplete";
+  }
+  const whole = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) {
+    whole.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return whole;
+}
+
 /**
  * CSRF: a state-changing call must come from this app's own origin. Browsers
  * send Origin on cross-origin and same-origin POST/PUT/PATCH/DELETE fetches.

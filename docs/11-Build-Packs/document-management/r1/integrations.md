@@ -115,7 +115,9 @@ banking system would be slow, and skipping hidden ones would show that they exis
 (Decided in step 3.)
 
 **Web proxy.** It accepts 64 KB today. Only the upload path gets the larger limit, and
-only the download path may return `Content-Disposition`.
+only the download path may return `Content-Disposition`. An upload is held in the web server's
+memory until the API has it, so at most four at once, 40 MB; a download is passed on as it
+arrives. Step 5 must count this in the memory test. (Added in step 4.)
 
 **Duplicate warning.** `getDocument` marks a version whose bytes match another document
 the caller can open. It is a warning, not a refusal: two people can hold the same form.

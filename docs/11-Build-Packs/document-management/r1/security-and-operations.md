@@ -28,6 +28,9 @@ No new menu item. Documents appear where the work is.
   quarantined file says to ask for a clean copy and not to open the original.
 - With no approved document types, the form explains that and offers no upload.
 - Buttons follow the person's permissions; the API decides.
+- A download is fetched first and then saved, so a refusal is shown on the page.
+- The audit trail names document actions in words even while documents are off, because
+  earlier entries stay readable. (Added in step 4.)
 
 ## Threats
 

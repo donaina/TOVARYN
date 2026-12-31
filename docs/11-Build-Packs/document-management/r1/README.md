@@ -12,7 +12,7 @@ last_updated: 2026-12-30
 # Document management release contract pack — r1
 
 > **Design decisions accepted by the owner on 2026-12-30, for made-up data only.
-> Steps 1 to 3 of the build order are written; the feature is off by default.** No independent security, data or operations review has taken place.
+> Steps 1 to 4 of the build order are written; the feature is off by default.** No independent security, data or operations review has taken place.
 > Storage follows [ADR-0009](../../../../adr/ADR-0009-document-storage.md).
 
 ## What staff will be able to do
