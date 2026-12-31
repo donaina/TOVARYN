@@ -2040,10 +2040,6 @@
       "sha256": "f0de60162d99fae302c5643822c01afea55c276adcb3cc16cf013d9b6d095bb9"
     },
     {
-      "path": "tests/_ui-view.mts",
-      "sha256": "6ff64db2ae762e72d6b0154c607fab8c059aa2615fcd3fa30195c652208dd84f"
-    },
-    {
       "path": "tests/api/app.test.mjs",
       "sha256": "85684e73a3c06a197217e205d0453b99bd22ce01233fc6f380e14d6c3a74bf7f"
     },
