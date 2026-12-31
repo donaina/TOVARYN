@@ -1565,7 +1565,7 @@
     },
     {
       "path": "docs/09-Implementation/25-Pending_Work.md",
-      "sha256": "0042f26bfb806e9637f70c77df1e0571911aa14e8fbe9fc07e5ab3d2a0530c3d"
+      "sha256": "959acbb5b7e4462776e4480fd48894b051a5b5a77ea266cd916750186ff35254"
     },
     {
       "path": "docs/09-Implementation/CHANGELOG.md",
@@ -1646,6 +1646,30 @@
     {
       "path": "docs/11-Build-Packs/README.md",
       "sha256": "96af775486b02d77357dd4ef3f452c463cd7a8623dc4a5513058c5f170ae2da7"
+    },
+    {
+      "path": "docs/11-Build-Packs/case-management/r1/README.md",
+      "sha256": "beeba045f5b6cc369b667ba0ee36ae6de16af193e80b10d10af3a096e2293324"
+    },
+    {
+      "path": "docs/11-Build-Packs/case-management/r1/data.md",
+      "sha256": "68190042ad3dd3ab0a76461b63836168118b045a6fd05757e58b014c843e3ca6"
+    },
+    {
+      "path": "docs/11-Build-Packs/case-management/r1/integrations.md",
+      "sha256": "afb0ca692dd6e4b31002e350af6009a682d93b0bb975813117d34604efedaed3"
+    },
+    {
+      "path": "docs/11-Build-Packs/case-management/r1/permissions.md",
+      "sha256": "f71ca5d85b1474e27900bbec42b514ce01a1cf58934af8516592b7d77c424052"
+    },
+    {
+      "path": "docs/11-Build-Packs/case-management/r1/security-and-operations.md",
+      "sha256": "e86f5d50c7394e43d5c5517898cbebe4febb027323edcafecad8b73b81685d28"
+    },
+    {
+      "path": "docs/11-Build-Packs/case-management/r1/state-machine.md",
+      "sha256": "1d8e4c1257a94585e3221b45831a6b1f64c79deb21ab89f911bf1230e130e821"
     },
     {
       "path": "docs/11-Build-Packs/document-management/r1/README.md",
@@ -1898,6 +1922,10 @@
     {
       "path": "schemas/events/README.md",
       "sha256": "f9f84986b92cc8905b3385df4867c029533d37d26e02f789180beb08909abd5f"
+    },
+    {
+      "path": "schemas/events/case-status.v0.1.schema.json",
+      "sha256": "61969f2ce1d61c69dc9d1c779212f3240d44c331cad0b65b05c49c60671c71f1"
     },
     {
       "path": "schemas/events/document-version-state.v0.1.schema.json",
@@ -2234,6 +2262,10 @@
     {
       "path": "tests/ci/journeys-smoke.test.mjs",
       "sha256": "4d2d3b25fb15b588f2874978da2d698077885b579ab42b5a459a2b499a4cac5b"
+    },
+    {
+      "path": "tests/contract/case-design.test.mjs",
+      "sha256": "e9e08d62bff7942afeaa1cea0443d415148d312dca2b69ae4b0abffbb551032f"
     },
     {
       "path": "tests/contract/cba-adapter.test.mjs",

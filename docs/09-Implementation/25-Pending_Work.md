@@ -74,7 +74,11 @@ Still open:
 
 ## 5. Later phases
 
-Document management is next. The owner accepted its design for
+Full case and complaint management is next. Its design is
+[proposed](../11-Build-Packs/case-management/r1/README.md) (2026-12-31) and waits for the
+owner's decisions. Nothing is built.
+
+Document management came first. The owner accepted its design for
 made-up data on 2026-12-30: [ADR-0009](../../adr/ADR-0009-document-storage.md) and the
 [r1 pack](../11-Build-Packs/document-management/r1/README.md). All five steps
 are written and switched off: upload (#191), virus scanning (#193), opening, checking and
