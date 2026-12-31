@@ -54,6 +54,8 @@ Still open:
 - The operation routes check the institution but not the branch, so a manager
   could settle another branch's change if they had its ID. The request route
   does check the branch.
+- Requests treat a staff profile with no branch as every branch. Cases will treat it as
+  none (owner's decision, 2026-12-31). Decide whether requests should match.
 - The customer page reads at most 500 requests.
 - An automated browser check of the built app. Page tests run the real API
   routes in a simulated browser, not a real one.
@@ -74,7 +76,11 @@ Still open:
 
 ## 5. Later phases
 
-Document management is next. The owner accepted its design for
+Full case and complaint management is next. The owner
+accepted its [design](../11-Build-Packs/case-management/r1/README.md) for made-up data on
+2026-12-31. Nothing is built.
+
+Document management came first. The owner accepted its design for
 made-up data on 2026-12-30: [ADR-0009](../../adr/ADR-0009-document-storage.md) and the
 [r1 pack](../11-Build-Packs/document-management/r1/README.md). All five steps
 are written and switched off: upload (#191), virus scanning (#193), opening, checking and

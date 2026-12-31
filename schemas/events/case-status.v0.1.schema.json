@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tovaryn.example.invalid/schemas/events/case-status.v0.1.schema.json",
+  "title": "Case status changed",
+  "description": "Proposed internal event, in the platform's event envelope. Carries the case ID, kind and states only: never text, a person or a customer. Not sent for a restricted case.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "event_type": {
+      "const": "case.status.changed"
+    },
+    "event_version": {
+      "const": "0.1"
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "producer": {
+      "type": "string"
+    },
+    "correlation_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "causation_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "tenant_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "aggregate_type": {
+      "const": "CASE"
+    },
+    "aggregate_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "case_id",
+        "kind",
+        "from_status",
+        "to_status"
+      ],
+      "properties": {
+        "case_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "kind": {
+          "enum": [
+            "STANDARD",
+            "COMPLAINT"
+          ]
+        },
+        "from_status": {
+          "description": "Null when the case is opened.",
+          "enum": [
+            "NEW",
+            "ASSIGNED",
+            "IN_PROGRESS",
+            "PENDING_EXTERNAL_INPUT",
+            "RESOLVED",
+            "CLOSED",
+            null
+          ]
+        },
+        "to_status": {
+          "enum": [
+            "NEW",
+            "ASSIGNED",
+            "IN_PROGRESS",
+            "PENDING_EXTERNAL_INPUT",
+            "RESOLVED",
+            "CLOSED"
+          ]
+        }
+      }
+    }
+  },
+  "required": [
+    "event_id",
+    "event_type",
+    "event_version",
+    "occurred_at",
+    "producer",
+    "correlation_id",
+    "causation_id",
+    "tenant_id",
+    "aggregate_type",
+    "aggregate_id",
+    "data"
+  ]
+}
