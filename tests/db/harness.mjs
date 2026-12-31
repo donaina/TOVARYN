@@ -98,6 +98,8 @@ const APPEND_ONLY_TABLES = [
   "audit_event",
   "branch",
   "case_type",
+  "staff_team",
+  "staff_team_member",
   "case_comment",
   "case_evidence",
   "document",

@@ -53,6 +53,8 @@ function state(overrides = {}) {
     kind: "STANDARD",
     restricted: false,
     branchCode: null,
+    teamId: null,
+    escalatedAt: null,
     version: 0,
     ...overrides
   };

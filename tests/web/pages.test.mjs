@@ -26,8 +26,8 @@ function caseView(overrides = {}) {
 }
 
 /** The institution's lists. Empty unless a test loads them, as for a new institution. */
-function caseLists({ types = [], branches = [], permissions = ["case.view"] } = {}) {
-  return { verifier: verifierFor(permissions), store: { caseTypes: async () => types, branches: async () => branches } };
+function caseLists({ types = [], branches = [], teams = [], permissions = ["case.view"] } = {}) {
+  return { verifier: verifierFor(permissions), store: { caseTypes: async () => types, branches: async () => branches, teams: async () => teams } };
 }
 
 function caseApi(overrides = {}) {
@@ -175,6 +175,17 @@ test("a case shows its branch by name and says when it is restricted", async () 
     await see("Restricted case");
     await see("North Street");
     await see("Moved the case to another branch");
+  });
+});
+
+test("a case shows its team, and that it was escalated and why", async () => {
+  const team = "44444444-0000-0000-0000-000000000004";
+  const setup = liveCase({ teamId: team, escalatedAt: AT, teams: [{ id: team, label: "Card disputes", mine: true }] });
+  setup.live.comments.push({ commentId: "m1", tenantId: SESSION.tenantId, caseId: CASE_ID, visibility: "INTERNAL", purpose: "ESCALATED", body: "No answer for a week", authorSubject: "staff-1", createdAt: AT });
+  await withPage(setup, async ({ see }) => {
+    await see("Card disputes");
+    await see(", escalated");
+    await see("Escalated the case");
   });
 });
 
@@ -337,7 +348,7 @@ function liveCase(initial = {}, permissions = CASE_PERMISSIONS) {
     page: "cases/(work)/[caseId]",
     params: { caseId: CASE_ID },
     api: {
-      caseLists: caseLists({ types: initial.types, branches: initial.branches, permissions }),
+      caseLists: caseLists({ types: initial.types, branches: initial.branches, teams: initial.teams, permissions }),
       cases: {
         verifier: verifierFor(permissions),
         service: {

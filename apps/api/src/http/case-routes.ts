@@ -35,6 +35,7 @@ import {
   type CaseEvidence
 } from "../domain/case-annotations.js";
 import {
+  CASE_ORDERS,
   CASE_PAGE_LIMIT_DEFAULT,
   CASE_PAGE_LIMIT_MAX,
   CASE_PRIORITIES,
@@ -42,13 +43,16 @@ import {
   CASE_STATUSES,
   caseAgeMs,
   caseSlaState,
+  cursorOrder,
   decodeCaseCursor,
   encodeCaseCursor,
   isCaseStatus,
   isCaseType,
+  isIsoTimestamp,
   type CaseCommand,
   type CaseCursor,
   type CaseIdempotency,
+  type CasePriority,
   type CaseQuery,
   type CaseReceipt,
   type CaseService,
@@ -88,7 +92,11 @@ export interface CaseRoutesOptions {
   onAuthDenied?: (_reason: string) => void;
 }
 
-const QUERY_FIELDS = new Set(["limit", "cursor", "status", "case_type", "assignee_subject", "customer_reference", "branch_code"]);
+const QUERY_FIELDS = new Set([
+  "limit", "cursor", "status", "case_type", "assignee_subject", "customer_reference", "branch_code",
+  "team_id", "unassigned", "priority", "kind", "late", "escalated", "opened_from", "opened_to", "order"
+]);
+const CASE_KINDS = ["STANDARD", "COMPLAINT"] as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const BRANCH_CODE_MAX_LENGTH = 100;
 const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
@@ -117,6 +125,23 @@ function unknownKeys(body: unknown, allowed: readonly string[]): ErrorDetail[] {
 }
 
 // ── Request parsing ──────────────────────────────────────────────────────────
+
+/** A filter with a fixed set of values. */
+function choice<T extends string>(
+  source: Record<string, unknown>, name: string, allowed: readonly T[], details: ErrorDetail[]
+): T | undefined {
+  const raw = singleValue(source, name, details);
+  if (raw === undefined || (allowed as readonly string[]).includes(raw)) return raw as T | undefined;
+  details.push({ field: name, code: "not_allowed", message: `${name} must be one of: ${allowed.join(", ")}.` });
+  return undefined;
+}
+
+function timestamp(source: Record<string, unknown>, name: string, details: ErrorDetail[]): string | undefined {
+  const raw = singleValue(source, name, details);
+  if (raw === undefined || isIsoTimestamp(raw)) return raw;
+  details.push({ field: name, code: "invalid_format", message: `${name} must be an ISO-8601 UTC timestamp.` });
+  return undefined;
+}
 
 interface ParsedList {
   query: CaseQuery;
@@ -199,6 +224,33 @@ function parseListQuery(req: Request): ParsedList | ErrorDetail[] {
     }
   }
 
+  const teamId = singleValue(source, "team_id", details);
+  if (teamId !== undefined && teamId !== "mine" && !UUID.test(teamId)) {
+    details.push({ field: "team_id", code: "invalid_format", message: "team_id must be a UUID, or mine." });
+  }
+  // Only `true` is offered: leaving a filter out already means "either".
+  const unassigned = choice(source, "unassigned", ["true"], details);
+  const late = choice(source, "late", ["true"], details);
+  const escalated = choice(source, "escalated", ["true"], details);
+  const priority = choice(source, "priority", CASE_PRIORITIES, details);
+  const kind = choice(source, "kind", CASE_KINDS, details);
+  const order = choice(source, "order", CASE_ORDERS, details);
+  const openedFrom = timestamp(source, "opened_from", details);
+  const openedTo = timestamp(source, "opened_to", details);
+
+  if (unassigned !== undefined && assigneeSubject !== undefined) {
+    details.push({ field: "unassigned", code: "not_both", message: "Use unassigned or assignee_subject, not both." });
+  }
+  if (openedFrom !== undefined && openedTo !== undefined && Date.parse(openedFrom) >= Date.parse(openedTo)) {
+    details.push({ field: "opened_to", code: "out_of_range", message: "opened_to must be later than opened_from." });
+  }
+  if (order === "deadline" && (status === "RESOLVED" || status === "CLOSED")) {
+    details.push({ field: "order", code: "not_allowed", message: "Deadline order lists only cases that are still open." });
+  }
+  if (cursor !== null && cursorOrder(cursor) !== (order ?? "newest")) {
+    details.push({ field: "cursor", code: "invalid", message: "cursor belongs to a list in another order." });
+  }
+
   if (details.length > 0) return details;
 
   return {
@@ -210,14 +262,32 @@ function parseListQuery(req: Request): ParsedList | ErrorDetail[] {
       ...(caseType === undefined ? {} : { caseType }),
       ...(assigneeSubject === undefined ? {} : { assigneeSubject }),
       ...(customerReference === undefined ? {} : { customerReference }),
-      ...(branchCode === undefined ? {} : { branchCode })
+      ...(branchCode === undefined ? {} : { branchCode }),
+      ...(teamId === undefined ? {} : { teamId }),
+      ...(unassigned === undefined ? {} : { unassigned: true }),
+      ...(late === undefined ? {} : { late: true }),
+      ...(escalated === undefined ? {} : { escalated: true }),
+      ...(priority === undefined ? {} : { priority }),
+      ...(kind === undefined ? {} : { kind }),
+      ...(openedFrom === undefined ? {} : { openedFrom }),
+      ...(openedTo === undefined ? {} : { openedTo }),
+      ...(order === undefined ? {} : { order })
     },
     filters: {
       ...(status === undefined ? {} : { status }),
       ...(caseType === undefined ? {} : { case_type: caseType }),
       ...(assigneeSubject === undefined ? {} : { assignee_subject: assigneeSubject }),
       ...(customerReference === undefined ? {} : { customer_reference: customerReference }),
-      ...(branchCode === undefined ? {} : { branch_code: branchCode })
+      ...(branchCode === undefined ? {} : { branch_code: branchCode }),
+      ...(teamId === undefined ? {} : { team_id: teamId }),
+      ...(unassigned === undefined ? {} : { unassigned }),
+      ...(late === undefined ? {} : { late }),
+      ...(escalated === undefined ? {} : { escalated }),
+      ...(priority === undefined ? {} : { priority }),
+      ...(kind === undefined ? {} : { kind }),
+      ...(openedFrom === undefined ? {} : { opened_from: openedFrom }),
+      ...(openedTo === undefined ? {} : { opened_to: openedTo }),
+      ...(order === undefined ? {} : { order })
     }
   };
 }
@@ -262,15 +332,22 @@ function parseCreateBody(req: Request): CreateCaseRequest | ErrorDetail[] {
   };
 }
 
-type CommandKind = "assign" | "status" | "close" | "reopen" | "branch";
+type CommandKind = "assign" | "take" | "priority" | "escalate" | "status" | "close" | "reopen" | "branch";
 
 type ParsedCommand =
+  | { type: "assign_team"; teamId: string; expectedVersion: number }
+  | { type: "take"; expectedVersion: number }
+  | { type: "priority"; priority: CasePriority; expectedVersion: number }
+  | { type: "escalate"; reason: string; expectedVersion: number }
   | { type: "assign"; assigneeSubject: string; expectedVersion: number }
   | { type: "move_branch"; branchCode: string; reason: string; expectedVersion: number }
   | { type: "transition"; targetStatus: CaseStatus; expectedVersion: number; note?: string };
 
 const COMMAND_FIELDS: Record<CommandKind, readonly string[]> = {
-  assign: ["assignee_subject", "expected_version"],
+  assign: ["assignee_subject", "team_id", "expected_version"],
+  take: ["expected_version"],
+  priority: ["priority", "expected_version"],
+  escalate: ["reason", "expected_version"],
   status: ["status", "expected_version", "note"],
   close: ["expected_version"],
   reopen: ["expected_version"],
@@ -281,7 +358,14 @@ function parseCommandBody(req: Request, kind: CommandKind): ParsedCommand | Erro
   const body: unknown = req.body ?? {};
   const rules: FieldRule[] = [];
   if (kind === "assign") {
-    rules.push({ field: "assignee_subject", required: true, type: "string", maxLength: 200 });
+    rules.push({ field: "assignee_subject", type: "string", maxLength: 200 });
+    rules.push({ field: "team_id", type: "string", pattern: UUID, patternMessage: "team_id must be a UUID." });
+  }
+  if (kind === "priority") {
+    rules.push({ field: "priority", required: true, type: "string", oneOf: CASE_PRIORITIES });
+  }
+  if (kind === "escalate") {
+    rules.push({ field: "reason", required: true, type: "string", maxLength: CASE_REASON_MAX_LENGTH });
   }
   if (kind === "branch") {
     rules.push({ field: "branch_code", required: true, type: "string", maxLength: BRANCH_CODE_MAX_LENGTH });
@@ -305,7 +389,23 @@ function parseCommandBody(req: Request, kind: CommandKind): ParsedCommand | Erro
   }
 
   if (kind === "assign") {
+    const [person, team] = [source.assignee_subject ?? undefined, source.team_id ?? undefined];
+    if (person === undefined && team === undefined) {
+      return [{ field: "assignee_subject", code: "required", message: "Give an assignee_subject or a team_id." }];
+    }
+    if (person !== undefined && team !== undefined) {
+      return [{ field: "team_id", code: "not_both", message: "Give an assignee_subject or a team_id, not both." }];
+    }
+    if (team !== undefined) return { type: "assign_team", teamId: (team as string).toLowerCase(), expectedVersion };
     return { type: "assign", assigneeSubject: source.assignee_subject as string, expectedVersion };
+  }
+
+  if (kind === "take") return { type: "take", expectedVersion };
+  if (kind === "priority") return { type: "priority", priority: source.priority as CasePriority, expectedVersion };
+  if (kind === "escalate") {
+    const reason = (source.reason as string).trim();
+    if (reason === "") return [{ field: "reason", code: "required", message: "Say why the case is being escalated." }];
+    return { type: "escalate", reason, expectedVersion };
   }
 
   if (kind === "branch") {
@@ -502,7 +602,9 @@ function toWire(view: CaseView, now: string): Record<string, unknown> {
     closed_at: s.closedAt,
     kind: s.kind,
     restricted: s.restricted,
-    branch_code: s.branchCode
+    branch_code: s.branchCode,
+    team_id: s.teamId,
+    escalated_at: s.escalatedAt
   };
 }
 
@@ -581,6 +683,14 @@ function toApiError(error: CaseServiceError): ApiError {
       return new ApiError("BANKOS_CASE_BRANCH_NOT_ALLOWED", "authorization", 403, error.message);
     case "branch_unknown":
       return validationError([{ field: "branch_code", code: "unknown", message: error.message }]);
+    case "already_taken":
+      return new ApiError("BANKOS_CASE_ALREADY_TAKEN", "conflict", 409, error.message);
+    case "not_your_team":
+      return new ApiError("BANKOS_CASE_NOT_YOUR_TEAM", "authorization", 403, error.message);
+    case "team_unknown":
+      return validationError([{ field: "team_id", code: "unknown", message: error.message }]);
+    case "priority_unchanged":
+      return validationError([{ field: "priority", code: "unchanged", message: error.message }]);
     case "branch_unchanged":
       return validationError([{ field: "branch_code", code: "unchanged", message: error.message }]);
     case "reason_required":
@@ -732,25 +842,7 @@ export function mountCaseRoutes(app: Express, options: CaseRoutesOptions): void 
       }
 
       const now = idem.at;
-      const filled: CaseCommand =
-        parsed.type === "assign"
-          ? {
-              type: "assign",
-              actor: principal.subject,
-              assigneeSubject: parsed.assigneeSubject,
-              expectedVersion: parsed.expectedVersion,
-              at: now
-            }
-          : parsed.type === "move_branch"
-            ? { ...parsed, actor: principal.subject, at: now }
-            : {
-              type: "transition",
-              actor: principal.subject,
-              targetStatus: parsed.targetStatus,
-              expectedVersion: parsed.expectedVersion,
-              at: now,
-              ...(parsed.note === undefined ? {} : { note: parsed.note })
-            };
+      const filled: CaseCommand = { ...parsed, actor: principal.subject, at: now };
 
       const result = await service.command(principal, tenantId, caseId, filled, idem.value);
       if (!result.ok) {
@@ -885,6 +977,9 @@ export function mountCaseRoutes(app: Express, options: CaseRoutesOptions): void 
   app.get(base, ...protect(verifier, "case.view", { tenantParam: "tenantId", onDenied: onAuthDenied }), readList);
   app.get(`${base}/:caseId`, ...protect(verifier, "case.view", { tenantParam: "tenantId", onDenied: onAuthDenied }), readOne);
   app.post(`${base}/:caseId/assign`, ...protect(verifier, "case.assign", { tenantParam: "tenantId", onDenied: onAuthDenied }), command("assign"));
+  app.post(`${base}/:caseId/take`, ...protect(verifier, "case.take", { tenantParam: "tenantId", onDenied: onAuthDenied }), command("take"));
+  app.post(`${base}/:caseId/priority`, ...protect(verifier, "case.update", { tenantParam: "tenantId", onDenied: onAuthDenied }), command("priority"));
+  app.post(`${base}/:caseId/escalate`, ...protect(verifier, "case.update", { tenantParam: "tenantId", onDenied: onAuthDenied }), command("escalate"));
   app.post(`${base}/:caseId/status`, ...protect(verifier, "case.update", { tenantParam: "tenantId", onDenied: onAuthDenied }), command("status"));
   app.post(`${base}/:caseId/close`, ...protect(verifier, "case.close", { tenantParam: "tenantId", onDenied: onAuthDenied }), command("close"));
   app.post(`${base}/:caseId/reopen`, ...protect(verifier, "case.close", { tenantParam: "tenantId", onDenied: onAuthDenied }), command("reopen"));

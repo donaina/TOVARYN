@@ -139,6 +139,10 @@ Migrations after the baseline:
   empty and never deleted from; branch, kind and restricted on a case; and why an internal
   comment was written (W5.1). Existing cases have no branch and are not restricted.
 
+- `0023_case_teams.sql` — teams and their members, created empty and never deleted from; the
+  team and latest escalation of a case; where each case type escalates to; and indexes for
+  the case list, a team's list and deadline order (W5.2). Existing cases have no team.
+
 `external_links` and CBA-owned field mapping are deliberately **absent** — they are
 CBA-derived (B05b) and wait for the B03 contract probes. See
 `docs/09-Implementation/22-CBA_Independent_Build_Sequence.md`.

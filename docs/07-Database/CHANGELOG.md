@@ -1,5 +1,15 @@
 # TOVARYN Database Changelog
 
+## 0023_case_teams — 2027-01-01
+
+Issue #207. Additive: `staff_team`, `staff_team_member`, `case_type.escalation_team_id`,
+`case_record.team_id` and `escalated_at`, a `(tenant_id, id)` key on `staff_user`, and three
+indexes on `case_record`. Both lists start empty and reject deletion: set `removed_at` when a
+person leaves a team, and `status = 'RETIRED'` when a team ends. Building the indexes blocks
+changes to cases for a moment.
+
+The previous release ignores teams. It would hide a restricted case from the team it was given to.
+
 ## 0022_case_visibility — 2026-12-31
 
 Issue #205. Additive: `branch`, `case_type`, `case_record.kind`, `restricted` and

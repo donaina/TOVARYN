@@ -14,8 +14,16 @@ export interface BranchChoice {
   mine: boolean;
 }
 
+export interface TeamChoice {
+  id: string;
+  label: string;
+  /** True when the caller is in it now. */
+  mine: boolean;
+}
+
 export interface CaseListStore {
   /** Active types only. Empty means the institution keeps no list. */
   caseTypes(_tenantId: string): Promise<CaseTypeChoice[]>;
   branches(_principal: Principal, _tenantId: string): Promise<BranchChoice[]>;
+  teams(_principal: Principal, _tenantId: string): Promise<TeamChoice[]>;
 }

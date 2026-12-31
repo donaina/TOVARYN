@@ -446,6 +446,7 @@ difference is not mistaken for the intended end state:
 | priority | `priority` | `LOW`/`NORMAL`/`HIGH`. |
 | — | `sla_due_at`, `resolved_at`, `updated_at`, `version` | Policy-supplied SLA, resolution time and the optimistic lock. |
 | — | `branch_code`, `kind`, `restricted` | W5.1. Decide who can see the case. The lists are `branch` and `case_type`, loaded per institution. |
+| — | `team_id`, `escalated_at` | W5.2. The team whose list the case waits in, and its latest escalation. Teams are `staff_team` and `staff_team_member`, loaded per institution. |
 | `CaseAssignment` | *(not modelled)* | Reassignment is an audited field change, not a separate entity, in B25a. |
 | `CaseComment` | `case_comment` | B25b. Internal only (`visibility = INTERNAL`); append-only. Customer-facing communication is B27. |
 | Evidence association (BANKOS-CASE-180/181) | `case_evidence` | B25b. A governed document reference with a title and note, unique per case. TOVARYN stores no bytes; both annotation tables reject `UPDATE`/`DELETE`/`TRUNCATE`. |

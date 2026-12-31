@@ -11,7 +11,7 @@ last_updated: 2026-12-31
 
 # Case and complaint management release contract pack — r1
 
-> **Design decisions accepted by the owner on 2026-12-31, for made-up data only. Nothing is built.**
+> **Design decisions accepted by the owner on 2026-12-31, for made-up data only. Steps 1 and 2 of the build order are written; the rest is not.**
 > No independent product, security, data or operations review has taken place.
 
 ## What staff will be able to do

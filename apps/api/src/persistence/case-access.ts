@@ -22,6 +22,12 @@ export function binder(values: unknown[]): Bind {
   return (value) => `$${values.push(value)}`;
 }
 
+/** The teams this person is in now. `tenant` is a placeholder already bound. */
+export function ownTeams(principal: Principal, tenant: string, bind: Bind): string {
+  return `(SELECT m.team_id FROM staff_team_member m JOIN staff_user u ON u.id = m.staff_user_id
+            WHERE u.tenant_id = ${tenant}::uuid AND u.external_subject = ${bind(principal.subject)} AND m.removed_at IS NULL)`;
+}
+
 /**
  * The institution's cases, for use after FROM. Each row has every column of
  * case_record, and `visible`: whether this person can see it.
@@ -38,7 +44,8 @@ export function casesFor(principal: Principal, tenantId: string, bind: Bind): st
                  OR coalesce(r.branch_code = ANY(${bind([...principal.branchIds])}::text[]), false))`);
   }
   if (!hasPermission(principal, "case.view_restricted")) {
-    rules.push(`(NOT r.restricted OR coalesce(r.assignee_subject = ${bind(principal.subject)}, false))`);
+    rules.push(`(NOT r.restricted OR coalesce(r.assignee_subject = ${bind(principal.subject)}, false)
+                 OR coalesce(r.team_id IN ${ownTeams(principal, tenant, bind)}, false))`);
   }
   return `(SELECT r.*, (${rules.join(" AND ")}) AS visible FROM case_record r WHERE r.tenant_id = ${tenant}::uuid)`;
 }
