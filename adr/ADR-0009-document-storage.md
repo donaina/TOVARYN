@@ -103,8 +103,8 @@ Recommended: **ClamAV** in its own container, reached only by the scan worker.
 
 ## Evidence still required
 
-- Before documents are switched on: VersityGW and ClamAV run on arm64 with the conformance and capacity tests in
-  `docs/11-Build-Packs/document-management/r1/`.
+- Conformance on arm64: passed on 2026-12-31. The capacity gate on the reference server was
+  not met, so documents stay off there. See `ops/runbooks/document-storage.md`.
 - For a pilot: the institution's security, privacy and legal owners (D04, D12, D15).
 
 ## Migration and rollback
