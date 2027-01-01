@@ -30,6 +30,25 @@ test("restore checks every table's row count, not just the first", () => {
   assert.ok(body.includes('"$ENC_SHA" != "$(manifest encrypted_checksum)"'));
 });
 
+test("restore compares row counts before newer migrations add rows", () => {
+  const body = code(RESTORE);
+  // Counted afterwards, an older backup was reported as a failed restore (issue #217).
+  const at = (text) => {
+    assert.equal(body.split(text).length, 2, `once: ${text}`);
+    return body.indexOf(text);
+  };
+  const order = [
+    'gzip -dc "$DECRYPTED" | rpsql',
+    '"$LOADED_MIGRATIONS" != "$EXPECTED_MIGRATIONS"',
+    '"$got" != "$expected"',
+    '"$TABLES_CHECKED" -ne "$EXPECTED_TABLE_COUNT"',
+    "for file in db/migrations/*.sql",
+    "for table in $EXPECTED_TABLES",
+    'DANGLING="$(rscalar'
+  ].map(at);
+  assert.deepEqual(order, [...order].sort((a, b) => a - b));
+});
+
 test("restore stays portable to macOS bash 3.2", () => {
   const body = code(RESTORE);
   assert.ok(!/mapfile|readarray|declare -A|\$\{[A-Za-z_]+,,\}|date \+%s%N|sha256sum "\$1" \| awk '\{print \$1\}'; \}$/m.test(body));

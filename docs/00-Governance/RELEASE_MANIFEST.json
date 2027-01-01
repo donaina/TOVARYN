@@ -1653,7 +1653,7 @@
     },
     {
       "path": "docs/09-Implementation/25-Pending_Work.md",
-      "sha256": "def8d7efe2e9cb17f3edf3baa43ec45764bf6a2be78e6ee8d53fcbf8ff871c15"
+      "sha256": "1c4e9d874ae34170a0e2ad7b1424f5885c03b0f89cc8a8c2e3cf40289a7d7e80"
     },
     {
       "path": "docs/09-Implementation/CHANGELOG.md",
@@ -1909,7 +1909,7 @@
     },
     {
       "path": "ops/runbooks/backup-restore.md",
-      "sha256": "bfa4963e9cdbc4bca5ea0edc90442e8686467be09aea202e6caea1d402a14c8d"
+      "sha256": "fd003533dc0ca2310fd0df17a4c34d7816b3a3b0645803e5438d426611a810e1"
     },
     {
       "path": "ops/runbooks/case-lists.md",
@@ -1933,7 +1933,7 @@
     },
     {
       "path": "ops/runbooks/vps-deploy.md",
-      "sha256": "09912ad6e217f604f9ddc72839ad8c1279ef1859866c9eb583daa4f8106b2600"
+      "sha256": "301b4ada878a7e727312fb62f73c584b74911e63fc4d6783ceb5f208d64f8d68"
     },
     {
       "path": "package-lock.json",
@@ -2141,7 +2141,7 @@
     },
     {
       "path": "scripts/restore.sh",
-      "sha256": "2c5783fc6227eb3275e36f73cf572bd606a5bcd083e2c208d39761ea1dba1e23"
+      "sha256": "cfa7e4d1492de96b54a1aba167a40d703c5c9169e441b8eaf9ff4c5b97f819e2"
     },
     {
       "path": "scripts/seed-synthetic-case-lists.sh",
@@ -2573,7 +2573,7 @@
     },
     {
       "path": "tests/infra/backup-restore-scripts.test.mjs",
-      "sha256": "cefffae90dceb349c5ea710730e90f135ead58bbad4329c9bae978259a4299e0"
+      "sha256": "8406090ee7c89f3b2aa1d4a70a2a409ff6715f9179582a334ac4b8188452d8d8"
     },
     {
       "path": "tests/infra/backup.test.mjs",

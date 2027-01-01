@@ -327,6 +327,5 @@ Fix forward; the rollback images tagged `7fac5a1` are no longer safe to use.
 Not done: a load run with the lists loaded, a CBA write (`--writes`), and a look at the
 screens on this server in a browser. 291 older cases have no branch, so only the checker sees them.
 
-`restore.sh` reports a false failure when the backup is older than the migrations it
-applies: it compares the migration count with the backup's. Everything else in that
-rehearsal passed.
+In that rehearsal `restore.sh` reported a failure that was false: it counted rows after
+applying the newer migrations. Fixed in #217; the same backup now passes.

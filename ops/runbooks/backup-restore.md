@@ -78,8 +78,8 @@ Restore steps (each timed):
 3. Start a new `postgres:16-alpine` container with `--network none` and no
    published port. It is not part of the Compose project and is removed at the
    end (`TOVARYN_RESTORE_KEEP=1` keeps it for inspection).
-4. Load the dump, then apply any migration newer than the backup.
-5. Verify (below).
+4. Load the dump, then check the migration count and every table's rows (below).
+5. Apply any migration newer than the backup, then check the tables and links.
 6. Write `<restore-id>.restore.manifest.json` (`TOVARYN_RESTORE_OUT_DIR`,
    default the backup directory) with per-phase timings.
 
@@ -101,11 +101,24 @@ The restore script checks:
 - **Schema migrations**: the loaded count equals the manifest's.
 - **Every table's row count** equals the count taken from the dump's own `COPY`
   blocks at backup time (`table_row_counts`), and every table in the manifest
-  is checked. This is what detects a partial load.
+  is checked. This is what detects a partial load. Rows are counted before any newer
+  migration runs, because a migration can add rows.
 - **external_links integrity**: no row references a missing
   `operational_request` or `case_record`, and no `source_entity_id` is blank.
 
 Any failure exits non-zero. The live stack is never involved.
+
+## Restoring a backup older than the release, 2027-01-01 (issue #217)
+
+Until this fix, a backup older than the newest migration was reported as a failed
+restore although its data was complete. Synthetic data, fixed script:
+
+| Where | Backup | Result |
+|---|---|---|
+| VPS | 21 migrations, 4 newer applied (the one misreported before) | passed, 30 tables, 2075 rows |
+| VPS | 25 migrations, none newer | passed, 39 tables, 2133 rows |
+| VPS | the first one, with one count altered in its manifest | failed: `audit_event has 717 rows, dump had 718` |
+| Mac, `/bin/bash` 3.2 | 25 migrations, then one that adds a row to `tenant` | passed; the old script failed it |
 
 ## Drill evidence, 2026-12-11 (issue #144)
 
