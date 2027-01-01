@@ -295,3 +295,38 @@ J1–J6 (43 checks) passed, and every container was healthy.
 - **Gate:** met for **synthetic demonstration and testing only**, with caps
   applied. It is **not** met for a pilot or sustained load. That needs a larger
   or dedicated host, where the caps can be raised.
+
+## Cases, 2027-01-01 (release `f77b83f`)
+
+Owner's go-ahead: deploy and load the made-up lists, synthetic server only.
+
+- **Before:** release `7fac5a1`. An encrypted backup was taken, and migrations 0022–0025
+  applied cleanly to a restored copy of it.
+- **Deploy:** 25 migrations, every TOVARYN container healthy. Documents stay off.
+- **Before loading:** `smoke.sh`, `auth-smoke.sh`, `web-login-smoke.sh` (maker) and J1–J6
+  passed. A second backup, `b30-20270101T031006Z`, passed a full restore (39 tables,
+  2133 rows).
+- **Loading:** run twice. The second run left every list row unchanged.
+- **After loading:** `smoke.sh` 13, `auth-smoke.sh` 14, `web-login-smoke.sh` 15 for each of
+  the three staff, J1–J6 46 (without CBA writes). All passed.
+- **Who sees what**, each person's whole list compared with the database:
+
+| Person | Sees | Cases |
+|---|---|---|
+| `synthetic.maker` | `north`, not restricted | 4 of 297 |
+| `synthetic.checker` | every case | 297 of 297 |
+| `synthetic.compliance` | `north` and `south`, restricted too | 6 of 297 |
+
+  Also checked: opening a case in another branch is refused (403), as is an unlisted type
+  (400); a case in another branch or a restricted case reads as not found (404); a complaint
+  opens with a deadline.
+
+**Do not roll back past `f77b83f`.** Branches, a restricted case and a complaint now exist.
+Fix forward; the rollback images tagged `7fac5a1` are no longer safe to use.
+
+Not done: a load run with the lists loaded, a CBA write (`--writes`), and a look at the
+screens on this server in a browser. 291 older cases have no branch, so only the checker sees them.
+
+`restore.sh` reports a false failure when the backup is older than the migrations it
+applies: it compares the migration count with the backup's. Everything else in that
+rehearsal passed.

@@ -79,11 +79,14 @@ Full case and complaint management is written, for made-up data. The owner accep
 who can see a case (#205), teams and list filters (#207), deadlines, tasks, related records and
 history (#209), complaints, closing rules and the summary (#211), and the screens (#213).
 
+It was deployed to the synthetic server on 2027-01-01 (`f77b83f`) and the made-up lists were
+loaded, so that server must not go back to an earlier release. Results:
+`ops/runbooks/vps-deploy.md`.
+
 Still to do, each with the owner's go-ahead:
 
-- Deploy it to the synthetic server, then load the made-up lists (`ops/runbooks/case-lists.md`).
-  That cannot be undone by going back a release. No list is loaded anywhere yet, and without one
-  there are no branches, teams, complaints or case types.
+- Give a branch to the 291 older made-up cases there, or leave them for the checker alone to see.
+- Fix `scripts/restore.sh`: it reports a false failure when it applies newer migrations.
 - Independent review, and the r1 gates that need the running server.
 - Screens to maintain the lists; an operator loads them for now.
 

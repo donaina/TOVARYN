@@ -11,7 +11,7 @@ last_updated: 2027-01-01
 
 # Case and complaint management release contract pack — r1
 
-> **Design decisions accepted by the owner on 2026-12-31, for made-up data only. All five steps of the build order are written. No list is loaded on any server.**
+> **Design decisions accepted by the owner on 2026-12-31, for made-up data only. All five steps of the build order are written. Deployed to the synthetic server on 2027-01-01 with the made-up lists.**
 > No independent product, security, data or operations review has taken place.
 
 ## What staff will be able to do
