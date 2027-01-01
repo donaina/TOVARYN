@@ -98,6 +98,9 @@ deployed but switched off: on 2026-12-31 the server missed the capacity gate, be
 grew by more than allowed. It needs a larger server, or the owner's decision on the limit.
 Results and steps: `ops/runbooks/document-storage.md`.
 
+CRM is next. Its [design](../11-Build-Packs/crm/r1/README.md) is proposed, with eight questions
+for the owner. Nothing is built.
+
 33 modules are planned; 10 have a first working version. The partner portal and
 customer app screens have not been started. Order and gates are in
 `17-Full_Platform_Build_Program.md`.
