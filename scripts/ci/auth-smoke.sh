@@ -67,8 +67,8 @@ expect "maker reads request queue"          200 GET "$Q" "$MAKER"
 expect "checker reads request queue"        200 GET "$Q" "$CHECKER"
 expect "compliance lacks request.view"      403 GET "$Q" "$COMPLIANCE"
 expect "maker on another tenant"            403 GET "/api/v1/tenants/$OTHER_TENANT/operational-requests" "$MAKER"
-expect "maker creates a synthetic case"     201 POST "$C" "$MAKER" '{"case_type":"AUTH_SMOKE","summary":"Synthetic auth smoke case"}'
-expect "compliance cannot create a case"    403 POST "$C" "$COMPLIANCE" '{"case_type":"AUTH_SMOKE","summary":"Synthetic auth smoke case"}'
+expect "maker creates a synthetic case"     201 POST "$C" "$MAKER" '{"case_type":"ACCOUNT_QUERY","summary":"Synthetic auth smoke case"}'
+expect "compliance cannot create a case"    403 POST "$C" "$COMPLIANCE" '{"case_type":"ACCOUNT_QUERY","summary":"Synthetic auth smoke case"}'
 expect "compliance reads audit"             200 GET "/api/v1/tenants/$TENANT/audit-events" "$COMPLIANCE"
 expect "maker lacks audit.view"             403 GET "/api/v1/tenants/$TENANT/audit-events" "$MAKER"
 

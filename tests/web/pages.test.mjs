@@ -7,6 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { applyCaseCommand, CASE_STATUSES, canTransition } from "../../apps/api/src/domain/case.ts";
+import { closingBlockers } from "../../apps/api/src/domain/case-closing.ts";
 import { applyResolutionCommand } from "../../apps/api/src/domain/operation-resolution.ts";
 import { SESSION, verifierFor, withPage } from "./support/page-harness.mjs";
 
@@ -19,6 +20,8 @@ function caseView(overrides = {}) {
       caseId: CASE_ID, tenantId: SESSION.tenantId, caseType: "CUSTOMER_COMPLAINT", status: "NEW", priority: "NORMAL",
       summary: "Duplicate debit reported", assigneeSubject: null, customerReference: "CUST-1", resolutionNote: null,
       openedBySubject: "staff-1", openedAt: AT, updatedAt: AT, slaDueAt: null, resolvedAt: null, closedAt: null, version: 0,
+      kind: "STANDARD", restricted: false, branchCode: null, teamId: null, escalatedAt: null, firstDueAt: null, pausedAt: null,
+      secondPersonCloses: false, evidenceRequired: false, acknowledgementRequired: false, resolvedBySubject: null, reopenCount: 0,
       ...overrides
     },
     linkedRequestIds: []
@@ -26,8 +29,8 @@ function caseView(overrides = {}) {
 }
 
 /** The institution's lists. Empty unless a test loads them, as for a new institution. */
-function caseLists({ types = [], branches = [], teams = [], permissions = ["case.view"] } = {}) {
-  return { verifier: verifierFor(permissions), store: { codes: async () => ({}), caseTypes: async () => types, branches: async () => branches, teams: async () => teams } };
+function caseLists({ types = [], branches = [], teams = [], codes = {}, permissions = ["case.view"] } = {}) {
+  return { verifier: verifierFor(permissions), store: { codes: async () => codes, caseTypes: async () => types, branches: async () => branches, teams: async () => teams } };
 }
 
 function caseApi(overrides = {}) {
@@ -357,10 +360,22 @@ test("the queue names each type and loads past the first page", async () => {
 
 const CASE_PERMISSIONS = ["case.view", "case.assign", "case.update", "case.close", "case.comment", "case.evidence", "staff.view"];
 
+const partId = (n) => `55555555-0000-0000-0000-${String(n).padStart(12, "0")}`;
+
 /** A case held in memory and changed by the real lifecycle rules. */
 function liveCase(initial = {}, permissions = CASE_PERMISSIONS) {
-  const live = { state: caseView(initial).state, comments: [], evidence: [], keys: [], failNext: null };
-  const view = () => ({ state: live.state, linkedRequestIds: [] });
+  const live = {
+    state: caseView(initial).state, comments: [], evidence: [], tasks: [], links: [], contacts: [], history: [],
+    keys: [], commands: [], failNext: null, complaint: initial.complaint ?? null, hidden: false
+  };
+  const unmet = (why) => closingBlockers(live.state, {
+    openRequiredTasks: live.tasks.filter((t) => t.required && t.status === "OPEN").length,
+    evidence: live.evidence.length,
+    acknowledged: live.contacts.some((c) => c.kind === "ACKNOWLEDGEMENT"),
+    answered: live.contacts.some((c) => c.kind === "FINAL_ANSWER")
+  }, "staff-1", why);
+  const view = () => ({ state: live.state, linkedRequestIds: [], complaint: live.complaint, closingBlockers: unmet() });
+  const part = (list) => async () => ({ items: [...list], nextCursor: null });
   const add = (list, record) => async (_p, _t, caseId, input, idempotency) => {
     live.keys.push(idempotency.key);
     if (live.failNext) {
@@ -378,17 +393,20 @@ function liveCase(initial = {}, permissions = CASE_PERMISSIONS) {
     page: "cases/(work)/[caseId]",
     params: { caseId: CASE_ID },
     api: {
-      caseLists: caseLists({ types: initial.types, branches: initial.branches, teams: initial.teams, permissions }),
+      caseLists: caseLists({ types: initial.types, branches: initial.branches, teams: initial.teams, codes: initial.codes, permissions }),
       cases: {
         verifier: verifierFor(permissions),
         service: {
           list: async () => ({ cases: [view()], nextCursor: null }),
           get: async () => view(),
           command: async (_p, _t, _id, command) => {
+            live.commands.push(command);
             const result = applyCaseCommand(live.state, command);
             if (!result.ok) return result;
+            const blockers = command.targetStatus === "CLOSED" ? unmet(command.noAnswerReason) : [];
+            if (blockers.length > 0) return { ok: false, error: { code: "close_blocked", message: blockers.map((b) => b.message).join(" "), blockers } };
             live.state = result.state;
-            return { ok: true, view: view() };
+            return live.hidden ? { ok: true, view: null, receipt: { caseId: CASE_ID } } : { ok: true, view: view() };
           },
           listComments: async () => ({ comments: [...live.comments], nextCursor: null }),
           listEvidence: async () => ({ evidence: [...live.evidence], nextCursor: null }),
@@ -397,7 +415,32 @@ function liveCase(initial = {}, permissions = CASE_PERMISSIONS) {
           })),
           addEvidence: add(live.evidence, (input, caseId, n) => ({
             evidence: { ...base(caseId, n), evidenceId: `e${n}`, note: null, ...input, addedBySubject: "staff-1", addedAt: AT }
-          }))
+          })),
+          listTasks: part(live.tasks), listLinks: part(live.links), listContacts: part(live.contacts), listHistory: part(live.history),
+          addTask: async (_p, _t, caseId, input) => {
+            const value = {
+              taskId: partId(live.tasks.length), caseId, ...input, status: "OPEN", createdBySubject: "staff-1", createdAt: AT,
+              finishedBySubject: null, finishedAt: null, cancelReason: null
+            };
+            live.tasks.push(value);
+            return { ok: true, value };
+          },
+          finishTask: async (_p, _t, _id, taskId, { outcome, reason = null }) => {
+            const task = live.tasks.find((t) => t.taskId === taskId);
+            Object.assign(task, { status: outcome, cancelReason: reason, finishedBySubject: "staff-1", finishedAt: AT });
+            return { ok: true, value: task };
+          },
+          addLink: async (_p, _t, _id, input) => {
+            const value = { linkId: partId(live.links.length), linkedCase: null, ...input, addedBySubject: "staff-1", addedAt: AT };
+            live.links.push(value);
+            return { ok: true, value };
+          },
+          removeLink: async (_p, _t, _id, linkId) => ({ ok: true, value: { linkId } }),
+          recordContact: async (_p, _t, caseId, input) => {
+            const value = { contactId: partId(live.contacts.length), caseId, ...input, recordedBySubject: "staff-1", recordedAt: AT };
+            live.contacts.push(value);
+            return { ok: true, value };
+          }
         }
       }
     }
@@ -515,8 +558,10 @@ test("a refused case action says so and keeps the case on screen", async () => {
 test("every step the case page offers is one the lifecycle allows", async () => {
   for (const status of CASE_STATUSES) {
     const setup = liveCase({ status });
-    await withPage(setup, async ({ shows, el }) => {
-      await shows("[aria-label=Actions]");
+    await withPage(setup, async ({ shows, see, el }) => {
+      await shows("[data-status]");
+      await see("No tasks yet.");
+      await shows('nav a[href="/cases"]');
       const labels = [...el.querySelectorAll("button")].map((b) => b.textContent);
       const offers = (to, ...names) =>
         assert.equal(names.some((n) => labels.includes(n)), canTransition(status, to), `${status} to ${to}`);
@@ -526,6 +571,296 @@ test("every step the case page offers is one the lifecycle allows", async () => 
       offers("CLOSED", "Close case");
     });
   }
+});
+
+// ── Full cases (issue #213) ──────────────────────────────────────────────────
+
+const ALL_CASE = [...CASE_PERMISSIONS, "case.take", "case.deadline", "case.create"];
+const TEAM = "44444444-0000-0000-0000-000000000004";
+const OTHER_TEAM = "44444444-0000-0000-0000-000000000005";
+const CODES = {
+  COMPLAINT_CATEGORY: [{ code: "FEES", label: "Fees and charges" }], CHANNEL: [{ code: "PHONE", label: "Phone" }],
+  RESOLUTION_CATEGORY: [{ code: "UPHELD", label: "We agreed" }], CONTACT_METHOD: [{ code: "LETTER", label: "Letter" }]
+};
+const GRIEVANCE = { code: "GRIEVANCE", label: "Formal complaint", kind: "COMPLAINT", restricted: false, due_hours: 48 };
+const COMPLAINT = {
+  category: "FEES", channel: "PHONE", receivedAt: AT, statement: "You charged me twice!", acknowledgeDueAt: AT, resolutionCategory: null, noAnswerReason: null
+};
+const complaintCase = (more = {}) => liveCase({
+  kind: "COMPLAINT", caseType: "GRIEVANCE", status: "IN_PROGRESS", secondPersonCloses: true, acknowledgementRequired: true,
+  complaint: COMPLAINT, codes: CODES, types: [GRIEVANCE], ...more
+}, ALL_CASE);
+
+test("a complaint is opened with what the customer said and when it arrived", async () => {
+  const { api, calls } = caseApi({ types: [{ code: "QUERY", label: "A question", kind: "STANDARD", restricted: false, due_hours: null }, GRIEVANCE], codes: CODES });
+  await withPage({ page: "cases/create", api }, async ({ fill, click, see, shows, el }) => {
+    await shows("button[type=submit]:not([disabled])");
+    assert.equal(el.querySelector("#statement"), null, "an ordinary case asks for none of it");
+    await fill("#caseType", "GRIEVANCE");
+    await see("48 hours after the complaint arrived");
+    await fill("#summary", "Charged twice");
+    for (const [field, value, problem] of [
+      ["#category", "FEES", "Choose what the complaint is about."], ["#channel", "PHONE", "Choose how the complaint arrived."],
+      ["#receivedAt", "2026-12-30T09:30", "Say when the complaint arrived."], ["#statement", "You charged me twice!", "Write what the customer said."]
+    ]) {
+      await click("Open case");
+      await see(problem);
+      await fill(field, value);
+    }
+    await click("Open case");
+    await see("Case opened");
+  });
+  assert.equal(calls.create.length, 1);
+  assert.deepEqual(calls.create[0].request.complaint, {
+    category: "FEES", channel: "PHONE", receivedAt: new Date("2026-12-30T09:30").toISOString(), statement: "You charged me twice!"
+  });
+});
+
+test("a complaint is worked to its end: told, resolved, checked by someone else, closed", async () => {
+  const setup = complaintCase();
+  const { live } = setup;
+  await withPage(setup, async ({ see, shows, until, click, fill, button, text, el }) => {
+    await see("You charged me twice!");
+    await see("Fees and charges");
+    await see("Tell them it arrived by");
+    await see("Nothing recorded yet.");
+
+    await click("Record contact");
+    await see("Choose what the customer was told.");
+    await fill("#contact_kind", "ACKNOWLEDGEMENT");
+    await fill("#contact_method", "LETTER");
+    await fill("#contact_at", "2026-12-31T10:00");
+    await fill("#contact_note", "We have your complaint");
+    await click("Record contact");
+    await see("Told that the complaint arrived");
+    assert.doesNotMatch(text(), /Tell them it arrived by/);
+    assert.equal(el.querySelector("#contact_note").value, "");
+
+    await fill("#task_title", "Check the fee");
+    await fill("#task_required", "yes");
+    await click("Add task");
+    await see("To do, required before closing");
+
+    await fill("#resolution", "Fee refunded");
+    await click("Resolve case");
+    await see("Choose how the complaint ended.");
+    await fill("#resolution_category", "UPHELD");
+    await click("Resolve case");
+    await shows("[data-status=RESOLVED]");
+    await see("Finish the required tasks.");
+    await see("You resolved it, so someone else must close it.");
+    assert.equal(button("Close case"), undefined);
+    assert.equal(button("Add task"), undefined, "no new work on a resolved case");
+
+    await click("Mark as done");
+    await see("Done, required before closing, by you");
+    await until(() => !text().includes("Finish the required tasks."), "the finished task ticked off");
+    assert.equal(button("Close case"), undefined, "the second person is still missing");
+
+    // A colleague resolved it instead.
+    live.state = { ...live.state, resolvedBySubject: "staff-2" };
+    await fill("#link_reference", "0123");
+    await click("Add record");
+    await see("typed by staff");
+    await click("Close case");
+    await see("Record the final answer below, or say why there is none.");
+    await fill("#no_answer_reason", "Moved away");
+    await click("Close case");
+    await shows("[data-status=CLOSED]");
+    for (const label of ["Record contact", "Mark as done", "Remove", "Add record"]) assert.equal(button(label), undefined, label);
+  });
+  assert.deepEqual(live.commands.at(-1).noAnswerReason, "Moved away");
+  assert.deepEqual(live.commands.find((c) => c.targetStatus === "RESOLVED").resolutionCategory, "UPHELD");
+});
+
+test("a case is taken, made urgent, given a deadline and passed to a team", async () => {
+  const setup = liveCase({ teamId: TEAM, teams: [{ id: TEAM, label: "Card disputes", mine: true }, { id: OTHER_TEAM, label: "Fraud desk", mine: false }] }, ALL_CASE);
+  const { live } = setup;
+  await withPage(setup, async ({ see, shows, click, fill, button }) => {
+    await see("Card disputes");
+    await click("Take this case");
+    await shows("[data-status=ASSIGNED]");
+    assert.equal(live.state.assigneeSubject, "staff-1");
+
+    await click("Change priority");
+    await see("Choose a priority.");
+    await fill("#priority", "LOW");
+    await click("Change priority");
+    await see("PriorityLow");
+    await click("Escalate case");
+    await see("Say why it needs more attention.");
+    await fill("#escalate_reason", "No answer for a week");
+    await click("Escalate case");
+    await see("PriorityHigh, escalated");
+
+    await fill("#due", "2099-01-05T09:30");
+    await click("Set a deadline");
+    await see("Say why the deadline is changing.");
+    await fill("#deadline_reason", "Agreed with the customer");
+    await click("Set a deadline");
+    await see("The deadline was changed.");
+    assert.equal(live.state.slaDueAt, new Date("2099-01-05T09:30").toISOString());
+
+    await fill("#team", OTHER_TEAM);
+    await click("Give to team");
+    await see("TeamFraud desk");
+    await see("Assigned toNobody yet");
+    assert.equal(button("Take this case"), undefined, "not their team");
+  });
+  assert.deepEqual(live.commands.map((c) => c.type), ["take", "priority", "escalate", "deadline", "assign_team"]);
+});
+
+test("a case moved out of sight says so, and leaves the list", async () => {
+  const setup = liveCase({ branchCode: "north", branches: [{ code: "north", label: "North Street", mine: true }, { code: "west", label: "West End", mine: false }] }, ALL_CASE);
+  await withPage(setup, async ({ see, click, fill, el }) => {
+    await see("only if their profile covers North Street");
+    await fill("#branch", "west");
+    await see("you will not see this case again");
+    await fill("#branch_reason", "Customer moved");
+    setup.live.hidden = true;
+    await click("Move case");
+    await see("You can no longer see this case");
+    assert.equal(el.querySelector(`.list-items a[href="/cases/${CASE_ID}"]`), null);
+  });
+  assert.deepEqual(setup.live.commands.map((c) => [c.type, c.branchCode, c.reason]), [["move_branch", "west", "Customer moved"]]);
+});
+
+test("nobody is offered what they may not do", async () => {
+  const forms = ["Take this case", "Assign to me", "Start work", "Resolve case", "Assign", "Give to team", "Change priority", "Escalate case", "Set a deadline", "Move case", "Add task", "Mark as done", "Cancel task", "Add record", "Add comment", "Record contact"];
+  const lists = { teams: [{ id: TEAM, label: "Card disputes", mine: false }], branches: [{ code: "north", label: "North", mine: true }, { code: "west", label: "West", mine: false }] };
+  const task = { taskId: partId(1), caseId: CASE_ID, title: "Check", assigneeSubject: null, dueAt: null, required: true, status: "OPEN", createdBySubject: "s", createdAt: AT, finishedBySubject: null, finishedAt: null, cancelReason: null };
+  for (const [permissions, offered] of [
+    [["case.view"], []],
+    [["case.view", "case.comment"], ["Add comment"]],
+    [["case.view", "case.take"], ["Take this case"]],
+    [["case.view", "case.deadline"], ["Set a deadline"]],
+    [["case.view", "case.update"], ["Start work", "Resolve case", "Change priority", "Escalate case", "Add task", "Mark as done", "Add record"]],
+    [["case.view", "case.assign", "staff.view"], ["Assign to me", "Assign", "Give to team", "Move case"]]
+  ]) {
+    const setup = liveCase(lists, permissions);
+    setup.live.tasks.push({ ...task });
+    await withPage(setup, async ({ see, shows, until, button }) => {
+      await see("To do, required");
+      await see("No related records yet.");
+      // The permissions have arrived, and then whatever they allow.
+      await shows('nav a[href="/cases"]');
+      for (const label of offered) await until(() => button(label), `button ${label}`);
+      assert.deepEqual(forms.filter((f) => button(f)).sort(), [...offered].sort(), permissions.join());
+    });
+  }
+  // Someone given a task may finish it without any other right.
+  const mine = liveCase({}, ["case.view"]);
+  mine.live.tasks.push({ ...task, assigneeSubject: "staff-1" });
+  await withPage(mine, async ({ see, click, button }) => {
+    await see("for you");
+    assert.equal(button("Cancel task"), undefined, "a required task is not theirs to cancel");
+    await click("Mark as done");
+    await see("Done, required");
+  });
+});
+
+test("a refused change is said beside its form, and keeps what was typed", async () => {
+  const setup = liveCase({}, ALL_CASE);
+  setup.api.cases.service.addLink = async () => ({ ok: false, error: { code: "link_reference_invalid", message: "This looks like a card number. Card numbers cannot be kept here." } });
+  await withPage(setup, async ({ see, click, fill, el }) => {
+    await see("No related records yet.");
+    await fill("#link_reference", "4111 1111 1111 1111");
+    await click("Add record");
+    await see("This looks like a card number.");
+    assert.match(el.querySelector("#link_reference").closest("form").textContent, /looks like a card number/);
+    assert.equal(el.querySelector("#link_reference").value, "4111 1111 1111 1111");
+  });
+});
+
+test("the history tells what changed in words, only when asked for", async () => {
+  const setup = liveCase({ teams: [{ id: TEAM, label: "Card disputes", mine: true }] }, ALL_CASE);
+  const entry = (n, action, more) => ({ entryId: partId(n), action, at: AT, actorSubject: "staff-2", before: {}, after: {}, text: null, about: null, ...more });
+  setup.live.history.push(
+    entry(1, "case.escalated", { before: { priority: "NORMAL", team_id: null }, after: { priority: "HIGH", team_id: TEAM }, text: "No answer for a week" }),
+    entry(2, "case.task_added", { about: "Check the fee" })
+  );
+  await withPage(setup, async ({ see, click, requests }) => {
+    await see("No tasks yet.");
+    assert.ok(!requests.some((r) => r.path.includes("timeline")));
+    await click("Show history");
+    await see("Priority: Normal → High");
+    await see("Team: none → Card disputes");
+    await see("No answer for a week");
+    await see("Check the fee");
+    await see("Bola Checker");
+  });
+});
+
+test("the case list asks for exactly what was chosen", async () => {
+  const { api, calls } = caseApi({
+    types: [GRIEVANCE], teams: [{ id: TEAM, label: "Card disputes", mine: true }],
+    branches: [{ code: "north", label: "North", mine: true }, { code: "south", label: "South", mine: true }]
+  });
+  const last = () => { const { tenantId: _t, limit: _l, cursor: _c, ...rest } = calls.list.at(-1); return rest; };
+  await withPage({ page: "cases/(work)", api }, async ({ see, fill, el }) => {
+    await see("Duplicate debit reported");
+    await see("My teams’");
+    assert.deepEqual(last(), {});
+    for (const [field, value, expected] of [
+      ["#view", "mine", { assigneeSubject: "staff-1" }], ["#view", "nobody", { unassigned: true }], ["#view", "teams", { teamId: "mine" }],
+      ["#view", "", {}], ["#status", "CLOSED", { status: "CLOSED" }],
+      ["#view", "late", { late: true, order: "deadline" }], ["#type", "GRIEVANCE", { late: true, order: "deadline", caseType: "GRIEVANCE" }],
+      ["#branch_filter", "south", { late: true, order: "deadline", caseType: "GRIEVANCE", branchCode: "south" }],
+      ["#view", "", { caseType: "GRIEVANCE", branchCode: "south", status: "CLOSED" }], ["#order", "deadline", { caseType: "GRIEVANCE", branchCode: "south", order: "deadline" }],
+      ["#priority_filter", "HIGH", { caseType: "GRIEVANCE", branchCode: "south", order: "deadline", priority: "HIGH" }],
+      ["#team_filter", TEAM, { caseType: "GRIEVANCE", branchCode: "south", order: "deadline", priority: "HIGH", teamId: TEAM }]
+    ]) {
+      await fill(field, value);
+      await see("Duplicate debit reported");
+      assert.deepEqual(last(), expected, `${field} ${value}`);
+      if (field === "#order") assert.ok(![...el.querySelectorAll("#status option")].some((o) => o.value === "CLOSED"), "deadline order has no closed cases");
+    }
+  });
+});
+
+test("cases are found by an account number that never reaches an address", async () => {
+  const { api, calls } = caseApi();
+  await withPage({ page: "cases/(work)", api }, async ({ see, fill, click, requests }) => {
+    await see("Duplicate debit reported");
+    await fill("#find_reference", " 00123-9 ");
+    await click("Find cases");
+    await see("Cases with account 00123-9");
+    await see("Duplicate debit reported");
+    assert.deepEqual(calls.list.at(-1).linkedTo, { type: "ACCOUNT", reference: "00123-9" });
+    assert.ok(!requests.some((r) => r.path.includes("00123")));
+    await click("Back to the list");
+    await see("Past their deadline");
+  });
+});
+
+test("an institution with no lists sees nothing about complaints, teams or branches", async () => {
+  await withPage(liveCase({}, ALL_CASE), async ({ see, text, el }) => {
+    await see("No tasks yet.");
+    for (const id of ["#team", "#branch", "#type", "#branch_filter", "#team_filter", "#contact_kind"]) assert.equal(el.querySelector(id), null, id);
+    assert.doesNotMatch(text(), /My teams|What the customer/);
+  });
+});
+
+test("the summary shows the counts in words", async () => {
+  const asked = [];
+  const told = { on_time: 2, late: 1, waiting: 0, not_given: 0, no_deadline: 0 };
+  const { api } = caseApi({ codes: CODES, types: [GRIEVANCE] });
+  api.cases.service.summary = async (_who, query) => {
+    asked.push((Date.parse(query.to) - Date.parse(query.from)) / 86_400_000);
+    return {
+      computed_at: AT,
+      open: { total: 7, late: 2, by_status: [{ code: "NEW", count: 7 }], by_type: [{ code: "GRIEVANCE", count: 7 }], by_branch: [{ code: null, count: 7 }], by_team: [{ code: null, count: 7 }], by_age: { "0_24h": 1, "1_7d": 2, "7d_plus": 4 } },
+      period: { opened: 9, resolved: 5, resolved_with_deadline: 4, resolved_on_time: 3, resolved_by_first_deadline: 2, median_hours_to_resolve: 60, resolved_not_known: 1, reopened: 1 },
+      complaints: { total: 3, by_category: [{ code: "FEES", count: 3 }], acknowledged: told, answered: told }
+    };
+  };
+  await withPage({ page: "cases/summary", api }, async ({ see, fill, text }) => {
+    for (const shown of ["Open7", "Past their deadline2", "Formal complaint7", "2.5 days", "Of 4 resolved with a deadline", "Fees and charges3", "On time2", "1 more were resolved before"]) await see(shown);
+    assert.doesNotMatch(text(), /By branch|By team|Closed without it/);
+    await fill("#period", "365");
+    await see("Open7");
+  });
+  assert.deepEqual(asked, [30, 365]);
 });
 
 // ── The redesigned screens (issue #173) ──────────────────────────────────────

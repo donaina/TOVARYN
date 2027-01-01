@@ -118,7 +118,7 @@ async function upload(out) {
     if (!res.ok) throw new Error(`${method} answered ${res.status} ${data.error?.code ?? ""}`);
     return data;
   };
-  const made = await send(await throughApi(), "POST", "/cases", { case_type: "LOAD_PROBE", summary: "Synthetic document capacity test" });
+  const made = await send(await throughApi(), "POST", "/cases", { case_type: "ACCOUNT_QUERY", summary: "Synthetic document capacity test" });
   const caseId = made.id;
 
   async function add(way, name) {

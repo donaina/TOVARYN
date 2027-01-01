@@ -64,7 +64,7 @@ test("synthetic users are separate maker, checker and compliance identities seed
   const roles = Object.fromEntries(realm.users.map((u) => [u.username, u.realmRoles]));
   assert.deepEqual(roles, {
     "synthetic.maker": ["staff.operations_officer"],
-    "synthetic.checker": ["staff.operations_manager"],
+    "synthetic.checker": ["staff.operations_manager", "staff.all_branches"],
     "synthetic.compliance": ["staff.compliance_officer"]
   });
   assert.ok(!realm.users.some((u) => u.realmRoles.includes("staff.platform_administrator")));
@@ -81,4 +81,18 @@ test("login hardening: no self-registration, brute-force protection, short acces
   assert.ok(realm.accessTokenLifespan <= 300);
   assert.equal(realm.revokeRefreshToken, true);
   assert.match(realm.passwordPolicy, /length\(12\)/);
+});
+
+test("the synthetic staff have the branches, and the smoke checks open a case type, that the made-up lists load", () => {
+  const read = (path) => readFileSync(new URL(`../../scripts/${path}`, import.meta.url), "utf8");
+  const lists = read("seed-synthetic-case-lists.sh");
+  const branches = Object.fromEntries(realm.users.map((u) => [u.username, u.attributes.branch_ids]));
+  assert.deepEqual(branches, { "synthetic.maker": ["north"], "synthetic.checker": [], "synthetic.compliance": ["north", "south"] });
+  for (const u of realm.users.filter((x) => x.attributes.branch_ids.length > 0)) {
+    assert.ok(lists.includes(`branches ${u.id} ${u.username} '${JSON.stringify(u.attributes.branch_ids)}'`), u.username);
+  }
+  for (const script of ["auth-smoke.sh", "web-login-smoke.sh", "journeys-smoke.mjs", "load-probe.mjs", "document-capacity.mjs"]) {
+    const types = [...read(`ci/${script}`).matchAll(/"?case_type"?: ?"([A-Z_]+)"/g)].map((m) => m[1]);
+    assert.ok(types.length > 0 && types.every((t) => t === "ACCOUNT_QUERY"), `${script}: ${types}`);
+  }
 });

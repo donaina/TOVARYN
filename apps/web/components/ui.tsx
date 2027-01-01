@@ -62,6 +62,22 @@ export function requestName(item: OperationalRequestQueueItem, names: Record<str
   return requestTypeLabel(item.request_type);
 }
 
+/** A short list of counts under a heading. */
+export function CountTable({ title, rows }: { title: string; rows: [string, number | string][] }) {
+  return (
+    <div>
+      <h2>{title}</h2>
+      <table className="table" style={{ marginTop: 8 }}>
+        <tbody>
+          {rows.map(([label, n]) => (
+            <tr key={label}><th scope="row" style={{ fontWeight: 400 }}>{label}</th><td className="count" style={{ textAlign: "right" }}>{n}</td></tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 interface FieldProps {
   id: string;
   label: string;
@@ -106,5 +122,9 @@ export function Field({ id, label, value, onChange, hint, options, rows, type = 
 export const isSignedOut = (err: unknown): boolean => (err as { status?: number }).status === 401;
 
 export function errorText(err: unknown, fallback: string): string {
-  return err instanceof Error ? err.message : fallback;
+  // "The request contains invalid fields" helps nobody; the API also says which and why.
+  // The details of any other refusal are for whoever runs the server.
+  const { status, details } = (err ?? {}) as { status?: number; details?: { message: string }[] };
+  const why = status === 400 && details?.map((d) => d.message).join(" ");
+  return why || (err instanceof Error ? err.message : fallback);
 }

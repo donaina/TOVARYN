@@ -562,13 +562,13 @@ job (the same split as B13a/B13b).
    (`17-Case_Annotations.md`).
 2. **No document upload or verification** — B25b stores governed references; the
    Enterprise Document platform owns bytes and integrity.
-3. **No screen to load branches, case types and teams** — an operator loads them; the runbook is W5.5.
-4. **No screen for teams, taking, priority, escalating, moving a deadline, tasks, linked records,
-   search, the history or the new filters** — W5.5.
+3. **No screen to load branches, case types and teams** — an operator loads them
+   (`ops/runbooks/case-lists.md`).
+4. ~~No screen for teams, tasks, the history and the other new actions~~ — built in W5.5 (#213).
 5. **No `PENDING_APPROVAL` or resolution approval** — needs the Workflow module
    and a reviewed closure policy (BANKOS-CASE-220).
 6. **No severity or automatic escalation.**
-7. **An open required task does not block closing** — closing rules are W5.4.
+7. ~~An open required task does not block closing~~ — closing rules were built in W5.4 (#211).
 8. **An operator sets each type's deadline hours** — there is no screen for it.
 9. **No idempotency retention window** — decision D11/D15; `expires_at` is null.
 10. **Replay returns current state, not the original response body** — recorded

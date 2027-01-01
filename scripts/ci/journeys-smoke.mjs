@@ -259,7 +259,7 @@ async function main() {
   console.log("J5 exception and case operations");
   const cases = `/api/v1/tenants/${TENANT}/cases`;
   const kase = await api(maker, "POST", cases, {
-    case_type: "CUSTOMER_COMPLAINT",
+    case_type: "ACCOUNT_QUERY",
     summary: `Synthetic journey case ${RUN}`,
     customer_reference: String(SEED.phoneClient),
     ...(j4?.id ? { request_id: j4.id } : {})

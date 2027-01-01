@@ -163,8 +163,9 @@ test("the kind of file comes from its content, and a download keeps the API's na
 test("switched off, a case looks as it did before", async () => {
   const s = setup(null);
   delete s.api.documents;
-  await withPage(casePage(s), async ({ see, el, fill, click }) => {
+  await withPage(casePage(s), async ({ see, shows, el, fill, click }) => {
     await see("No evidence yet.");
+    await shows("#reference");
     assert.equal(el.querySelector("#documents"), null);
     assert.equal(el.querySelector("#evidence_where"), null);
     await fill("#reference", "DOC-1");

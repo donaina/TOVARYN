@@ -260,7 +260,7 @@
         "tenant_id": [
           "11111111-1111-1111-1111-111111111111"
         ],
-        "branch_ids": []
+        "branch_ids": ["north"]
       },
       "credentials": [
         {
@@ -295,7 +295,8 @@
         }
       ],
       "realmRoles": [
-        "staff.operations_manager"
+        "staff.operations_manager",
+        "staff.all_branches"
       ]
     },
     {
@@ -310,7 +311,7 @@
         "tenant_id": [
           "11111111-1111-1111-1111-111111111111"
         ],
-        "branch_ids": []
+        "branch_ids": ["north", "south"]
       },
       "credentials": [
         {

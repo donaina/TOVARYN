@@ -6,7 +6,7 @@ status: Draft
 owner: Engineering Lead
 category: Build Pack
 parent: Module Build Packs
-last_updated: 2026-12-31
+last_updated: 2027-01-01
 ---
 
 # Case and complaint screens, security and operations — r1
@@ -17,7 +17,7 @@ No new menu item.
 
 | Place | What changes |
 |---|---|
-| Cases list | Views: "Mine", "My teams", "Nobody yet", "Late", "All"; filters for branch, type, team and priority; deadline order |
+| Cases list | Views: "All cases", "Mine", "My teams’", "With nobody yet", "Past their deadline"; filters for status, branch, type, team and priority; deadline order; find by a whole account or transaction number |
 | Open a case | The institution's types. A complaint adds its own fields. A restricted type says who will be able to see it |
 | Case page | Branch, deadline in words, move to another branch, take, assign to team, escalate, tasks, customer contact, related records, history |
 | Closing | A checklist of the closing rules, done and not done, before the button |
@@ -83,7 +83,7 @@ then move older cases to a branch.
 
 Restricted types and branches must not be loaded on any server until step 1 is deployed there.
 
-Runbook to write in step 5, `ops/runbooks/case-lists.md`: loading and retiring types, codes,
+Runbook: [`ops/runbooks/case-lists.md`](../../../../ops/runbooks/case-lists.md), for loading and retiring types, codes,
 branches and teams; giving a person another branch or all; a person who leaves; what to do if a restricted case was seen by the wrong person.
 
 ## Not decided here
