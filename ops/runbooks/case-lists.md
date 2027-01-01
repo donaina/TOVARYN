@@ -3,8 +3,9 @@
 Cases step 5 (issue #213). There is no screen for these lists; an operator loads them with
 SQL. TOVARYN ships none of them. Until some are loaded, cases work as they did before.
 
-**Status:** not loaded on any server. The made-up set was loaded twice into a temporary
-database and sign-in server on 2027-01-01; the second run changed nothing.
+**Status:** the made-up set was loaded on the synthetic server on 2027-01-01 (release
+`f77b83f`). A second run changed nothing. **That server must not go back to an earlier
+release.** No real institution's lists exist anywhere. Results: [VPS deployment](vps-deploy.md#cases-2027-01-01-release-f77b83f).
 
 ## Load the made-up set (synthetic server only)
 

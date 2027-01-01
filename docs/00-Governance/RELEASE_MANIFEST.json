@@ -1653,7 +1653,7 @@
     },
     {
       "path": "docs/09-Implementation/25-Pending_Work.md",
-      "sha256": "ab585f6f4ee5b4e2c8a41c59f6db876c88988237724349eb61f08e542bb66994"
+      "sha256": "def8d7efe2e9cb17f3edf3baa43ec45764bf6a2be78e6ee8d53fcbf8ff871c15"
     },
     {
       "path": "docs/09-Implementation/CHANGELOG.md",
@@ -1737,7 +1737,7 @@
     },
     {
       "path": "docs/11-Build-Packs/case-management/r1/README.md",
-      "sha256": "9408cfc151e3b62d0602e831d75a4a6d6e8a229cea8d14374aa32d79ddf7ad52"
+      "sha256": "87b909a815760cda81744c33dd0850ab91041222974aab7a5453448ac609d8ac"
     },
     {
       "path": "docs/11-Build-Packs/case-management/r1/data.md",
@@ -1901,7 +1901,7 @@
     },
     {
       "path": "ops/runbooks/README.md",
-      "sha256": "207bccf36858bbd73acef867e6141555479c5961b333a2541d372af6235288eb"
+      "sha256": "27f8112494410a8875aa44344f0244797c886a2865beb480e3d1e6abb8a6e7d2"
     },
     {
       "path": "ops/runbooks/audit-retention.md",
@@ -1913,7 +1913,7 @@
     },
     {
       "path": "ops/runbooks/case-lists.md",
-      "sha256": "9c8f34d939a2f6f552c94dc2663bfc1c85e44bf27f08fd197b863a2217b712e5"
+      "sha256": "194e4f63081d34297c067c678fd708846475b91c0e513bdaaca21d57c93f8444"
     },
     {
       "path": "ops/runbooks/document-scan-worker.md",
@@ -1933,7 +1933,7 @@
     },
     {
       "path": "ops/runbooks/vps-deploy.md",
-      "sha256": "f19e199e25749ffe532899e749dda3395d275b52abbfe4332672543720034bcf"
+      "sha256": "09912ad6e217f604f9ddc72839ad8c1279ef1859866c9eb583daa4f8106b2600"
     },
     {
       "path": "package-lock.json",
