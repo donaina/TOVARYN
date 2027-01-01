@@ -23,7 +23,7 @@ Deny by default. Every check happens in the API and again in the store.
 
 ## Branches
 
-Proposed in decision 2. A person's branches come from their profile (`branch_ids` in the
+Owner's decision 2. A person's branches come from their profile (`branch_ids` in the
 token), as for cases.
 
 | Record | Who reaches it |

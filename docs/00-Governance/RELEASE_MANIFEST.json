@@ -1653,7 +1653,7 @@
     },
     {
       "path": "docs/09-Implementation/25-Pending_Work.md",
-      "sha256": "c6c94f1ca8f29d37fe4a3123708b5dec06dfb02f2ba24a3c738f5dadb77a1871"
+      "sha256": "04aa3e9982df840c43dd7046d316e504a2193805836dac7625992325c836df3c"
     },
     {
       "path": "docs/09-Implementation/CHANGELOG.md",
@@ -1761,7 +1761,7 @@
     },
     {
       "path": "docs/11-Build-Packs/crm/r1/README.md",
-      "sha256": "3da3c8cd56b05dfacad13928cda9ee456e31c2a37cd3ef6e2c7cd5a801ec5f01"
+      "sha256": "c36ea46e33654825f5617950d59849ac7c06b947bc18f6c837128901dfb2ba0d"
     },
     {
       "path": "docs/11-Build-Packs/crm/r1/data.md",
@@ -1773,7 +1773,7 @@
     },
     {
       "path": "docs/11-Build-Packs/crm/r1/permissions.md",
-      "sha256": "4f87bf93d0bdf5e605a5ddb9afbf0511669c45f373c92d919c44501c98b9934a"
+      "sha256": "23961f3b080c12fa4fecd4dfc3c8d1d8e8d40a7e1440edc3623f8af0450ef1ba"
     },
     {
       "path": "docs/11-Build-Packs/crm/r1/security-and-operations.md",

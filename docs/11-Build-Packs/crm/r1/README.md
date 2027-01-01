@@ -11,7 +11,7 @@ last_updated: 2027-01-01
 
 # CRM release contract pack — r1
 
-> **Proposed. The owner has not decided yet, and nothing is built.**
+> **Design decisions accepted by the owner on 2027-01-01, for made-up data only. Nothing is built.**
 > No independent product, security, data or operations review has taken place.
 
 ## What staff will be able to do
@@ -118,11 +118,12 @@ No new container or background job.
 - [HTTP contract](integrations.md)
 - [Screens, threats and operations](security-and-operations.md)
 
-## Decisions needed
+## Decisions
 
-For made-up data only. A pilot institution decides each one again.
+Decided by Ayoola Aina, Owner, 2027-01-01, for made-up data only. All eight as recommended.
+A pilot institution decides each one again.
 
-| # | Question | Recommended | Why | Applies to |
+| # | Question | Accepted answer | Why | Applies to |
 |---|---|---|---|---|
 | 1 | Are leads and opportunities in this release? | Yes, in a simple form, as the last build step before the screens | The PRD put them off for its first version; the build program asks for them in W5. Last, so they can be dropped without waste | Step 4 |
 | 2 | Who sees a note, contact or opportunity? | Staff of the branch where it was written, and of the branch that looks after the customer. Others only if their profile allows it | Follows your rule for cases, without hiding a visit from the customer's own branch. The name and accounts stay open to every branch, as today | Step 1 |
@@ -147,7 +148,7 @@ One issue and one pull request each:
 
 | Gate | Exercise | Result | Reviewer and date |
 |---|---|---|---|
-| R0 design | Owner decides; named reviewers read this pack | NOT RUN | |
+| R0 design | Owner decides; named reviewers read this pack | Decisions accepted for made-up data. Independent review NOT RUN | Ayoola Aina, Owner, 2027-01-01 (decisions only) |
 | R1 merge | Lint, types, all tests, build, migration from empty and from 0025 | NOT RUN | |
 | R2 integration | Denial, duplicate and same-moment tests; core banking down and slow | NOT RUN | |
 | R3 synthetic release | The eight journeys, restore, list and timeline speed with realistic volume | NOT RUN | |
