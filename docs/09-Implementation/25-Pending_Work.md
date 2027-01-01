@@ -86,7 +86,6 @@ loaded, so that server must not go back to an earlier release. Results:
 Still to do, each with the owner's go-ahead:
 
 - Give a branch to the 291 older made-up cases there, or leave them for the checker alone to see.
-- Fix `scripts/restore.sh`: it reports a false failure when it applies newer migrations.
 - Independent review, and the r1 gates that need the running server.
 - Screens to maintain the lists; an operator loads them for now.
 

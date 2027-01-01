@@ -18,9 +18,10 @@
 #   1. Locate the backup and its manifest.
 #   2. Decrypt; check the plaintext checksum against the manifest.
 #   3. Start the isolated container.
-#   4. Load the dump; apply any migration newer than the backup.
-#   5. Verify: expected tables, schema_migrations equal to the manifest,
-#      every table's row count equal to the manifest, external-link integrity.
+#   4. Load the dump. Before anything changes it, verify schema_migrations and
+#      every table's row count against the manifest (issue #217).
+#   5. Apply any migration newer than the backup, then verify the expected
+#      tables and external-link integrity.
 #   6. Write a restore manifest (timings and results; no data, no secrets).
 #
 # Portable: GNU/Linux and macOS (bash 3.2, BSD tools). Needs docker, openssl,
@@ -149,48 +150,24 @@ done
 if [ "$READY" != "1" ]; then echo "ERROR: isolated database did not become ready." >&2; exit 1; fi
 START_DB_MS=$(( $(now_ms) - T0 ))
 
-# ── 4. Load, then migrations newer than the backup ───────────────────────
+# ── 4. Load, and check the content ────────────────────────────────────────
 
 T0="$(now_ms)"
 gzip -dc "$DECRYPTED" | rpsql -f - >/dev/null
 LOAD_MS=$(( $(now_ms) - T0 ))
 
 LOADED_MIGRATIONS="$(rscalar "SELECT count(*) FROM schema_migrations;")"
-APPLIED_AFTER=0
-for file in db/migrations/*.sql; do
-  version="$(basename "$file" .sql)"
-  if [ "$(rscalar "SELECT count(*) FROM schema_migrations WHERE version = '$version';")" = "0" ]; then
-    { cat "$file"
-      printf "\nINSERT INTO schema_migrations (version, name, checksum) VALUES ('%s', '%s', '%s');\n" \
-        "$version" "$(basename "$file")" "$(sha256 "$file")"; } | rpsql -f - >/dev/null
-    APPLIED_AFTER=$((APPLIED_AFTER + 1))
-  fi
-done
-
-# ── 5. Verify ─────────────────────────────────────────────────────────────
-
 T0="$(now_ms)"
 FAILS=0
 fail() { echo "  FAIL: $1" >&2; FAILS=$((FAILS + 1)); }
-
-EXPECTED_TABLES="tenant staff_user case_record case_comment case_evidence
-workflow_instance workflow_task workflow_approval operational_request operation
-idempotency_record outbox_event processed_event audit_event profile_config
-schema_migrations notification_template notification_template_version
-notification_request notification_delivery notification_receipt
-retention_policy retention_policy_version retention_hold external_link"
-for table in $EXPECTED_TABLES; do
-  if [ "$(rscalar "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name = '$table';")" != "1" ]; then
-    fail "missing table $table"
-  fi
-done
 
 EXPECTED_MIGRATIONS="$(manifest schema_migrations_count)"
 if [ "$LOADED_MIGRATIONS" != "$EXPECTED_MIGRATIONS" ]; then
   fail "schema_migrations $LOADED_MIGRATIONS, manifest $EXPECTED_MIGRATIONS"
 fi
 
-# Every table's row count must equal what the dump contained.
+# Every table's row count must equal what the dump contained. Counted before the
+# newer migrations run: they add rows, to schema_migrations at least.
 TABLES_CHECKED=0
 ROWS_TOTAL=0
 while read -r table expected; do
@@ -205,6 +182,34 @@ EXPECTED_TABLE_COUNT="$(python3 -c 'import json,sys; print(len(json.load(open(sy
 if [ "$EXPECTED_TABLE_COUNT" -eq 0 ]; then fail "manifest has no table_row_counts (backup predates issue #144)"; fi
 if [ "$TABLES_CHECKED" -ne "$EXPECTED_TABLE_COUNT" ]; then fail "checked $TABLES_CHECKED of $EXPECTED_TABLE_COUNT tables"; fi
 
+CONTENT_MS=$(( $(now_ms) - T0 ))
+
+# ── 5. Migrations newer than the backup, then the structure ──────────────
+
+APPLIED_AFTER=0
+for file in db/migrations/*.sql; do
+  version="$(basename "$file" .sql)"
+  if [ "$(rscalar "SELECT count(*) FROM schema_migrations WHERE version = '$version';")" = "0" ]; then
+    { cat "$file"
+      printf "\nINSERT INTO schema_migrations (version, name, checksum) VALUES ('%s', '%s', '%s');\n" \
+        "$version" "$(basename "$file")" "$(sha256 "$file")"; } | rpsql -f - >/dev/null
+    APPLIED_AFTER=$((APPLIED_AFTER + 1))
+  fi
+done
+
+T0="$(now_ms)"
+EXPECTED_TABLES="tenant staff_user case_record case_comment case_evidence
+workflow_instance workflow_task workflow_approval operational_request operation
+idempotency_record outbox_event processed_event audit_event profile_config
+schema_migrations notification_template notification_template_version
+notification_request notification_delivery notification_receipt
+retention_policy retention_policy_version retention_hold external_link"
+for table in $EXPECTED_TABLES; do
+  if [ "$(rscalar "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name = '$table';")" != "1" ]; then
+    fail "missing table $table"
+  fi
+done
+
 # External links: every link points at an existing request or case and names
 # a CBA-side id.
 DANGLING="$(rscalar "SELECT count(*) FROM external_link el
@@ -215,7 +220,7 @@ DANGLING="$(rscalar "SELECT count(*) FROM external_link el
      OR btrim(el.source_entity_id) = '';")"
 [ "$DANGLING" = "0" ] || fail "$DANGLING external links dangling or blank"
 LINKS="$(rscalar "SELECT count(*) FROM external_link;")"
-VERIFY_MS=$(( $(now_ms) - T0 ))
+VERIFY_MS=$(( CONTENT_MS + $(now_ms) - T0 ))
 
 TOTAL_MS=$(( $(now_ms) - START_MS ))
 TOTAL_S="$(secs "$TOTAL_MS")"
