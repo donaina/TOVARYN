@@ -1,5 +1,18 @@
 # TOVARYN API Changelog
 
+## mvp-read-and-status 0.23.0-draft — 2027-01-01
+
+CRM, step 2: who looks after a customer (issue #223).
+
+Added:
+
+- `POST .../customers/{customerId}/relationship/assign` and `GET /portfolio`.
+- On `GET .../relationship`: `recorded`, `manager_subject`, `since`, `name` and `name_as_of`.
+
+Changed:
+
+- **A customer's relationship manager can read restricted notes about them,** within their branches.
+
 ## mvp-read-and-status 0.22.0-draft — 2027-01-01
 
 CRM, step 1: the customer record and notes (issue #221).

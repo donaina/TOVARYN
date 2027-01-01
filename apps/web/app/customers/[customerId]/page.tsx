@@ -8,16 +8,19 @@ import { useState } from "react";
 
 import { Documents } from "@/components/documents";
 import { useLoad, useStaff } from "@/components/hooks";
+import { useColleagues } from "@/components/staff";
 import { Alert, Pair, Sign, errorText, requestState } from "@/components/ui";
 import {
   listCases,
   listCustomerAccounts,
   listOperationalRequests,
   readCustomer,
+  readCustomerRelationship,
   requestTypeLabel,
   type AccountSummary,
   type CasePage,
   type CustomerDetail,
+  type CustomerRelationship,
   type OperationalRequestQueueItem,
 } from "@/lib/api";
 import { masked, when, words } from "@/lib/format";
@@ -146,6 +149,51 @@ function Cases({ tenantId, customerId }: { tenantId: string; customerId: string 
   );
 }
 
+/** What TOVARYN itself holds, when the core banking system cannot show the customer. */
+function WithoutCore({ tenantId, record, gone }: { tenantId: string; record: CustomerRelationship; gone: boolean }) {
+  const { can } = useStaff();
+  const { nameOf } = useColleagues();
+  const id = record.customer_id;
+  return (
+    <>
+      <div className="head">
+        <div>
+          <h1>{record.name ?? `Customer ${id}`}</h1>
+          <p className="muted" style={{ marginTop: 6 }}>
+            Number <span className="mono">{id}</span>.{record.name !== null && record.name_as_of !== null && ` Name as read from the core banking system ${when(record.name_as_of)}.`}
+          </p>
+        </div>
+        {can("case.create") && !gone && (
+          <div className="row"><Link href={`/cases/create?customer=${encodeURIComponent(id)}`} className="btn primary">Open a case</Link></div>
+        )}
+      </div>
+      <Alert>
+        {gone
+          ? "The core banking system no longer has a customer with this number. What was recorded in TOVARYN is kept below."
+          : "The core banking system could not be read, so the status, phone number, accounts and any documents are missing. What was recorded in TOVARYN is below. Try again later for the rest."}
+      </Alert>
+      <div className="profile">
+        <div className="wide">
+          <section id="looked-after">
+            <h2>Looked after by</h2>
+            {record.branch === null && record.manager_subject === null
+              ? <p className="muted" style={{ marginTop: 12 }}>Nobody has been chosen yet.</p>
+              : (
+                <dl className="pairs">
+                  <Pair label="Relationship manager">{record.manager_subject === null ? "None" : nameOf(record.manager_subject)}</Pair>
+                  <Pair label="Branch">{record.branch?.label ?? "None"}</Pair>
+                  {record.since !== null && <Pair label="Since">{when(record.since)}</Pair>}
+                </dl>
+              )}
+          </section>
+          {can("case.view") && <Cases tenantId={tenantId} customerId={id} />}
+        </div>
+        {can("request.view") && <Requests tenantId={tenantId} customerId={id} />}
+      </div>
+    </>
+  );
+}
+
 export default function CustomerPage() {
   const { tenantId, can } = useStaff();
   const customerId = useParams().customerId as string;
@@ -154,10 +202,20 @@ export default function CustomerPage() {
     () => readCustomer(customerId),
     "This customer could not be loaded."
   );
+  // Asked only when the core banking system failed (503) or has no such customer (404).
+  const missing = status === 503 || status === 404;
+  const { data: record, loading: looking } = useLoad<CustomerRelationship>(
+    tenantId !== null && missing && can("crm.view") ? `${tenantId}/${customerId}` : null,
+    () => readCustomerRelationship(tenantId as string, customerId),
+    "TOVARYN's record of this customer could not be loaded."
+  );
   if (tenantId === null) return null;
 
   const back = <Link href="/customers" className="back">Back to search</Link>;
-  if (loading) return <div className="page">{back}<p className="muted">Loading customer…</p></div>;
+  if (loading || looking) return <div className="page">{back}<p className="muted">Loading customer…</p></div>;
+  if (missing && record?.recorded) {
+    return <div className="page">{back}<WithoutCore tenantId={tenantId} record={record} gone={status === 404} /></div>;
+  }
   if (status === 404) {
     return <div className="page">{back}<h1>Customer not found</h1><p className="muted">There is no customer with number {customerId}.</p></div>;
   }

@@ -1,4 +1,4 @@
-// The HTTP side of notes about a customer, and the record of who opened one (W5, CRM step 1).
+// The HTTP side of notes about a customer, and the record of who opened one (W5, CRM steps 1 and 2).
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -38,7 +38,7 @@ async function withApp(options, run) {
 /** Every method refuses unless the test gives it an answer. */
 function withCrm(answers, run, who = person()) {
   const asked = [];
-  const service = Object.fromEntries(["codes", "relationship", "listNotes", "addNote", "openNote", "withdrawNote"].map((name) => [
+  const service = Object.fromEntries(["codes", "relationship", "assignManager", "portfolio", "listNotes", "addNote", "openNote", "withdrawNote"].map((name) => [
     name, async (...args) => {
       asked.push([name, ...args]);
       if (!(name in answers)) throw new Error(`${name} was not expected`);
@@ -47,6 +47,12 @@ function withCrm(answers, run, who = person()) {
   ]));
   return withApp({ crm: { verifier: verifierFor(who), service } }, (call) => run(call, asked));
 }
+const looksAfter = (more = {}) => ({
+  customerNumber: "42", recorded: true, branch: { code: "north", label: "North" }, managerSubject: "officer", since: AT, name: "A. Customer", nameAsOf: AT, version: 3, ...more
+});
+const looksAfterWire = {
+  customer_id: "42", recorded: true, branch: { code: "north", label: "North" }, manager_subject: "officer", since: AT, name: "A. Customer", name_as_of: AT, version: 3
+};
 const KEY = { "idempotency-key": "key-12345678" };
 const base = `/api/v1/tenants/${T}`;
 const post = (body, headers = KEY) => ({ method: "POST", body, headers });
@@ -89,16 +95,30 @@ test("bad input is refused before anything is asked", async () => {
       ["a note that is no UUID", "/crm-notes/7/open", post({}, {})],
       ["something sent when opening", `/crm-notes/${NOTE}/open`, post({ reason: "x" }, {})],
       ["no reason", `/crm-notes/${NOTE}/withdraw`, post({})],
+      ["assigning without saying whom", "/customers/42/relationship/assign", post({ branch_code: "north", reason: "x", expected_version: 0 })],
+      ["assigning without a reason", "/customers/42/relationship/assign", post({ manager_subject: "a", expected_version: 0 })],
+      ["assigning without a version", "/customers/42/relationship/assign", post({ manager_subject: "a", reason: "x" })],
+      ["half a version", "/customers/42/relationship/assign", post({ manager_subject: "a", reason: "x", expected_version: 0.5 })],
+      ["a version below 0", "/customers/42/relationship/assign", post({ manager_subject: "a", reason: "x", expected_version: -1 })],
+      ["a version in words", "/customers/42/relationship/assign", post({ manager_subject: "a", reason: "x", expected_version: "1" })],
+      ["assigning without a key", "/customers/42/relationship/assign", post({ manager_subject: "a", reason: "x", expected_version: 0 }, {})],
+      ["a list page too large", "/portfolio?limit=101", {}],
+      ["an empty list page", "/portfolio?limit=0", {}],
+      ["a list cursor that is none", "/portfolio?cursor=abc", {}],
+      ["nobody's list", "/portfolio?manager_subject=", {}],
+      ["two people's lists", "/portfolio?manager_subject=a&manager_subject=b", {}],
+      ["a list filter that is none", "/portfolio?name=x", {}],
       ["withdrawing without a key", `/crm-notes/${NOTE}/withdraw`, post({ reason: "x" }, {})]
     ]) assert.equal((await call(base + path, options)).status, 400, name);
     assert.deepEqual(asked, []);
-  });
+  }, person(permissionsFromRoles(["staff.operations_manager"])));
 });
 
 test("each refusal has its own answer, and none repeats the note", async () => {
   for (const [code, status, name] of [
     ["crm_permission", 403, "BANKOS_AUTH_PERMISSION_DENIED"], ["crm_text_invalid", 400, "BANKOS_VALIDATION_ERROR"], ["crm_category_required", 400, "BANKOS_VALIDATION_ERROR"],
-    ["crm_code_unknown", 400, "BANKOS_CRM_CODE_UNKNOWN"], ["crm_branch_required", 400, "BANKOS_CRM_BRANCH_REQUIRED"],
+    ["crm_code_unknown", 400, "BANKOS_CRM_CODE_UNKNOWN"], ["crm_branch_unknown", 400, "BANKOS_CRM_CODE_UNKNOWN"], ["crm_manager_unknown", 400, "BANKOS_VALIDATION_ERROR"],
+    ["crm_unchanged", 400, "BANKOS_VALIDATION_ERROR"], ["version_conflict", 409, "BANKOS_RESOURCE_VERSION_CONFLICT"], ["crm_branch_required", 400, "BANKOS_CRM_BRANCH_REQUIRED"],
     ["crm_branch_not_allowed", 403, "BANKOS_CRM_BRANCH_NOT_ALLOWED"], ["crm_customer_unknown", 404, "BANKOS_CRM_CUSTOMER_UNKNOWN"],
     ["crm_customer_unchecked", 503, "BANKOS_CRM_CUSTOMER_UNCHECKED"], ["crm_note_not_found", 404, "BANKOS_CRM_NOTE_NOT_FOUND"],
     ["crm_already_final", 409, "BANKOS_CRM_ALREADY_FINAL"], ["idempotency_conflict", 409, null], ["unknown_actor", 403, null]
@@ -117,7 +137,7 @@ test("a note, a page, the lists and the relationship are read", async () => {
   await withCrm({
     listNotes: { ok: true, value: { notes: [note({ level: "RESTRICTED", text: null, branchCode: null })], nextCursor: at } },
     openNote: { ok: true, value: note() }, withdrawNote: { ok: true, value: { noteId: NOTE, withdrawnAt: AT } },
-    codes: { NOTE_CATEGORY: [] }, relationship: { ok: true, value: { customerNumber: "42", branch: null, version: 0 } }
+    codes: { NOTE_CATEGORY: [] }, relationship: { ok: true, value: looksAfter() }
   }, async (call, asked) => {
     const page = await call(`${base}/customers/42/notes`);
     assert.deepEqual([page.body.data[0].text, page.body.page.limit, page.body.page.has_more], [null, 25, true]);
@@ -127,13 +147,34 @@ test("a note, a page, the lists and the relationship are read", async () => {
     assert.equal(asked[2][3], NOTE);
     assert.deepEqual((await call(`${base}/crm-notes/${NOTE}/withdraw`, post({ reason: "Mistake" }))).body, { id: NOTE, withdrawn_at: AT });
     assert.deepEqual((await call(`${base}/crm-codes`)).body, { codes: { NOTE_CATEGORY: [] } });
-    assert.deepEqual((await call(`${base}/customers/42/relationship`)).body, { customer_id: "42", branch: null, version: 0 });
+    assert.deepEqual((await call(`${base}/customers/42/relationship`)).body, looksAfterWire);
+  });
+});
+
+test("a customer is given to someone, and lists are read a page at a time", async () => {
+  const who = person(permissionsFromRoles(["staff.operations_manager"]));
+  await withCrm({
+    assignManager: { ok: true, value: looksAfter() }, portfolio: { ok: true, value: { customers: [looksAfter()], next: NOTE } }
+  }, async (call, asked) => {
+    const made = await call(`${base}/customers/42/relationship/assign`, post({ manager_subject: null, branch_code: "north", reason: "On leave", expected_version: 2 }));
+    assert.deepEqual([made.status, made.body], [200, looksAfterWire]);
+    assert.deepEqual(asked[0].slice(3, 5), ["42", { managerSubject: null, branchCode: "north", reason: "On leave", expectedVersion: 2 }]);
+    assert.equal(asked[0][5].operation, "crm.manager_assign");
+    const page = await call(`${base}/portfolio`);
+    assert.deepEqual(page.body, { data: [looksAfterWire], page: { limit: 25, next_cursor: NOTE, has_more: true } });
+    assert.deepEqual(asked[1][3], { managerSubject: null, branchCode: null, limit: 25, after: null });
+    await call(`${base}/portfolio?manager_subject=colleague&branch_code=north&limit=100&cursor=${page.body.page.next_cursor}`);
+    assert.deepEqual(asked[2][3], { managerSubject: "colleague", branchCode: "north", limit: 100, after: NOTE });
+  }, who);
+  await withCrm({}, async (call, asked) => {
+    assert.equal((await call(`${base}/customers/42/relationship/assign`, post({ manager_subject: "a", reason: "x", expected_version: 0 }))).status, 403, "an officer");
+    assert.deepEqual(asked, []);
   });
 });
 
 test("each route needs its permission and customer.read, in the caller's institution", async () => {
   const routes = [
-    ["/crm-codes", {}, "crm.view"], ["/customers/42/relationship", {}, "crm.view"], ["/customers/42/notes", {}, "crm.view"],
+    ["/portfolio", {}, "crm.view"], ["/crm-codes", {}, "crm.view"], ["/customers/42/relationship", {}, "crm.view"], ["/customers/42/notes", {}, "crm.view"],
     ["/customers/42/notes", post({ text: "x", level: "STANDARD" }), "crm.record"],
     [`/crm-notes/${NOTE}/open`, post({}, {}), "crm.view"], [`/crm-notes/${NOTE}/withdraw`, post({ reason: "x" }), "crm.view"]
   ];
@@ -157,13 +198,13 @@ test("each route needs its permission and customer.read, in the caller's institu
 const shown = { id: "42", display_name: "A. Customer", source: { system: "core", as_of: AT }, phone_masked: null };
 const failing = (type) => { const error = new Error("no"); error.type = type; return error; };
 
-function withCustomers({ read = async () => shown, record, who = person() }, run) {
+function withCustomers({ read = async () => shown, record, keepName, who = person() }, run) {
   // `null` stands for an API with no database.
   const recorded = [];
   return withApp({
     customers: {
       verifier: verifierFor(who), cbaAdapter: { health: async () => ({ status: "up" }), readCustomer: read },
-      record: record === null ? undefined : record === undefined ? async (event) => { recorded.push(event); } : record
+      keepName, record: record === null ? undefined : record === undefined ? async (event) => { recorded.push(event); } : record
     }
   }, (call) => run(call, recorded));
 }
@@ -200,6 +241,17 @@ test("the record names the customer who was shown, whatever way the number was t
   await withCustomers({}, async (call, recorded) => {
     await call("/api/v1/customers/042");
     assert.equal(recorded[0].resourceId, "42");
+  });
+});
+
+test("the name copy is refreshed from what was shown, and its failure or delay stops nobody", async () => {
+  const kept = [];
+  for (const keepName of [async (...args) => { kept.push(args); }, async () => { throw new Error("database is down"); }, () => new Promise(() => {})]) {
+    await withCustomers({ keepName }, async (call) => assert.equal((await call("/api/v1/customers/042")).body.display_name, "A. Customer"));
+  }
+  assert.deepEqual(kept, [[T, "42", { name: "A. Customer", asOf: AT }]]);
+  await withCustomers({ keepName: async () => assert.fail("not shown, not kept"), record: async () => { throw new Error("down"); } }, async (call) => {
+    assert.equal((await call("/api/v1/customers/42")).status, 503);
   });
 });
 

@@ -11,29 +11,51 @@ last_updated: 2027-01-01
 
 # TOVARYN Customer Relationships API
 
-Step 1 of [CRM r1](../11-Build-Packs/crm/r1/README.md): who looks after a customer, and notes
-about them. There are no screens yet. Use made-up data only.
+Steps 1 and 2 of [CRM r1](../11-Build-Packs/crm/r1/README.md): who looks after a customer, and notes
+about them. The only screen so far is the customer page when the core banking system is down.
+Use made-up data only.
 
 ## Operations
 
 | To | Call | Needs |
 | --- | --- | --- |
 | See the note categories | `GET /crm-codes` | `crm.view` |
-| See which branch looks after a customer | `GET /customers/{customerId}/relationship` | `crm.view` |
+| See who looks after a customer | `GET /customers/{customerId}/relationship` | `crm.view` |
+| Say who looks after a customer | `POST /customers/{customerId}/relationship/assign` | `crm.assign` |
+| See "My customers" | `GET /portfolio` | `crm.view`; for a colleague's, also `crm.assign` |
 | Read notes, newest first | `GET /customers/{customerId}/notes` | `crm.view` |
 | Write a note | `POST /customers/{customerId}/notes` | `crm.record` |
 | Read a restricted note | `POST /crm-notes/{noteId}/open` | `crm.view` |
 | Withdraw a note | `POST /crm-notes/{noteId}/withdraw` | To be its author, with `crm.record`; or `crm.assign` |
 
 Paths start with `/api/v1/tenants/{tenantId}`. All but the first also need `customer.read`.
-No call can set the branch that looks after a customer yet: that is step 2.
+
+## Who looks after a customer
+
+- One branch, and one relationship manager or none. Each change needs a reason, starts at
+  once, and closes the earlier period. The history is kept; the timeline of step 3 will show it.
+- **If a branch already looks after the customer, it must be on the caller's profile.** A
+  customer of no branch can be given by any manager who has a branch. The new branch may be any
+  active one.
+- **The new branch then sees every ordinary note about the customer, old ones too.**
+- Send the `version` last read as `expected_version`. Of two changes at once, one gets 409.
+- `manager_subject` must always be sent; null means no relationship manager.
+- TOVARYN cannot read a colleague's profile. It does not check that the relationship manager
+  has the customer's branch or may open customers.
+- **My customers** lists all of the caller's own, whatever their branch. A manager sees those
+  of a colleague in the manager's own branches only. It is ordered by name.
+
+`name` is a copy, read from the core banking system at `name_as_of`. It is taken with the
+first record about a customer and refreshed after each opening. If that refresh fails, the
+customer is still shown and the copy keeps its older date. It decides nothing.
 
 ## Who sees a note
 
 1. The caller's profile has the branch where it was written, or the branch that looks after
    the customer now. `crm.all_branches` reaches every branch. A profile with no branch
    reaches none. The check starts when the institution's first branch is loaded.
-2. A **restricted** note is also limited to its author and holders of `crm.view_restricted`.
+2. A **restricted** note is also limited to its author, the customer's relationship manager
+   now, and holders of `crm.view_restricted`.
 
 Anything else is left out of lists and not counted, and answers 404 by its ID.
 
@@ -60,6 +82,10 @@ result: `shown`, `not_found`, `not_read` (the core banking system failed) or
 without a database therefore opens none.
 
 The `relationship` call is recorded apart, as `customer.relationship_opened`. Listing
-accounts or notes, and searching, are not recorded by themselves.
+accounts, notes or "My customers", and searching, are not recorded by themselves.
+
+When the core banking system fails or has no such customer, the customer page asks for the
+`relationship`. With `recorded` true it shows that, the cases and the requests. Otherwise it
+says that the customer could not be loaded or found, as before.
 
 The audit trail holds the customer's number and the note's ID, never a name or text.

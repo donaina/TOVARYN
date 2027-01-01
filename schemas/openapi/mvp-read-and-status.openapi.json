@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "TOVARYN MVP Read and Status API",
-    "version": "0.22.0-draft",
+    "version": "0.23.0-draft",
     "description": "Proposed contracts for authorized customer/account enquiry, operation status, and the reference pilot customer phone-change request with maker-checker approval, rejection and withdrawal, plus the request/approval queue (B04a). Adds onboarding (client creation) and savings application contracts (B04) following the same maker-checker pattern, grounded in deployed-version core-banking contract probes (B03). The audit-evidence query implemented by B12, the minimal case lifecycle implemented by B25a, and the internal comments and append-only evidence references implemented by B25b are also described. The customer, account, phone-change, onboarding and savings application endpoints are not implemented and require institution policy and adapter verification; the audit query and the case endpoints are implemented against TOVARYN-owned storage."
   },
   "tags": [
@@ -9858,7 +9858,7 @@
         ],
         "operationId": "getCustomerRelationship",
         "summary": "Who looks after a customer",
-        "description": "Empty, with version 0, while TOVARYN has no record of the customer; it does not ask the core banking system. Each call is recorded in the audit trail. Needs crm.view and customer.read.",
+        "description": "Who looks after the customer now, and a dated copy of their name. With recorded false, and version 0, while TOVARYN has no record of the customer; it does not ask the core banking system. Each call is recorded in the audit trail. Needs crm.view and customer.read.",
         "parameters": [
           {
             "name": "tenantId",
@@ -9916,6 +9916,270 @@
           },
           "403": {
             "description": "Missing permission, or the tenant does not match the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tenants/{tenantId}/customers/{customerId}/relationship/assign": {
+      "post": {
+        "tags": [
+          "Relationships"
+        ],
+        "operationId": "assignRelationshipManager",
+        "summary": "Say who looks after a customer",
+        "description": "Sets the branch and the relationship manager from now on, and keeps who came before. Giving a customer to another branch shows that branch every ordinary note about them, old ones too. Needs crm.assign, crm.view and customer.read. If a branch already looks after the customer, it must be on the caller's profile. The first record about a customer is made only once the core banking system confirms the number.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 255
+            },
+            "description": "Client-generated key scoped to tenant, authenticated client, operation and payload fingerprint. A same-key replay has no second effect; a changed payload conflicts."
+          },
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "customerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._:-]{1,100}$"
+            },
+            "description": "The core banking system's customer number."
+          },
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RelationshipAssign"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Who looks after the customer now, also on an idempotent replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerRelationship"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body or Idempotency-Key, nothing would change, an unknown or inactive staff member, BANKOS_CRM_CODE_UNKNOWN for the branch, or BANKOS_CRM_BRANCH_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing permission, another institution, or BANKOS_CRM_BRANCH_NOT_ALLOWED: the customer is another branch's, or the caller has none",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "BANKOS_CRM_CUSTOMER_UNKNOWN: the core banking system has no such customer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "BANKOS_RESOURCE_VERSION_CONFLICT: someone changed it first; or the Idempotency-Key was reused for a different payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "BANKOS_CRM_CUSTOMER_UNCHECKED: the core banking system did not answer. Nothing was saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tenants/{tenantId}/portfolio": {
+      "get": {
+        "tags": [
+          "Relationships"
+        ],
+        "operationId": "listPortfolio",
+        "summary": "The customers someone looks after",
+        "description": "By name; those with no name copy come by number. The caller's own customers by default, whatever their branch. A colleague's need crm.assign, and only those of the caller's branches are listed. Needs crm.view and customer.read.",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "name": "manager_subject",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "description": "Whose customers. The caller, when left out."
+          },
+          {
+            "name": "branch_code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Opaque cursor from page.next_cursor."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A bounded page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortfolioPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filter, page size or cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing permission, a colleague's list without crm.assign, or the tenant does not match the caller",
             "content": {
               "application/json": {
                 "schema": {
@@ -15539,12 +15803,21 @@
         "additionalProperties": false,
         "required": [
           "customer_id",
+          "recorded",
           "branch",
+          "manager_subject",
+          "since",
+          "name",
+          "name_as_of",
           "version"
         ],
         "properties": {
           "customer_id": {
             "type": "string"
+          },
+          "recorded": {
+            "type": "boolean",
+            "description": "False while TOVARYN has no record of the customer. All the rest is then empty."
           },
           "branch": {
             "oneOf": [
@@ -15570,9 +15843,116 @@
             ],
             "description": "The branch that looks after the customer, or null while none does."
           },
+          "manager_subject": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The relationship manager now."
+          },
+          "since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the present branch and relationship manager were set."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A copy of the name. It may be out of date and decides nothing."
+          },
+          "name_as_of": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the name was read from the core banking system."
+          },
           "version": {
             "type": "integer",
             "minimum": 0
+          }
+        }
+      },
+      "RelationshipAssign": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "manager_subject",
+          "reason",
+          "expected_version"
+        ],
+        "properties": {
+          "manager_subject": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 255,
+            "description": "An active staff member, or null for no relationship manager. TOVARYN cannot tell whether their profile has the branch."
+          },
+          "branch_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 100,
+            "description": "An active branch. Required once the institution has one."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "description": "The version last read; 0 when TOVARYN has no record of the customer."
+          }
+        }
+      },
+      "PortfolioPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "data",
+          "page"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomerRelationship"
+            }
+          },
+          "page": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "limit",
+              "next_cursor",
+              "has_more"
+            ],
+            "properties": {
+              "limit": {
+                "type": "integer"
+              },
+              "next_cursor": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "has_more": {
+                "type": "boolean"
+              }
+            }
           }
         }
       },

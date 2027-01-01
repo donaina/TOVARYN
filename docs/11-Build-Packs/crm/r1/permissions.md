@@ -42,6 +42,8 @@ token), as for cases.
   old ones too.** The form says so. The earlier branch keeps what it wrote.
 - A relationship manager whose profile lacks the customer's branch does not gain it.
   TOVARYN cannot read a colleague's profile, so the form warns.
+- **"My customers" always lists all of one's own,** whatever their branch: who looks after whom
+  is open to everyone with `crm.view` (settled in step 2).
 - TOVARYN does not know which branch the core banking system has for a customer. The branch
   here says who looks after them, and the page says it that way.
 
@@ -63,6 +65,7 @@ Grants are provisional, like the existing role matrix (D06).
   that things happened, in the audit trail. Change this under D06 if an institution needs it.
 - **Assigning a customer** who already has a branch needs that branch on the caller's
   profile, so one branch cannot take another's customer. The new branch may be any active one.
+  A customer of no branch can be given by any manager who has a branch.
 - **A lead** keeps its branch. Giving it to someone else changes the owner only.
 - No step here needs a second person: nothing has an effect outside TOVARYN.
 

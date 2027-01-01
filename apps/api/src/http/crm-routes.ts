@@ -1,4 +1,4 @@
-// The customer record and notes (W5, CRM step 1).
+// The customer record, who looks after them, and notes (W5, CRM steps 1 and 2).
 // Contract: schemas/openapi/mvp-read-and-status.openapi.json
 //
 // `protect` checks crm.view; everything about a customer also needs customer.read.
@@ -22,7 +22,9 @@ import {
   type CrmNote,
   type CrmOutcome,
   type CrmService,
-  type NoteLevel
+  type CustomerRelationship,
+  type NoteLevel,
+  type PortfolioQuery
 } from "../domain/crm.js";
 import { parseAnnotationQuery, readIdempotency, reader, toApiError } from "./case-routes.js";
 import { correlationIdOf } from "./correlation.js";
@@ -40,9 +42,15 @@ const NOTE_RULES: readonly FieldRule[] = [
   { field: "category", type: "string", pattern: CODE },
   { field: "branch_code", type: "string", maxLength: 100, ...STORABLE }
 ];
-const WITHDRAW_RULES: readonly FieldRule[] = [
-  { field: "reason", required: true, type: "string", maxLength: CRM_REASON_MAX_LENGTH, ...STORABLE }
+const REASON: FieldRule = { field: "reason", required: true, type: "string", maxLength: CRM_REASON_MAX_LENGTH, ...STORABLE };
+const WITHDRAW_RULES: readonly FieldRule[] = [REASON];
+const ASSIGN_RULES: readonly FieldRule[] = [
+  { field: "manager_subject", type: "string", maxLength: 255, ...STORABLE },
+  { field: "branch_code", type: "string", maxLength: 100, ...STORABLE },
+  REASON,
+  { field: "expected_version", required: true, type: "number" }
 ];
+const PORTFOLIO_FILTERS = ["manager_subject", "branch_code", "limit", "cursor"] as const;
 
 export interface CrmRoutesOptions {
   verifier: TokenVerifier;
@@ -61,6 +69,26 @@ function customerOf(req: Request): string {
   const raw = req.params.customerId;
   if (typeof raw === "string" && CUSTOMER_NUMBER.test(raw)) return raw;
   throw validationError([{ field: "customerId", code: "invalid_format", message: "customerId is not a customer number." }]);
+}
+
+function portfolioQuery(req: Request): PortfolioQuery {
+  const errors = unknownKeys(req.query, PORTFOLIO_FILTERS);
+  const filter = (field: (typeof PORTFOLIO_FILTERS)[number], ok: (_value: string) => boolean): string | null => {
+    const value = req.query[field];
+    if (value === undefined) return null;
+    if (typeof value === "string" && ok(value)) return value;
+    errors.push({ field, code: "invalid", message: `${field} is not valid.` });
+    return null;
+  };
+  const name = (max: number) => (value: string) => value !== "" && value.length <= max && !value.includes("\0");
+  const query = {
+    managerSubject: filter("manager_subject", name(255)),
+    branchCode: filter("branch_code", name(100)),
+    limit: Number(filter("limit", (value) => /^\d{1,3}$/.test(value) && Number(value) >= 1 && Number(value) <= CRM_PAGE_LIMITS.max) ?? CRM_PAGE_LIMITS.standard),
+    after: filter("cursor", (value) => UUID.test(value))
+  };
+  if (errors.length > 0) throw validationError(errors);
+  return query;
 }
 
 function noteOf(req: Request): string {
@@ -86,6 +114,12 @@ function crmApiError(error: CrmError | CaseServiceError): ApiError {
       return new ApiError("BANKOS_CRM_BRANCH_REQUIRED", "validation", 400, error.message, [{ field: "branch_code", code: "required", message: error.message }]);
     case "crm_branch_not_allowed":
       return new ApiError("BANKOS_CRM_BRANCH_NOT_ALLOWED", "authorization", 403, error.message);
+    case "crm_branch_unknown":
+      return new ApiError("BANKOS_CRM_CODE_UNKNOWN", "validation", 400, error.message, [{ field: "branch_code", code: "unknown", message: error.message }]);
+    case "crm_manager_unknown":
+      return at("manager_subject", "unknown_staff");
+    case "crm_unchanged":
+      return at("manager_subject", "unchanged");
     case "crm_customer_unknown":
       return new ApiError("BANKOS_CRM_CUSTOMER_UNKNOWN", "not_found", 404, error.message);
     case "crm_customer_unchecked":
@@ -102,6 +136,19 @@ function crmApiError(error: CrmError | CaseServiceError): ApiError {
 function valueOf<T>(outcome: CrmOutcome<T>): T {
   if (!outcome.ok) throw crmApiError(outcome.error);
   return outcome.value;
+}
+
+function relationshipToWire(found: CustomerRelationship): Record<string, unknown> {
+  return {
+    customer_id: found.customerNumber,
+    recorded: found.recorded,
+    branch: found.branch,
+    manager_subject: found.managerSubject,
+    since: found.since,
+    name: found.name,
+    name_as_of: found.nameAsOf,
+    version: found.version
+  };
 }
 
 function noteToWire(note: CrmNote): Record<string, unknown> {
@@ -144,7 +191,36 @@ export function mountCrmRoutes(app: Express, options: CrmRoutesOptions): void {
 
   app.get(`${customer}/relationship`, ...guard("crm.view"), handle(async (req, res) => {
     const found = valueOf(await service.relationship(reader(res), tenantOf(req), customerOf(req), correlationIdOf(res) ?? null));
-    res.json({ customer_id: found.customerNumber, branch: found.branch, version: found.version });
+    res.json(relationshipToWire(found));
+  }));
+
+  app.post(`${customer}/relationship/assign`, ...guard("crm.assign"), handle(async (req, res) => {
+    const customerNumber = customerOf(req);
+    const body = bodyOf(req, ASSIGN_RULES);
+    const version = body.expected_version as number;
+    // Null removes the relationship manager, so leaving it out must not do the same.
+    if (body.manager_subject === undefined) {
+      throw validationError([{ field: "manager_subject", code: "required", message: "manager_subject is required; send null for no relationship manager." }]);
+    }
+    if (!Number.isInteger(version) || version < 0 || version > 2_147_483_647) {
+      throw validationError([{ field: "expected_version", code: "invalid", message: "expected_version must be a whole number, 0 or more." }]);
+    }
+    res.json(relationshipToWire(valueOf(await service.assignManager(reader(res), tenantOf(req), customerNumber, {
+      managerSubject: body.manager_subject as string | null,
+      branchCode: (body.branch_code as string | null | undefined) ?? null,
+      reason: body.reason as string,
+      expectedVersion: version
+    }, keyOf(req, res, "crm.manager_assign", { customer_id: customerNumber })))));
+  }));
+
+  // A colleague's list also needs crm.assign, which the store checks.
+  app.get(`${tenant}/portfolio`, ...guard("crm.view"), handle(async (req, res) => {
+    const query = portfolioQuery(req);
+    const found = valueOf(await service.portfolio(reader(res), tenantOf(req), query));
+    res.json({
+      data: found.customers.map(relationshipToWire),
+      page: { limit: query.limit, next_cursor: found.next, has_more: found.next !== null }
+    });
   }));
 
   app.get(`${customer}/notes`, ...guard("crm.view"), handle(async (req, res) => {

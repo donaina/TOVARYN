@@ -31,13 +31,16 @@ describe("notes about a customer (PostgreSQL)", { skip: !hasDatabase }, () => {
 
   const serviceOn = (sourceSystem = "core-a", db = pool) => createCrmService({
     pool: db, sourceSystem,
-    customerExists: async (tenantId, id) => { core.asked.push([tenantId, id]); return core.answer(id); }
+    customerInCore: async (tenantId, id) => {
+      core.asked.push([tenantId, id]);
+      return core.answer(id) ? { name: "A. Customer", asOf: "2027-01-01T09:00:00.000Z" } : null;
+    }
   });
 
   before(async () => { pool = await createScratchDatabase(DB); await applyMigrations(pool); });
   after(async () => { if (pool) await pool.end(); await dropScratchDatabase(DB); });
   beforeEach(async () => {
-    await truncateAll(pool, "crm_note, crm_customer, crm_code, audit_event, idempotency_record, staff_user, branch, tenant");
+    await truncateAll(pool, "crm_note, crm_assignment, crm_customer, crm_code, audit_event, idempotency_record, staff_user, branch, tenant");
     await pool.query(`INSERT INTO tenant (id, code, display_name) VALUES ($1, 'T1', 'Test'), ($2, 'T2', 'Other')`, [T, OTHER]);
     for (const person of PEOPLE) {
       await pool.query(`INSERT INTO staff_user (id, tenant_id, external_subject, display_name) VALUES ($1, $2, $3, $3)`, [randomUUID(), T, person]);
@@ -110,7 +113,7 @@ describe("notes about a customer (PostgreSQL)", { skip: !hasDatabase }, () => {
     const other = await wrote(colleague("south"));
     await check(officer("north"), other, false, "the other branch's note");
     const found = await crm.relationship(officer("north"), T, C, "c");
-    assert.deepEqual(found.value, { customerNumber: C, branch: null, version: 0 });
+    assert.deepEqual([found.value.recorded, found.value.branch, found.value.managerSubject, found.value.version], [true, null, null, 0]);
   });
 
   it("shows a restricted note to its author and to managers only", async () => {
@@ -326,10 +329,15 @@ describe("notes about a customer (PostgreSQL)", { skip: !hasDatabase }, () => {
 
   it("records each look at who looks after a customer, and names the branch", async () => {
     await loadBranches("north");
-    assert.deepEqual((await crm.relationship(officer(), T, "77", "c")).value, { customerNumber: "77", branch: null, version: 0 });
+    assert.deepEqual((await crm.relationship(officer(), T, "77", "c")).value, {
+      customerNumber: "77", recorded: false, branch: null, managerSubject: null, since: null, name: null, nameAsOf: null, version: 0
+    });
     await wrote(officer("north"));
     await pool.query(`UPDATE crm_customer SET branch_code = 'north', version = 1`);
-    assert.deepEqual((await crm.relationship(officer(), T, C, "c")).value, { customerNumber: C, branch: { code: "north", label: "North" }, version: 1 });
+    assert.deepEqual((await crm.relationship(officer(), T, C, "c")).value, {
+      customerNumber: C, recorded: true, branch: { code: "north", label: "North" }, managerSubject: null, since: null,
+      name: "A. Customer", nameAsOf: "2027-01-01T09:00:00.000Z", version: 1
+    });
     assert.deepEqual((await audits("customer.relationship_opened")).map((r) => [r.resource_type, r.resource_id, r.actor_id]), [["CUSTOMER", "77", "officer"], ["CUSTOMER", C, "officer"]]);
   });
 });
