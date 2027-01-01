@@ -248,7 +248,8 @@ describe("case store (PostgreSQL)", { skip: !hasDatabase }, () => {
       actor: "user:opener",
       targetStatus: "IN_PROGRESS",
       expectedVersion: 3,
-      at: "2026-10-21T10:00:00.000Z"
+      at: "2026-10-21T10:00:00.000Z",
+      reason: "Customer disagrees."
     });
     assert.equal(reopened.ok, true);
     assert.equal(reopened.view.state.closedAt, null);

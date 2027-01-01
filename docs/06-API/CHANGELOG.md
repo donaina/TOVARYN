@@ -1,5 +1,25 @@
 # TOVARYN API Changelog
 
+## mvp-read-and-status 0.21.0-draft — 2027-01-01
+
+Cases, step 4: complaints, closing rules and the summary (issue #211).
+
+Added:
+
+- `complaint` when opening a case, required for complaint types; `codes` in `GET /case-types`.
+- `GET` and `POST .../cases/{caseId}/contacts`. TOVARYN sends nothing.
+- `GET .../case-summary`.
+- On a case: `second_person_closes`, `evidence_required`, `acknowledgement_required`,
+  `resolved_by_subject` and `reopen_count`; on a single case also `closure_blockers` and `complaint`.
+- `no_answer_reason` when closing, and `resolution_category` when resolving, for complaints only.
+- Comment purpose `NO_ANSWER`; `SENT_BACK` and `REOPENED` are now used.
+- Errors `BANKOS_CASE_CLOSE_BLOCKED` and `BANKOS_CASE_SECOND_PERSON`.
+
+Changed:
+
+- **Breaking, to a draft contract:** reopening, and sending a resolved case back, need a `reason`.
+- **An open required task now blocks closing,** on every case. Types can ask for more.
+
 ## mvp-read-and-status 0.20.0-draft — 2027-01-01
 
 Cases, step 3: deadlines, tasks, linked records and the history (issue #209).

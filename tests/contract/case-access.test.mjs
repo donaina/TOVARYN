@@ -11,9 +11,9 @@ import { binder, casesFor } from "../../apps/api/src/persistence/case-access.ts"
 const roots = ["apps/api/src", "packages", "scripts"].map((dir) => fileURLToPath(new URL(`../../${dir}`, import.meta.url)));
 const RULE = "case-access.ts";
 /** Writes are guarded by the read that comes before them in the same transaction. */
-const READS = /\b(?:FROM|JOIN)\s+(?:ONLY\s+)?"?case_(?:record|comment|evidence|task|link)\b/gi;
+const READS = /\b(?:FROM|JOIN)\s+(?:ONLY\s+)?"?case_(?:record|comment|evidence|task|link|complaint|contact)\b/gi;
 /** Files that read what belongs to a case, after checking the case itself. */
-const CHECKED = new Map([["case-annotation-store.ts", 2], ["document-work.ts", 1], ["case-store.ts", 1], ["case-work-store.ts", 5], ["case-history-store.ts", 4]]);
+const CHECKED = new Map([["case-annotation-store.ts", 2], ["document-work.ts", 1], ["case-store.ts", 1], ["case-work-store.ts", 5], ["case-history-store.ts", 5], ["case-complaint-store.ts", 5], ["case-summary-store.ts", 3]]);
 
 test("only the shared rule reads the case table", () => {
   const found = new Map();

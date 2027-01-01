@@ -262,7 +262,7 @@ describe("teams, taking, escalating and case lists (PostgreSQL)", { skip: !hasDa
     const a = await given({ team_id: cards, sla_due_at: past, opened_at: at(1), assignee_subject: "officer" });
     const b = await given({ team_id: fraud, sla_due_at: future, opened_at: at(2), priority: "HIGH" });
     const c = await given({ status: "CLOSED", sla_due_at: past, opened_at: at(3), escalated_at: past });
-    const d = await given({ opened_at: at(4), kind: "COMPLAINT", team_id: cards });
+    const d = await given({ opened_at: at(4), kind: "COMPLAINT", second_person_closes: true, team_id: cards });
     for (const [filter, expected] of [
       [{}, [d, c, b, a]],
       [{ teamId: cards }, [d, a]], [{ teamId: foreign }, []], [{ teamId: "mine" }, []],

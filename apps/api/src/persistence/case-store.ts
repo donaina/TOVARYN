@@ -52,9 +52,11 @@ import {
   type CreateCaseRequest
 } from "../domain/case.js";
 import { appendAuditEvent } from "./audit-store.js";
-import { binder, casesFor, HiddenCaseError, openForReading, ownTeams, recordRestrictedAccess, requireVisible } from "./case-access.js";
+import { binder, casesFor, HiddenCaseError, openForReading, ownTeams, readCaseAccess, recordRestrictedAccess, requireVisible } from "./case-access.js";
 import { createCaseAnnotationMethods } from "./case-annotation-store.js";
+import { addComplaint, checkComplaint, readClosingBlockers, readComplaint, requireCode, setComplaintOutcome } from "./case-complaint-store.js";
 import { createCaseHistoryMethods } from "./case-history-store.js";
+import { createCaseSummaryMethods } from "./case-summary-store.js";
 import { createCaseWorkMethods } from "./case-work-store.js";
 import type { CommentPurpose } from "../domain/case-annotations.js";
 import { branchForNewCase, escalationTeamFor, isActiveBranch, isActiveTeam, isTeamMember, settingsForType } from "./case-list-store.js";
@@ -78,7 +80,9 @@ const CASE_COLUMNS = `
   c.opened_at, c.updated_at, c.sla_due_at, c.resolved_at, c.closed_at, c.version,
   c.first_due_at, c.warning_hours, c.pause_allowed, c.paused_at,
   c.kind, c.restricted, c.branch_code, c.team_id, c.escalated_at, c.visible,
-  opener.external_subject AS opened_by_subject`;
+  c.second_person_closes, c.evidence_required, c.acknowledgement_required,
+  c.first_resolved_at, c.first_closed_at, c.reopen_count,
+  opener.external_subject AS opened_by_subject, resolver.external_subject AS resolved_by_subject`;
 
 interface CaseRow {
   id: string;
@@ -106,23 +110,32 @@ interface CaseRow {
   team_id: string | null;
   escalated_at: Date | null;
   visible: boolean;
+  second_person_closes: boolean;
+  evidence_required: boolean;
+  acknowledgement_required: boolean;
+  first_resolved_at: Date | null;
+  first_closed_at: Date | null;
+  reopen_count: number;
   opened_by_subject: string;
+  resolved_by_subject: string | null;
 }
 
 /** Columns and source for reading cases as this person sees them. */
 const selectCases = (principal: Principal, tenantId: string, bind: (_value: unknown) => string): string => `
 SELECT ${CASE_COLUMNS}
   FROM ${casesFor(principal, tenantId, bind)} c
-  JOIN staff_user opener ON opener.id = c.opened_by`;
+  JOIN staff_user opener ON opener.id = c.opened_by
+  LEFT JOIN staff_user resolver ON resolver.id = c.resolved_by`;
 
 const INSERT_SQL = `
 INSERT INTO case_record
        (id, tenant_id, case_type, status, priority, summary, assignee_subject,
         customer_reference, opened_by, opened_at, updated_at, sla_due_at, version,
-        kind, restricted, branch_code, first_due_at, warning_hours, pause_allowed)
+        kind, restricted, branch_code, first_due_at, warning_hours, pause_allowed,
+        second_person_closes, evidence_required, acknowledgement_required)
 VALUES ($1, $2, $3, 'NEW', $4, $5, NULL, $6,
         (SELECT id FROM staff_user WHERE tenant_id = $2 AND external_subject = $7),
-        $8, $8, $9, 0, $10, $11, $12, $9, $13, $14)`;
+        $8, $8, $9, 0, $10, $11, $12, $9, $13, $14, $15, $16, $17)`;
 
 // The compare-and-swap. `version = $3` is the guard; `version + 1` is the new
 // lock value.
@@ -141,6 +154,10 @@ UPDATE case_record
        escalated_at     = $14,
        first_due_at     = $15,
        paused_at        = $16,
+       resolved_by      = (SELECT id FROM staff_user WHERE tenant_id = $2 AND external_subject = $17),
+       first_resolved_at = $18,
+       first_closed_at  = $19,
+       reopen_count     = $20,
        version          = version + 1
  WHERE id = $1
    AND tenant_id = $2
@@ -181,7 +198,14 @@ function toState(row: CaseRow): CaseState {
     restricted: row.restricted,
     branchCode: row.branch_code,
     teamId: row.team_id,
-    escalatedAt: iso(row.escalated_at)
+    escalatedAt: iso(row.escalated_at),
+    secondPersonCloses: row.second_person_closes,
+    evidenceRequired: row.evidence_required,
+    acknowledgementRequired: row.acknowledgement_required,
+    resolvedBySubject: row.resolved_by_subject,
+    firstResolvedAt: iso(row.first_resolved_at),
+    firstClosedAt: iso(row.first_closed_at),
+    reopenCount: row.reopen_count
   };
 }
 
@@ -216,8 +240,14 @@ async function linkedRequestIds(db: CaseQueryable, tenantId: string, caseId: str
   return (rows as { id: string }[]).map((row) => row.id);
 }
 
-async function withLinks(db: CaseQueryable, state: CaseState): Promise<CaseView> {
-  return { state, linkedRequestIds: await linkedRequestIds(db, state.tenantId, state.caseId) };
+/** One case with everything its page needs. Only for someone who can see it. */
+async function wholeView(db: CaseQueryable, principal: Principal, state: CaseState): Promise<CaseView> {
+  return {
+    state,
+    linkedRequestIds: await linkedRequestIds(db, state.tenantId, state.caseId),
+    complaint: state.kind === "COMPLAINT" ? await readComplaint(db, state.tenantId, state.caseId) : null,
+    closingBlockers: (await readClosingBlockers(db, state, principal.subject)).blockers
+  };
 }
 
 type Settled = { view: CaseView } | { view: null; receipt: CaseReceipt };
@@ -231,7 +261,7 @@ async function settle(
 ): Promise<Settled | null> {
   const found = await findCase(db, principal, tenantId, caseId);
   if (found === null) return null;
-  return found.visible ? { view: await withLinks(db, found.state) } : { view: null, receipt: receipt(found.state) };
+  return found.visible ? { view: await wholeView(db, principal, found.state) } : { view: null, receipt: receipt(found.state) };
 }
 
 const openedReceipt = (state: CaseState): CaseReceipt => ({ caseId: state.caseId, caseType: state.caseType, openedAt: state.openedAt });
@@ -332,7 +362,18 @@ async function createInClient(
   if (type.dueHours !== null && request.slaDueAt != null) {
     throw new CaseRuleError({ code: "deadline_set_by_policy", message: "This type has its own deadline, so leave the deadline empty." });
   }
-  const slaDueAt = type.dueHours === null ? request.slaDueAt ?? null : new Date(Date.parse(at) + type.dueHours * 3_600_000).toISOString();
+  const { complaint } = request;
+  if ((complaint !== undefined) !== (type.kind === "COMPLAINT")) {
+    throw new CaseRuleError({
+      code: "field_invalid",
+      field: "complaint",
+      message: complaint === undefined ? "Say what the customer complained about, how and when." : "This type of case is not a complaint."
+    });
+  }
+  if (complaint !== undefined) await checkComplaint(client, tenantId, complaint, at);
+  // For a complaint, every clock starts when it arrived.
+  const after = (hours: number): string => new Date(Date.parse(complaint?.receivedAt ?? at) + hours * 3_600_000).toISOString();
+  const slaDueAt = type.dueHours === null ? request.slaDueAt ?? null : after(type.dueHours);
   const branchCode = await branchForNewCase(client, principal, tenantId, request.branchCode ?? null);
 
   const state = buildCase({
@@ -349,6 +390,9 @@ async function createInClient(
     kind: type.kind,
     restricted: type.restricted,
     branchCode,
+    secondPersonCloses: type.secondPersonCloses,
+    evidenceRequired: type.evidenceRequired,
+    acknowledgementRequired: type.acknowledgementRequired,
     at
   });
 
@@ -366,8 +410,15 @@ async function createInClient(
     state.restricted,
     state.branchCode,
     state.warningHours,
-    state.pauseAllowed
+    state.pauseAllowed,
+    state.secondPersonCloses,
+    state.evidenceRequired,
+    state.acknowledgementRequired
   ]);
+
+  if (complaint !== undefined) {
+    await addComplaint(client, tenantId, state.caseId, complaint, type.acknowledgeHours === null ? null : after(type.acknowledgeHours));
+  }
 
   if (request.requestId != null) {
     await linkRequest(client, principal, tenantId, state.caseId, request.requestId);
@@ -412,7 +463,7 @@ const EVIDENCE: Record<Exclude<CaseCommand["type"], "transition">, { action: str
 };
 
 /** Text that comes with a command is kept as an internal comment that says why it was written. */
-function wordsKept(cmd: CaseCommand): { purpose: CommentPurpose; body: string } | null {
+function wordsKept(cmd: CaseCommand, from: CaseStatus): { purpose: CommentPurpose; body: string } | null {
   switch (cmd.type) {
     case "move_branch":
       return { purpose: "BRANCH_MOVED", body: cmd.reason };
@@ -421,7 +472,9 @@ function wordsKept(cmd: CaseCommand): { purpose: CommentPurpose; body: string } 
     case "deadline":
       return { purpose: "DEADLINE_MOVED", body: cmd.reason };
     case "transition":
-      // Reopening clears the case's own copy.
+      if (cmd.reason !== undefined) return { purpose: from === "CLOSED" ? "REOPENED" : "SENT_BACK", body: cmd.reason };
+      // Reopening clears the case's own copy of these two.
+      if (cmd.noAnswerReason !== undefined) return { purpose: "NO_ANSWER", body: cmd.noAnswerReason };
       return cmd.targetStatus === "RESOLVED" && cmd.note !== undefined ? { purpose: "RESOLVED", body: cmd.note } : null;
     default:
       return null;
@@ -448,10 +501,13 @@ function evidenceFor(cmd: CaseCommand, before: CaseState, after: CaseState, comm
   return {
     action,
     beforeState: recorded(before),
-    afterState: recorded(after),
+    afterState: {
+      ...recorded(after),
+      ...(cmd.type === "transition" && cmd.resolutionCategory !== undefined ? { resolution_category: cmd.resolutionCategory } : {})
+    },
     // The reason itself stays in the case: the audit trail never holds free text.
     metadata: {
-      ...("reason" in cmd ? { reason_given: true } : {}),
+      ...("reason" in cmd && cmd.reason !== undefined ? { reason_given: true } : {}),
       ...(cmd.type === "assign" || cmd.type === "assign_team" ? { reassignment: before.assigneeSubject !== null } : {}),
       ...(commentId === null ? {} : { comment_id: commentId })
     }
@@ -474,6 +530,9 @@ async function commandInClient(
   cmd: CaseCommand,
   correlationId: string | null
 ): Promise<Settled> {
+  const closing = cmd.type === "transition" && cmd.targetStatus === "CLOSED";
+  // Locked first, so that no task or contact can slip in between the check and the closing.
+  if (closing) requireVisible(await readCaseAccess(client, principal, tenantId, caseId, "alone"));
   // A hidden case is a missing one, before any rule can say more about it.
   const { state } = requireVisible(await findCase(client, principal, tenantId, caseId));
 
@@ -493,6 +552,19 @@ async function commandInClient(
   // After the rules, so a refused caller learns nothing about staff.
   if (cmd.type === "assign" && (await findActiveStaff(client, tenantId, cmd.assigneeSubject)) === null) {
     throw new CaseRuleError({ code: "unknown_assignee", message: UNKNOWN_ASSIGNEE_MESSAGE });
+  }
+
+  if (closing) {
+    const { blockers, answered } = await readClosingBlockers(client, state, principal.subject, cmd.noAnswerReason);
+    if (blockers.length > 0) {
+      throw new CaseRuleError({ code: "close_blocked", message: `This case cannot close yet. ${blockers.map((b) => b.message).join(" ")}`, blockers });
+    }
+    if (answered && cmd.noAnswerReason !== undefined) {
+      throw new CaseRuleError({ code: "field_invalid", field: "no_answer_reason", message: "A final answer is recorded, so leave this out." });
+    }
+  }
+  if (cmd.type === "transition" && cmd.resolutionCategory !== undefined) {
+    await requireCode(client, tenantId, "RESOLUTION_CATEGORY", cmd.resolutionCategory, "resolution_category");
   }
 
   if (cmd.type === "assign_team" && !(await isActiveTeam(client, tenantId, cmd.teamId))) {
@@ -529,7 +601,11 @@ async function commandInClient(
     next.teamId,
     toDate(next.escalatedAt),
     toDate(next.firstDueAt),
-    toDate(next.pausedAt)
+    toDate(next.pausedAt),
+    next.resolvedBySubject,
+    toDate(next.firstResolvedAt),
+    toDate(next.firstClosedAt),
+    next.reopenCount
   ]);
 
   if (rowCount === 0) {
@@ -544,7 +620,13 @@ async function commandInClient(
     });
   }
 
-  const words = wordsKept(cmd);
+  // Closing keeps the category; leaving RESOLVED or CLOSED clears both.
+  if (state.kind === "COMPLAINT" && cmd.type === "transition") {
+    const category = closing ? (await readComplaint(client, tenantId, caseId))?.resolutionCategory : cmd.resolutionCategory;
+    await setComplaintOutcome(client, tenantId, caseId, { resolutionCategory: category ?? null, noAnswerReason: cmd.noAnswerReason ?? null });
+  }
+
+  const words = wordsKept(cmd, state.status);
   const commentId = words === null ? null : randomUUID();
   if (words !== null) {
     await client.query(
@@ -625,7 +707,7 @@ export function createCaseService(pool: Pool, documents?: DocumentAccess): CaseS
           return { ok: false, error: { code: "not_found", message: "The replayed case was not found." } };
         }
         return found.visible
-          ? { ok: true, view: await withLinks(pool, found.state), replayed: true }
+          ? { ok: true, view: await wholeView(pool, principal, found.state), replayed: true }
           : { ok: true, view: null, receipt: openedReceipt(found.state), replayed: true };
       }
 
@@ -695,7 +777,7 @@ export function createCaseService(pool: Pool, documents?: DocumentAccess): CaseS
       const found = await openForReading(
         pool, principal, tenantId, caseId, await findCase(pool, principal, tenantId, caseId), "case", correlationId
       );
-      return found === null ? null : withLinks(pool, found.state);
+      return found === null ? null : wholeView(pool, principal, found.state);
     },
 
     async list(principal: Principal, query: CaseQuery): Promise<CaseViewPage> {
@@ -772,6 +854,8 @@ export function createCaseService(pool: Pool, documents?: DocumentAccess): CaseS
     ...createCaseAnnotationMethods(pool, documents),
     // W5.3.
     ...createCaseWorkMethods(pool),
-    ...createCaseHistoryMethods(pool)
+    ...createCaseHistoryMethods(pool),
+    // W5.4.
+    ...createCaseSummaryMethods(pool)
   };
 }

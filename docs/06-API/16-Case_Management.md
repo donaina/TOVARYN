@@ -106,7 +106,7 @@ token, a tenant match, and one capability:
 | read / list | `case.view` |
 | assign to a person or team, move to another branch | `case.assign` |
 | take | `case.take` |
-| non-close transition, priority, escalate, tasks, linked records | `case.update` |
+| non-close transition, priority, escalate, tasks, linked records, contact with the customer | `case.update` |
 | move the deadline | `case.deadline` |
 | close | `case.close` |
 | reopen | `case.close` |
@@ -170,6 +170,10 @@ All paths are under `/api/v1/tenants/{tenantId}/cases`.
 - The deadline comes from the case type, if the institution gave it one (`due_hours` in
   `GET /case-types`), and then `sla_due_at` is refused. Otherwise it may be sent. The platform
   never supplies a duration.
+- `complaint` is required for a type whose kind is `COMPLAINT`, and refused for any other:
+  `{ "category", "channel", "received_at", "statement" }`. The codes come from `codes` in
+  `GET /case-types`. `statement` is the customer's own words and can never be edited. Both
+  deadlines of a complaint count from `received_at`, so one reported late may open late.
 - `request_id` links an existing TOVARYN request at creation. The link is stored
   on `operational_request.case_id`. A missing request fails the whole creation.
 
@@ -215,7 +219,10 @@ see a case in a branch their profile does not have.
 { "status": "RESOLVED", "expected_version": 2, "note": "Reversal raised." }
 ```
 
-`note` is required when `status` is `RESOLVED`. Unknown body fields are rejected.
+`note` is required when `status` is `RESOLVED`, and so is `resolution_category` for a
+complaint. `reason` is required to send a `RESOLVED` case back to `IN_PROGRESS`; it is kept as
+an internal comment with purpose `SENT_BACK`. Each is refused where it does not belong.
+Unknown body fields are rejected.
 
 ### 5.5 Close and reopen
 
@@ -224,8 +231,26 @@ see a case in a branch their profile does not have.
 `POST /api/v1/tenants/{tenantId}/cases/{caseId}/reopen`
 
 ```json
-{ "expected_version": 3 }
+{ "expected_version": 3, "reason": "Customer disagrees" }
 ```
+
+`reason` is for reopening only, and required. It is kept as an internal comment with purpose
+`REOPENED`.
+
+Closing checks every rule together. If any is unmet nothing changes, and the `409` names each:
+
+| Rule | `details[].code` | Applies to |
+| --- | --- | --- |
+| No required task is open | `REQUIRED_TASK_OPEN` | All |
+| Has evidence | `EVIDENCE_MISSING` | Types with `evidence_required` |
+| The customer was told it arrived | `ACKNOWLEDGEMENT_MISSING` | Complaint types with `acknowledgement_required` |
+| A final answer since it was last reopened, or `no_answer_reason` in this request | `FINAL_ANSWER_MISSING` | Complaints |
+| Someone other than the last resolver closes it, administrators included | `SECOND_PERSON_NEEDED` | Complaints, and types with `second_person_closes` |
+
+When only the second person is missing, the error is `BANKOS_CASE_SECOND_PERSON`. The rules are
+copied from the type when a case opens, so a case opened before this release, or while the
+institution has no types, needs only a resolution and no open required task. Reading one case
+gives the same list in `closure_blockers`, with `NOT_RESOLVED` while it is not resolved.
 
 The named endpoints exist because the internal API catalogue names them; both
 apply the same transition table as `/status`.
@@ -280,7 +305,7 @@ The reason is kept as an internal comment with purpose `DEADLINE_MOVED`. Refused
 `POST .../tasks` with `{ "title": "Check the fee", "required": true, "assignee_subject": "user:staff-2", "due_at": "…" }`;
 the last two are optional. At most 50 open tasks, and none once the case is resolved. On a
 restricted case, only the assigned person or a current member of its team can be given one.
-Nobody is notified. `required` does not block closing yet (W5.4).
+Nobody is notified. An open `required` task blocks closing.
 
 `POST .../tasks/{taskId}/finish` with `{ "outcome": "DONE" }`, or
 `{ "outcome": "CANCELLED", "reason": "…" }`. For holders of `case.update` and the task's own
@@ -319,6 +344,25 @@ Read from the audit trail, with text from the case itself, so nothing is kept tw
 a case the caller cannot see are left out. Events recorded before this release have no text.
 Openings of a restricted case are in the audit trail only.
 
+### 5.15 Contact with the customer
+
+`GET .../cases/{caseId}/contacts`, oldest first.
+
+`POST .../contacts` with
+`{ "kind": "FINAL_ANSWER", "method": "LETTER", "contacted_at": "…", "note": "Fee refunded" }`,
+or kind `ACKNOWLEDGEMENT`. Complaints only, until closed. **TOVARYN sends nothing:** staff record
+what they did. The time cannot be in the future or before the complaint arrived. An entry cannot
+be changed; correct one with another.
+
+### 5.16 Summary
+
+`GET /api/v1/tenants/{tenantId}/case-summary?from=…&to=…`, at most 366 days, `to` not included.
+
+Open cases by status, type, branch, team and age; late now; opened, resolved and reopened in the
+period; and, for complaints opened in the period, whether the customer was told in time. Counted
+when asked, only from cases the caller can see. Resolving is counted once, the first time, against both the present deadline
+and the first one. `resolved_not_known` counts older cases without that time.
+
 ---
 
 ## 6. Response
@@ -350,9 +394,18 @@ Openings of a restricted case are in the audit trail only.
   "restricted": false,
   "branch_code": "north",
   "team_id": null,
-  "escalated_at": null
+  "escalated_at": null,
+  "second_person_closes": false,
+  "evidence_required": false,
+  "acknowledgement_required": false,
+  "resolved_by_subject": null,
+  "reopen_count": 0,
+  "closure_blockers": [{ "code": "NOT_RESOLVED", "message": "Resolve it first." }],
+  "complaint": null
 }
 ```
+
+`closure_blockers` and `complaint` are left out of lists and searches.
 
 ### 6.1 SLA and age
 
@@ -412,6 +465,7 @@ transaction** as the case change
 | move the deadline | `case.deadline_moved` |
 | tasks | `case.task_added`, `case.task_done`, `case.task_cancelled` |
 | linked records | `case.link_added`, `case.link_removed`, on both cases when it is a case |
+| contact with the customer | `case.acknowledgement_recorded`, `case.final_answer_recorded` |
 | any other transition | `case.status_changed` |
 | resolve | `case.resolved` |
 | close | `case.closed` |
@@ -463,6 +517,8 @@ job (the same split as B13a/B13b).
 | `BANKOS_CASE_ALREADY_TAKEN` | 409 | Taking a case someone has |
 | `BANKOS_CASE_NOT_YOUR_TEAM` | 403 | Taking a case that waits for another team |
 | `BANKOS_CASE_DEADLINE_FIXED` | 409 | Moving a deadline that is paused, or on a resolved or closed case |
+| `BANKOS_CASE_CLOSE_BLOCKED` | 409 | A closing rule is unmet. `details` names every one |
+| `BANKOS_CASE_SECOND_PERSON` | 409 | Whoever resolved it tried to close it, and nothing else is missing |
 | `BANKOS_CASE_TASK_NOT_FOUND` | 404 | No such task on this case |
 | `BANKOS_CASE_LINK_NOT_FOUND` | 404 | No such linked record on this case, or it is a case the caller cannot see |
 | `BANKOS_REQUEST_NOT_FOUND` | 404 | The request to link does not exist, or the caller cannot see it |
@@ -490,6 +546,8 @@ job (the same split as B13a/B13b).
   `0023_case_teams.sql` (W5.2); `0024_case_deadlines_tasks_links.sql` (W5.3).
 - Tasks and linked records: `apps/api/src/domain/case-work.ts`, `case-work-store.ts` and
   `case-work-routes.ts`. History: `case-history-store.ts`.
+- Complaints, closing rules and the summary: `apps/api/src/domain/case-closing.ts`,
+  `case-complaint-store.ts` and `case-summary-store.ts`.
 - Lists: `apps/api/src/persistence/case-list-store.ts`.
 - Contract: `schemas/openapi/mvp-read-and-status.openapi.json` (`0.6.0-draft`).
 - The domain works in identity-provider subjects; the store translates to

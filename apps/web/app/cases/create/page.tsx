@@ -20,8 +20,10 @@ function CaseForm({ tenantId }: { tenantId: string }) {
   const [caseType, setCaseType] = useState("");
   const [branch, setBranch] = useState("");
   const lists = useCaseLists();
-  const types = lists.types.length > 0 ? lists.types.map((t) => ({ value: t.code, label: t.label })) : TYPES;
-  const type = caseType || types[0].value;
+  // The complaint form comes with W5.5; until then the API would refuse what this page sends.
+  const offered = lists.types.filter((t) => t.kind !== "COMPLAINT");
+  const types = lists.types.length > 0 ? offered.map((t) => ({ value: t.code, label: t.label })) : TYPES;
+  const type = caseType || (types[0]?.value ?? "");
   const chosen = lists.types.find((t) => t.code === type);
   const restricted = chosen?.restricted === true;
   const dueHours = chosen?.due_hours ?? null;
@@ -76,6 +78,7 @@ function CaseForm({ tenantId }: { tenantId: string }) {
         onSubmit={(e) => {
           e.preventDefault();
           const problem = !summary.trim() ? "Say what happened first."
+            : !type ? "Your institution has no type of case that can be opened here yet."
             : mustChooseBranch && !branch ? "Choose the branch this case belongs to." : null;
           submit(problem, () => ({
             case_type: type,

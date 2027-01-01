@@ -1,4 +1,5 @@
-// Tasks, linked records, history and finding cases by reference (W5.3).
+// Tasks, linked records, history and finding cases by reference (W5.3);
+// contact with the customer and the summary (W5.4).
 // Contract: schemas/openapi/mvp-read-and-status.openapi.json
 
 import type { Express, Request, RequestHandler, Response } from "express";
@@ -6,6 +7,7 @@ import type { Express, Request, RequestHandler, Response } from "express";
 import { protect } from "../auth/middleware.js";
 import type { Permission, Principal } from "../auth/model.js";
 import { encodeAnnotationCursor, type AnnotationQuery } from "../domain/case-annotations.js";
+import { CODE, CONTACT_KINDS, CONTACT_NOTE_MAX_LENGTH, SUMMARY_MAX_DAYS, type CaseContact, type ContactKind } from "../domain/case-closing.js";
 import {
   CASE_PAGE_LIMIT_DEFAULT,
   CASE_REASON_MAX_LENGTH,
@@ -74,6 +76,16 @@ const LINK_RULES: readonly FieldRule[] = [
   { field: "linked_type", required: true, type: "string", oneOf: LINK_TYPES },
   { field: "reference", required: true, type: "string", maxLength: LINK_REFERENCE_MAX_LENGTH }
 ];
+const CONTACT_RULES: readonly FieldRule[] = [
+  { field: "kind", required: true, type: "string", oneOf: CONTACT_KINDS },
+  { field: "method", required: true, type: "string", pattern: CODE },
+  { field: "contacted_at", required: true, type: "string" },
+  { field: "note", required: true, type: "string", maxLength: CONTACT_NOTE_MAX_LENGTH }
+];
+const SUMMARY_RULES: readonly FieldRule[] = [
+  { field: "from", required: true, type: "string" },
+  { field: "to", required: true, type: "string" }
+];
 const SEARCH_RULES: readonly FieldRule[] = [
   { field: "linked_type", required: true, type: "string", oneOf: REFERENCE_TYPES },
   { field: "reference", required: true, type: "string", maxLength: LINK_REFERENCE_MAX_LENGTH },
@@ -94,6 +106,19 @@ function taskToWire(task: CaseTask): Body {
     finished_by_subject: task.finishedBySubject,
     finished_at: task.finishedAt,
     cancel_reason: task.cancelReason
+  };
+}
+
+function contactToWire(contact: CaseContact): Body {
+  return {
+    id: contact.contactId,
+    case_id: contact.caseId,
+    kind: contact.kind,
+    method: contact.method,
+    contacted_at: contact.contactedAt,
+    note: contact.note,
+    recorded_by_subject: contact.recordedBySubject,
+    recorded_at: contact.recordedAt
   };
 }
 
@@ -200,6 +225,34 @@ export function mountCaseWorkRoutes(app: Express, options: CaseRoutesOptions): v
     const linkId = idOf(req, "linkId");
     bodyOf(req, []);
     return (key) => service.removeLink(who, tenantId, caseId, linkId, key);
+  }));
+
+  app.get(`${base}/contacts`, ...guard("case.view"), pageOf(contactToWire, (who, query) => service.listContacts(who, query)));
+  app.post(`${base}/contacts`, ...guard("case.update"), change("case.contact_record", 201, contactToWire, (req, who, tenantId, caseId) => {
+    const body = bodyOf(req, CONTACT_RULES);
+    if (!isIsoTimestamp(body.contacted_at as string)) {
+      throw validationError([{ field: "contacted_at", code: "invalid_format", message: "contacted_at must be an ISO-8601 UTC timestamp." }]);
+    }
+    return (key) => service.recordContact(who, tenantId, caseId, {
+      kind: body.kind as ContactKind, method: body.method as string, contactedAt: body.contacted_at as string, note: body.note as string
+    }, key);
+  }));
+
+  app.get(`${tenant}/case-summary`, ...guard("case.view"), handle(async (req, res) => {
+    const query = req.query as Body;
+    const errors = [...unknownKeys(query, ["from", "to"]), ...validateObject(query, SUMMARY_RULES)];
+    for (const name of ["from", "to"]) {
+      if (typeof query[name] === "string" && !isIsoTimestamp(query[name])) {
+        errors.push({ field: name, code: "invalid_format", message: `${name} must be an ISO-8601 UTC timestamp.` });
+      }
+    }
+    if (errors.length > 0) throw validationError(errors);
+    const [from, to] = [query.from as string, query.to as string];
+    const days = (Date.parse(to) - Date.parse(from)) / 86_400_000;
+    if (days <= 0 || days > SUMMARY_MAX_DAYS) {
+      throw validationError([{ field: "to", code: "out_of_range", message: `to must be after from, by at most ${SUMMARY_MAX_DAYS} days.` }]);
+    }
+    res.json({ from, to, ...(await service.summary(reader(res), { tenantId: req.params.tenantId as string, from, to })) });
   }));
 
   app.get(`${base}/timeline`, ...guard("case.view"), pageOf(entryToWire, (who, query) => service.listHistory(who, query)));

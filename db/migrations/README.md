@@ -147,6 +147,10 @@ Migrations after the baseline:
   period supplied; a case's first deadline, which cannot change; and tasks and linked records,
   which are finished or removed but never deleted (W5.3).
 
+- `0025_case_complaints_closing.sql` — complaints, contact with the customer and the institution's
+  code lists, all created empty; each case type's closing rules; and who resolved a case, when
+  first, and how often it was reopened (W5.4). Existing cases gain no rule.
+
 `external_links` and CBA-owned field mapping are deliberately **absent** — they are
 CBA-derived (B05b) and wait for the B03 contract probes. See
 `docs/09-Implementation/22-CBA_Independent_Build_Sequence.md`.

@@ -30,7 +30,6 @@ const NEXT_STEPS: Record<string, { status: string; label: string }[]> = {
   ASSIGNED: [{ status: "IN_PROGRESS", label: "Start work" }],
   IN_PROGRESS: [{ status: "PENDING_EXTERNAL_INPUT", label: "Wait for outside input" }],
   PENDING_EXTERNAL_INPUT: [{ status: "IN_PROGRESS", label: "Resume work" }],
-  RESOLVED: [{ status: "IN_PROGRESS", label: "Resume work" }],
   CLOSED: [],
 };
 
@@ -46,6 +45,9 @@ const WHY: Record<string, string> = {
   ESCALATED: "Escalated the case",
   DEADLINE_MOVED: "Moved the deadline",
   RESOLVED: "Resolved the case",
+  SENT_BACK: "Sent the case back",
+  REOPENED: "Reopened the case",
+  NO_ANSWER: "Closed without a final answer",
 };
 
 export default function CaseDetailPage() {
@@ -67,6 +69,7 @@ export default function CaseDetailPage() {
   const [busy, setBusy] = useState(false);
 
   const [resolution, setResolution] = useState("");
+  const [reason, setReason] = useState("");
   const [comment, setComment] = useState("");
 
   // A comment sent twice would be recorded twice, so a retry reuses its key.
@@ -98,6 +101,7 @@ export default function CaseDetailPage() {
     setError(null);
     setItem(null);
     setResolution("");
+    setReason("");
     setComment("");
     Promise.all([
       getCase(caseId, tenantId),
@@ -166,6 +170,7 @@ export default function CaseDetailPage() {
     setItem(changed);
     list?.update(changed);
     setResolution("");
+    setReason("");
   };
 
   const addComment = async () => {
@@ -198,6 +203,14 @@ export default function CaseDetailPage() {
   };
 
   const closed = item.status === "CLOSED";
+  const workAgain = () => {
+    if (!reason.trim()) {
+      setError("Say why the case needs more work.");
+      return;
+    }
+    const given = { reason: reason.trim(), expected_version: item.version };
+    void (closed ? change("reopen", given) : change("status", { status: "IN_PROGRESS", ...given }));
+  };
   const open = !closed && item.status !== "RESOLVED";
   const version = { expected_version: item.version };
 
@@ -232,11 +245,10 @@ export default function CaseDetailPage() {
       <section aria-label="Actions" className="row" style={{ marginTop: 22 }}>
         {can("case.update") && (NEXT_STEPS[item.status] ?? []).map((step, i) => (
           <span key={step.status}>
-            {button(step.label, () => void change("status", { status: step.status, ...version }), i === 0 && item.status !== "RESOLVED" && item.status !== "IN_PROGRESS")}
+            {button(step.label, () => void change("status", { status: step.status, ...version }), i === 0 && item.status !== "IN_PROGRESS")}
           </span>
         ))}
         {item.status === "RESOLVED" && can("case.close") && button("Close case", () => void change("close", version), true)}
-        {closed && can("case.close") && button("Reopen case", () => void change("reopen", version))}
         {open && can("case.assign") && subject !== null && item.assignee_subject !== subject &&
           button("Assign to me", () => void change("assign", { assignee_subject: subject, ...version }))}
       </section>
@@ -264,6 +276,16 @@ export default function CaseDetailPage() {
         {item.branch_code && <Tile label="Branch">{lists.branchName(item.branch_code)}</Tile>}
         {item.resolution_note && <Tile label="How it was resolved" isNew>{item.resolution_note}</Tile>}
       </dl>
+
+      {!open && can(closed ? "case.close" : "case.update") && (
+        <details style={{ marginTop: 20 }}>
+          <summary>{closed ? "Reopen this case" : "Send this case back"}</summary>
+          <div className="stack">
+            <Field id="reason" label="Why does it need more work?" value={reason} onChange={setReason} rows={3} />
+            {button(closed ? "Reopen case" : "Send back", workAgain, true)}
+          </div>
+        </details>
+      )}
 
       {open && (
         <div style={{ marginTop: 20 }}>

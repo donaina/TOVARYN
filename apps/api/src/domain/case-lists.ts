@@ -1,4 +1,5 @@
 import type { Principal } from "../auth/model.js";
+import type { CodeList } from "./case-closing.js";
 
 export interface CaseTypeChoice {
   code: string;
@@ -7,6 +8,11 @@ export interface CaseTypeChoice {
   restricted: boolean;
   /** Hours until the deadline, or null when the type has no deadline policy. */
   due_hours: number | null;
+}
+
+export interface CodeChoice {
+  code: string;
+  label: string;
 }
 
 export interface BranchChoice {
@@ -26,6 +32,8 @@ export interface TeamChoice {
 export interface CaseListStore {
   /** Active types only. Empty means the institution keeps no list. */
   caseTypes(_tenantId: string): Promise<CaseTypeChoice[]>;
+  /** Active codes for complaints, in the institution's order. */
+  codes(_tenantId: string): Promise<Record<CodeList, CodeChoice[]>>;
   branches(_principal: Principal, _tenantId: string): Promise<BranchChoice[]>;
   teams(_principal: Principal, _tenantId: string): Promise<TeamChoice[]>;
 }

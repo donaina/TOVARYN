@@ -1,5 +1,18 @@
 # TOVARYN Database Changelog
 
+## 0025_case_complaints_closing — 2027-01-01
+
+Issue #211. Additive: `case_code`, `case_complaint` and `case_contact`; closing rules and
+`acknowledge_hours` on `case_type`; the same rules, `resolved_by`, `first_resolved_at`,
+`first_closed_at` and `reopen_count` on `case_record`; and the comment purpose `NO_ANSWER`. All four
+code lists start empty. A complaint type can be active only while each list has an active code.
+
+`second_person_closes` is true unless the institution says otherwise, **also for types loaded
+earlier**. Cases already open gain no rule.
+
+The previous release runs on it but checks no closing rule, and cannot open a complaint. Once a
+complaint exists, or a type asks for a closing rule, fix forward instead of rolling back.
+
 ## 0024_case_deadlines_tasks_links — 2027-01-01
 
 Issue #209. Additive: `case_task` and `case_link`; `due_hours`, `warning_hours` and

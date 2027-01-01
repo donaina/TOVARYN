@@ -52,7 +52,10 @@ export function mountCaseListRoutes(app: Express, options: CaseListRoutesOptions
       })().catch(next);
     };
   const guard = protect(verifier, "case.view", { tenantParam: "tenantId", onDenied: onAuthDenied });
-  app.get("/api/v1/tenants/:tenantId/case-types", ...guard, list((_principal, tenantId) => store.caseTypes(tenantId)));
+  app.get("/api/v1/tenants/:tenantId/case-types", ...guard, (req, res, next) => {
+    const tenantId = req.params.tenantId as string;
+    Promise.all([store.caseTypes(tenantId), store.codes(tenantId)]).then(([items, codes]) => res.json({ items, codes }), next);
+  });
   app.get("/api/v1/tenants/:tenantId/branches", ...guard, list((principal, tenantId) => store.branches(principal, tenantId)));
   app.get("/api/v1/tenants/:tenantId/teams", ...guard, list((principal, tenantId) => store.teams(principal, tenantId)));
 }

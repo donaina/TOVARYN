@@ -39,6 +39,8 @@ const ACTIONS: Record<string, string> = {
   "case.task_cancelled": "Cancelled a task on a case",
   "case.link_added": "Linked a record to a case",
   "case.link_removed": "Removed a linked record from a case",
+  "case.acknowledgement_recorded": "Recorded telling a customer their complaint arrived",
+  "case.final_answer_recorded": "Recorded the final answer to a complaint",
   "case.status_changed": "Moved a case",
   "case.resolved": "Resolved a case",
   "case.closed": "Closed a case",

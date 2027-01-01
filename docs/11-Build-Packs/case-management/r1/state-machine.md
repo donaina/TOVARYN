@@ -66,8 +66,8 @@ Worked out when read, so it is never out of date.
 
 `OPEN` to `DONE` or `CANCELLED`, both final. Cancelling needs a reason, and cancelling a
 required task needs `case.close`, so the person working a case cannot clear their own
-closing rules. No new tasks once the case is resolved. The rule that an open required task blocks
-closing comes with the other closing rules, in step 4. At most 50 open tasks.
+closing rules. No new tasks once the case is resolved. An open required task blocks closing. At
+most 50 open tasks.
 
 ## Linked records
 

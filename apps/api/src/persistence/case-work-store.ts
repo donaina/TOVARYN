@@ -1,4 +1,4 @@
-// Tasks on a case, and the records linked to it (W5.3).
+// Tasks on a case, the records linked to it (W5.3), and contact with the customer (W5.4).
 // Rules: docs/11-Build-Packs/case-management/r1/state-machine.md
 //
 // Every change locks the case first, so it cannot close, or leave this person's
@@ -11,6 +11,7 @@ import { authorize, hasPermission } from "../auth/authorize.js";
 import type { Principal } from "../auth/model.js";
 import { actorTypeForIdentityKind } from "../domain/audit.js";
 import { ANNOTATION_PAGE_LIMIT_MAX, type AnnotationQuery } from "../domain/case-annotations.js";
+import type { CaseContact, RecordContactRequest } from "../domain/case-closing.js";
 import type { CaseIdempotency, CaseService, CaseServiceError, CaseStatus } from "../domain/case.js";
 import {
   LINKS_MAX,
@@ -38,6 +39,7 @@ import {
   requireVisible,
   type CaseAccess
 } from "./case-access.js";
+import { addContact, readContacts } from "./case-complaint-store.js";
 import { isTeamMember } from "./case-list-store.js";
 import { CaseRuleError, claimFor, idempotencyFailure, runInTransaction, staffIdFor, type CaseQueryable } from "./case-support.js";
 import { withIdempotency } from "./idempotency-store.js";
@@ -330,9 +332,26 @@ async function removeLinkIn(
   return { linkId };
 }
 
+// ── Contact with the customer ────────────────────────────────────────────────
+
+async function recordContactIn(
+  client: PoolClient, principal: Principal, tenantId: string, caseId: string, request: RecordContactRequest, at: string, correlationId: string | null
+): Promise<CaseContact> {
+  const target = requireVisible(await readCaseAccess(client, principal, tenantId, caseId, "alone"));
+  requireUpdate(principal, tenantId);
+  if (target.status === "CLOSED") refuse("case_closed", "This case is CLOSED; reopen it before recording contact with the customer.");
+  const contact = await addContact(client, tenantId, caseId, target.reopenCount, request, principal.subject, at);
+  await record(
+    client, principal, tenantId, caseId,
+    request.kind === "ACKNOWLEDGEMENT" ? "case.acknowledgement_recorded" : "case.final_answer_recorded",
+    { contact_id: contact.contactId }, correlationId
+  );
+  return contact;
+}
+
 // ── Service methods ──────────────────────────────────────────────────────────
 
-type WorkMethods = Pick<CaseService, "addTask" | "finishTask" | "listTasks" | "addLink" | "removeLink" | "listLinks">;
+type WorkMethods = Pick<CaseService, "addTask" | "finishTask" | "listTasks" | "addLink" | "removeLink" | "listLinks" | "recordContact" | "listContacts">;
 
 export function createCaseWorkMethods(pool: Pool): WorkMethods {
   /** Runs a change once per key. `reload` answers a repeat, and only for someone who can still see the case. */
@@ -422,6 +441,19 @@ export function createCaseWorkMethods(pool: Pool): WorkMethods {
       change(principal, tenantId, caseId, "remove_link", idempotency, async (client, at, correlationId) => ({
         id: linkId, value: await removeLinkIn(client, principal, tenantId, caseId, linkId, at, correlationId)
       }), async (id) => ({ linkId: id })),
+
+    recordContact: (principal, tenantId, caseId, request, idempotency) =>
+      change(principal, tenantId, caseId, "record_contact", idempotency, async (client, at, correlationId) => {
+        const value = await recordContactIn(client, principal, tenantId, caseId, request, at, correlationId);
+        return { id: value.contactId, value };
+      }, async (id) => (await readContacts(pool, tenantId, caseId, "AND k.id = $3", [id]))[0] ?? null),
+
+    listContacts: (principal, query) =>
+      page(principal, query, "contacts", (size) => readContacts(
+        pool, query.tenantId, query.caseId,
+        `${query.cursor === null ? "" : "AND (k.created_at, k.id) > ($4, $5)"} ORDER BY k.created_at, k.id LIMIT $3`,
+        query.cursor === null ? [size] : [size, new Date(query.cursor.at), query.cursor.id]
+      ), (contact) => ({ at: contact.recordedAt, id: contact.contactId })),
 
     listLinks: (principal, query) =>
       page(principal, query, "links", (size) =>

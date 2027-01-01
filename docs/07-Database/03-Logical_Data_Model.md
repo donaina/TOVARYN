@@ -448,6 +448,8 @@ difference is not mistaken for the intended end state:
 | — | `branch_code`, `kind`, `restricted` | W5.1. Decide who can see the case. The lists are `branch` and `case_type`, loaded per institution. |
 | — | `team_id`, `escalated_at` | W5.2. The team whose list the case waits in, and its latest escalation. Teams are `staff_team` and `staff_team_member`, loaded per institution. |
 | — | `first_due_at`, `paused_at`, `warning_hours`, `pause_allowed` | W5.3. The deadline rules are copied from `case_type` when the case opens. |
+| — | `second_person_closes`, `evidence_required`, `acknowledgement_required`, `resolved_by`, `first_resolved_at`, `first_closed_at`, `reopen_count` | W5.4. Closing rules copied from `case_type`, and what they and the summary need. |
+| `Complaint` | `case_complaint`, `case_contact` | W5.4. One per complaint; what arrived cannot be changed. Each contact with the customer is a new row. Codes are in `case_code`, loaded per institution. |
 | `CaseTask` | `case_task` | W5.3. Finished once, never deleted. |
 | `CaseAssociation` | `case_link` | W5.3. Another case, or an account or transaction reference typed by staff. Requests use `operational_request.case_id`; documents use `document_link`. |
 | `CaseTimelineEntry` | *(no table)* | W5.3. Read from `audit_event`, with text from comments, evidence and tasks. |

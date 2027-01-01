@@ -27,7 +27,7 @@ function caseView(overrides = {}) {
 
 /** The institution's lists. Empty unless a test loads them, as for a new institution. */
 function caseLists({ types = [], branches = [], teams = [], permissions = ["case.view"] } = {}) {
-  return { verifier: verifierFor(permissions), store: { caseTypes: async () => types, branches: async () => branches, teams: async () => teams } };
+  return { verifier: verifierFor(permissions), store: { codes: async () => ({}), caseTypes: async () => types, branches: async () => branches, teams: async () => teams } };
 }
 
 function caseApi(overrides = {}) {
@@ -407,7 +407,7 @@ function liveCase(initial = {}, permissions = CASE_PERMISSIONS) {
 test("a case can be worked from new to closed and reopened", async () => {
   const setup = liveCase();
   const { live } = setup;
-  await withPage(setup, async ({ see, shows, click, fill, button }) => {
+  await withPage(setup, async ({ see, shows, click, fill, button, el }) => {
     await click("Assign to me");
     await shows("[data-status=ASSIGNED]");
     assert.equal(live.state.assigneeSubject, "staff-1");
@@ -434,9 +434,21 @@ test("a case can be worked from new to closed and reopened", async () => {
     await shows("[data-status=CLOSED]");
     assert.equal(button("Add comment"), undefined, "a closed case takes no comments");
     await click("Reopen case");
+    await see("Say why the case needs more work.");
+    assert.equal(live.state.status, "CLOSED");
+    await fill("#reason", "Customer disagrees");
+    await click("Reopen case");
+    await shows("[data-status=IN_PROGRESS]");
+
+    await fill("#resolution", "Refunded");
+    await click("Resolve case");
+    await shows("[data-status=RESOLVED]");
+    assert.equal(el.querySelector("#reason").value, "", "the last reason is not offered again");
+    await fill("#reason", "Wrong amount");
+    await click("Send back");
     await shows("[data-status=IN_PROGRESS]");
   });
-  assert.equal(live.state.version, 8);
+  assert.equal(live.state.version, 10);
 });
 
 test("comments and evidence appear once added", async () => {
@@ -508,7 +520,7 @@ test("every step the case page offers is one the lifecycle allows", async () => 
       const labels = [...el.querySelectorAll("button")].map((b) => b.textContent);
       const offers = (to, ...names) =>
         assert.equal(names.some((n) => labels.includes(n)), canTransition(status, to), `${status} to ${to}`);
-      offers("IN_PROGRESS", "Start work", "Resume work", "Reopen case");
+      offers("IN_PROGRESS", "Start work", "Resume work", "Reopen case", "Send back");
       offers("PENDING_EXTERNAL_INPUT", "Wait for outside input");
       offers("RESOLVED", "Resolve case");
       offers("CLOSED", "Close case");

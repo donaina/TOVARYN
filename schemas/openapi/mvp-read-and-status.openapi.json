@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "TOVARYN MVP Read and Status API",
-    "version": "0.20.0-draft",
+    "version": "0.21.0-draft",
     "description": "Proposed contracts for authorized customer/account enquiry, operation status, and the reference pilot customer phone-change request with maker-checker approval, rejection and withdrawal, plus the request/approval queue (B04a). Adds onboarding (client creation) and savings application contracts (B04) following the same maker-checker pattern, grounded in deployed-version core-banking contract probes (B03). The audit-evidence query implemented by B12, the minimal case lifecycle implemented by B25a, and the internal comments and append-only evidence references implemented by B25b are also described. The customer, account, phone-change, onboarding and savings application endpoints are not implemented and require institution policy and adapter verification; the audit query and the case endpoints are implemented against TOVARYN-owned storage."
   },
   "tags": [
@@ -2278,7 +2278,7 @@
         ],
         "operationId": "closeCase",
         "summary": "Close a resolved case",
-        "description": "Requires case.close. Only a RESOLVED case may be closed. Closure changes TOVARYN case state only; it never changes a CBA operation's outcome.",
+        "description": "Requires case.close. Every closing rule is checked together, and an unmet one changes nothing: resolved, no required task open, evidence where the type asks, and someone other than the resolver where the type asks. A complaint also needs a final answer since it was last reopened (or no_answer_reason), an acknowledgement where the type asks, and always a second person. Closure never changes a CBA operation's outcome.",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -2352,7 +2352,7 @@
             }
           },
           "409": {
-            "description": "Stale expected_version or the case is not RESOLVED",
+            "description": "Stale expected_version, the case is not RESOLVED, or a closing rule is unmet: BANKOS_CASE_CLOSE_BLOCKED names each one in details, and BANKOS_CASE_SECOND_PERSON means only the second person is missing",
             "content": {
               "application/json": {
                 "schema": {
@@ -2400,6 +2400,16 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Invalid body or Idempotency-Key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         }
       }
@@ -2411,7 +2421,7 @@
         ],
         "operationId": "reopenCase",
         "summary": "Reopen a closed case",
-        "description": "Requires case.close. Returns the case to IN_PROGRESS and clears its resolution fields; the prior closure remains in append-only audit evidence (BANKOS-CASE-241).",
+        "description": "Requires case.close and a reason. Returns the case to IN_PROGRESS and clears its resolution fields; the prior closure remains in append-only audit evidence (BANKOS-CASE-241).",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -2526,6 +2536,16 @@
           },
           "503": {
             "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body or Idempotency-Key",
             "content": {
               "application/json": {
                 "schema": {
@@ -7380,7 +7400,7 @@
         ],
         "operationId": "listCaseTypes",
         "summary": "The institution's case types",
-        "description": "Requires case.view. Active types only. Empty when the institution keeps no list; case_type is then any well-formed code. Once any type is active, createCase accepts only active ones.",
+        "description": "Requires case.view. Active types only. Empty when the institution keeps no list; case_type is then any well-formed code. Once any type is active, createCase accepts only active ones. Also gives the code lists that complaints use.",
         "parameters": [
           {
             "name": "tenantId",
@@ -9364,6 +9384,381 @@
           }
         }
       }
+    },
+    "/api/v1/tenants/{tenantId}/cases/{caseId}/contacts": {
+      "get": {
+        "tags": [
+          "Cases"
+        ],
+        "operationId": "listCaseContacts",
+        "summary": "List contact with the customer about a complaint",
+        "description": "Oldest first. Empty for a case that is not a complaint. Reading needs case.view.",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "caseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Opaque cursor from page.next_cursor."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A bounded page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseContactPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page size or cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing case.view, or the tenant does not match the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Case not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Cases"
+        ],
+        "operationId": "recordComplaintContact",
+        "summary": "Record that the customer was told",
+        "description": "Requires case.update. TOVARYN sends nothing: this records what staff did. An entry cannot be changed; a mistake is corrected by another entry.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 255
+            },
+            "description": "Client-generated key scoped to tenant, authenticated client, operation and payload fingerprint. A same-key replay has no second effect; a changed payload conflicts."
+          },
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "caseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaseContactCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The new record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseContact"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "The same result on an idempotent replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseContact"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body or Idempotency-Key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing case.update, or the tenant does not match the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Case not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The case is closed or is not a complaint, or the Idempotency-Key was reused for a different payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tenants/{tenantId}/case-summary": {
+      "get": {
+        "tags": [
+          "Cases"
+        ],
+        "operationId": "getCaseSummary",
+        "summary": "Counts of the cases the caller can see",
+        "description": "Requires case.view. Counted when asked, never stored. Cases the caller cannot see are left out. Times are UTC.",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Start of the period."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "End of the period, not included. At most 366 days after from."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The counts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseSummary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing or invalid period",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing case.view, or the tenant does not match the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -11027,7 +11422,12 @@
           "escalated_at",
           "first_due_at",
           "paused_at",
-          "completed_late"
+          "completed_late",
+          "second_person_closes",
+          "evidence_required",
+          "acknowledgement_required",
+          "resolved_by_subject",
+          "reopen_count"
         ],
         "properties": {
           "id": {
@@ -11185,6 +11585,46 @@
               "null"
             ],
             "description": "Whether it was resolved at or after its deadline. null while open or without a deadline."
+          },
+          "second_person_closes": {
+            "type": "boolean",
+            "description": "Whoever resolved it cannot close it. Copied from the type when opened, like the next two."
+          },
+          "evidence_required": {
+            "type": "boolean"
+          },
+          "acknowledgement_required": {
+            "type": "boolean"
+          },
+          "resolved_by_subject": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Whoever resolved it last. Kept after reopening. null for a case resolved before this was recorded."
+          },
+          "reopen_count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "From 0. Older cases start at 0 even if they were once reopened."
+          },
+          "closure_blockers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CaseClosureBlocker"
+            },
+            "description": "Every rule the caller would break by closing the case now. Empty when closed. Only sent for a single case, never in a list."
+          },
+          "complaint": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CaseComplaint"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null unless kind is COMPLAINT. Only sent for a single case, never in a list."
           }
         }
       },
@@ -11336,6 +11776,10 @@
             "minLength": 1,
             "maxLength": 100,
             "description": "Required when the caller can work in more than one branch."
+          },
+          "complaint": {
+            "$ref": "#/components/schemas/CaseComplaintCreate",
+            "description": "Required for a type whose kind is COMPLAINT, and refused for any other."
           }
         }
       },
@@ -11393,6 +11837,17 @@
             "type": "string",
             "maxLength": 2000,
             "description": "Required when status is RESOLVED."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "description": "Required to move a RESOLVED or CLOSED case back to IN_PROGRESS, and refused otherwise. Kept as an internal comment."
+          },
+          "resolution_category": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{1,63}$",
+            "description": "Required to resolve a complaint, and refused otherwise. From the RESOLUTION_CATEGORY list."
           }
         }
       },
@@ -11406,6 +11861,12 @@
           "expected_version": {
             "type": "integer",
             "minimum": 0
+          },
+          "no_answer_reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "description": "Only for closing a complaint with no final answer since it was last reopened. Kept as an internal comment too."
           }
         }
       },
@@ -11413,9 +11874,16 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
+          "reason",
           "expected_version"
         ],
         "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "description": "Kept as an internal comment. The audit trail records only that one was given."
+          },
           "expected_version": {
             "type": "integer",
             "minimum": 0
@@ -13017,15 +13485,17 @@
           "BRANCH_MOVED",
           "SENT_BACK",
           "REOPENED",
-          "RESOLVED"
+          "RESOLVED",
+          "NO_ANSWER"
         ],
-        "description": "COMMENT is written by hand; the others are text given with a command. SENT_BACK and REOPENED are not produced yet."
+        "description": "COMMENT is written by hand; the others are text given with a command. NO_ANSWER says why a complaint closed without a final answer."
       },
       "CaseTypeList": {
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "items"
+          "items",
+          "codes"
         ],
         "properties": {
           "items": {
@@ -13068,6 +13538,43 @@
                 }
               }
             }
+          },
+          "codes": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "COMPLAINT_CATEGORY",
+              "CHANNEL",
+              "RESOLUTION_CATEGORY",
+              "CONTACT_METHOD"
+            ],
+            "properties": {
+              "COMPLAINT_CATEGORY": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/CaseCode"
+                }
+              },
+              "CHANNEL": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/CaseCode"
+                }
+              },
+              "RESOLUTION_CATEGORY": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/CaseCode"
+                }
+              },
+              "CONTACT_METHOD": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/CaseCode"
+                }
+              }
+            },
+            "description": "Active codes for complaints, in the institution's order. All four have an entry whenever a complaint type is listed."
           }
         }
       },
@@ -13528,7 +14035,9 @@
               "case.task_done",
               "case.task_cancelled",
               "case.link_added",
-              "case.link_removed"
+              "case.link_removed",
+              "case.acknowledgement_recorded",
+              "case.final_answer_recorded"
             ]
           },
           "at": {
@@ -13577,6 +14086,12 @@
                   "string",
                   "null"
                 ]
+              },
+              "resolution_category": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             }
           },
@@ -13619,6 +14134,12 @@
                   "string",
                   "null"
                 ]
+              },
+              "resolution_category": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             }
           },
@@ -13627,7 +14148,7 @@
               "string",
               "null"
             ],
-            "description": "A comment, a reason, or how the case was resolved."
+            "description": "A comment, a reason, how the case was resolved, or what the customer was told."
           },
           "about": {
             "type": [
@@ -13791,6 +14312,495 @@
                 "type": "boolean"
               }
             }
+          }
+        }
+      },
+      "CaseComplaintCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "category",
+          "channel",
+          "received_at",
+          "statement"
+        ],
+        "properties": {
+          "category": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{1,63}$"
+          },
+          "channel": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{1,63}$"
+          },
+          "received_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it arrived. Not in the future. Every clock of the case starts here."
+          },
+          "statement": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000,
+            "description": "The customer's words. They can never be edited."
+          }
+        }
+      },
+      "CaseComplaint": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "category",
+          "channel",
+          "received_at",
+          "statement",
+          "acknowledge_due_at",
+          "resolution_category",
+          "no_answer_reason"
+        ],
+        "properties": {
+          "category": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{1,63}$"
+          },
+          "channel": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{1,63}$"
+          },
+          "received_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "statement": {
+            "type": "string"
+          },
+          "acknowledge_due_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the customer should be told it arrived. Never pauses. null when the type sets none."
+          },
+          "resolution_category": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "How it ended. Cleared when the case is sent back or reopened."
+          },
+          "no_answer_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it closed without a final answer. Cleared when the case is reopened, and kept in its comments."
+          }
+        }
+      },
+      "CaseClosureBlocker": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "NOT_RESOLVED",
+              "REQUIRED_TASK_OPEN",
+              "EVIDENCE_MISSING",
+              "ACKNOWLEDGEMENT_MISSING",
+              "FINAL_ANSWER_MISSING",
+              "SECOND_PERSON_NEEDED"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "CaseCode": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "label"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{1,63}$"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
+      "CaseContactCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "method",
+          "contacted_at",
+          "note"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "ACKNOWLEDGEMENT",
+              "FINAL_ANSWER"
+            ]
+          },
+          "method": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{1,63}$",
+            "description": "From the CONTACT_METHOD list."
+          },
+          "contacted_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Not in the future, and not before the complaint arrived."
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000,
+            "description": "What the customer was told."
+          }
+        }
+      },
+      "CaseContact": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "case_id",
+          "kind",
+          "method",
+          "contacted_at",
+          "note",
+          "recorded_by_subject",
+          "recorded_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "case_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "ACKNOWLEDGEMENT",
+              "FINAL_ANSWER"
+            ]
+          },
+          "method": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{1,63}$"
+          },
+          "contacted_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "note": {
+            "type": "string"
+          },
+          "recorded_by_subject": {
+            "type": "string"
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CaseContactPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "data",
+          "page"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CaseContact"
+            }
+          },
+          "page": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "limit",
+              "next_cursor",
+              "has_more"
+            ],
+            "properties": {
+              "limit": {
+                "type": "integer"
+              },
+              "next_cursor": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "has_more": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      },
+      "CaseCount": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "count"
+        ],
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "null counts cases that have none."
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "ComplaintTimeliness": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "on_time",
+          "late",
+          "waiting",
+          "not_given",
+          "no_deadline"
+        ],
+        "properties": {
+          "on_time": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "late": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Told late, or not yet told and the time has passed."
+          },
+          "waiting": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "not_given": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Closed without it."
+          },
+          "no_deadline": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "description": "Each complaint is in exactly one."
+      },
+      "CaseSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "from",
+          "to",
+          "computed_at",
+          "open",
+          "period",
+          "complaints"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "computed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "open": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "total",
+              "late",
+              "by_status",
+              "by_type",
+              "by_branch",
+              "by_team",
+              "by_age"
+            ],
+            "properties": {
+              "total": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "late": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Past the deadline and not paused."
+              },
+              "by_status": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/CaseCount"
+                }
+              },
+              "by_type": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/CaseCount"
+                }
+              },
+              "by_branch": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/CaseCount"
+                }
+              },
+              "by_team": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/CaseCount"
+                },
+                "description": "code is the team's ID."
+              },
+              "by_age": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "0_24h",
+                  "1_7d",
+                  "7d_plus"
+                ],
+                "properties": {
+                  "0_24h": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "1_7d": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "7d_plus": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              }
+            },
+            "description": "Cases not resolved or closed, now."
+          },
+          "period": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "opened",
+              "resolved",
+              "resolved_with_deadline",
+              "resolved_on_time",
+              "resolved_by_first_deadline",
+              "median_hours_to_resolve",
+              "resolved_not_known",
+              "reopened"
+            ],
+            "properties": {
+              "opened": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "resolved": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Resolved for the first time in the period."
+              },
+              "resolved_with_deadline": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "resolved_on_time": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Before the deadline as it stands now."
+              },
+              "resolved_by_first_deadline": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Before the deadline it had first, which moving it does not change."
+              },
+              "median_hours_to_resolve": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "From opening to first resolution."
+              },
+              "resolved_not_known": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Resolved before the first time was recorded, so in none of the other figures about resolving."
+              },
+              "reopened": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Times a case was reopened, not cases. Reopenings before a reason was required are not counted."
+              }
+            }
+          },
+          "complaints": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "total",
+              "by_category",
+              "acknowledged",
+              "answered"
+            ],
+            "properties": {
+              "total": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "by_category": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/CaseCount"
+                }
+              },
+              "acknowledged": {
+                "$ref": "#/components/schemas/ComplaintTimeliness"
+              },
+              "answered": {
+                "$ref": "#/components/schemas/ComplaintTimeliness",
+                "description": "The first final answer, against the case's deadline."
+              }
+            },
+            "description": "Complaints opened in the period."
           }
         }
       }
