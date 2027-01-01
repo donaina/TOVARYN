@@ -31,7 +31,7 @@ function principal(overrides = {}) {
 }
 
 async function withServer(adapter, verifier, run) {
-  const app = createApp({ logger: silentLogger, customers: { verifier, cbaAdapter: adapter } });
+  const app = createApp({ logger: silentLogger, customers: { record: async () => {}, verifier, cbaAdapter: adapter } });
   const server = app.listen(0, "127.0.0.1");
   await new Promise((resolve) => server.once("listening", resolve));
   const { port } = server.address();

@@ -35,7 +35,8 @@ notification_delivery notification_receipt
 retention_policy retention_policy_version retention_hold external_link
 branch case_type staff_team staff_team_member
 case_task case_link
-case_code case_complaint case_contact"
+case_code case_complaint case_contact
+crm_code crm_customer crm_note"
 
 # ── Helpers ───────────────────────────────────────────────────────────────
 

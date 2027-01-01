@@ -113,7 +113,8 @@ describe("migrations applied to a database that already has data", { skip: !hasD
       "0022_case_visibility.sql",
       "0023_case_teams.sql",
       "0024_case_deadlines_tasks_links.sql",
-      "0025_case_complaints_closing.sql"
+      "0025_case_complaints_closing.sql",
+      "0026_crm_notes.sql"
     ]);
   });
 

@@ -173,6 +173,8 @@ test("operations that create or change state require an Idempotency-Key (governa
     if (op.operationId === "putDocumentContent") continue;
     // A search changes nothing. It is a POST so that references stay out of addresses.
     if (op.operationId === "findCasesByReference") continue;
+    // Opening a note changes nothing either, and a repeated opening must be recorded again.
+    if (op.operationId === "openRestrictedNote") continue;
     const names = (op.parameters ?? []).map((p) => p.name);
     assert.ok(names.includes("Idempotency-Key"), `${method} ${path} does not require an Idempotency-Key`);
   }

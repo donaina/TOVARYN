@@ -151,6 +151,9 @@ Migrations after the baseline:
   code lists, all created empty; each case type's closing rules; and who resolved a case, when
   first, and how often it was reopened (W5.4). Existing cases gain no rule.
 
+- `0026_crm_notes.sql` — TOVARYN's record of a customer, notes about them, and the institution's
+  note categories, all created empty and never deleted from (W5, CRM step 1).
+
 `external_links` and CBA-owned field mapping are deliberately **absent** — they are
 CBA-derived (B05b) and wait for the B03 contract probes. See
 `docs/09-Implementation/22-CBA_Independent_Build_Sequence.md`.

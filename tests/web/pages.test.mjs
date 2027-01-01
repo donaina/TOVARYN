@@ -868,6 +868,7 @@ test("the summary shows the counts in words", async () => {
 const PEOPLE = { 1001: "Mariana Osei", 1002: "Kenji Alvarez" };
 const source = { system: "core", as_of: AT };
 const customersApi = {
+  record: async () => {},
   verifier: verifierFor(["customer.read"], CHECKER),
   cbaAdapter: {
     readCustomer: async ({ customerId: id }) => ({ id, display_name: PEOPLE[id], status: "Active", phone_masked: "*****5566", source }),
@@ -1015,7 +1016,7 @@ test("a savings application reaches the API with its product, date format and ev
     checkSavingsEligibility: async () => ({ eligible: true, reason_code: "eligible", source })
   };
   const api = {
-    customers: { verifier, cbaAdapter },
+    customers: { record: async () => {}, verifier, cbaAdapter },
     savingsProducts: { verifier, cbaAdapter },
     savingsCommands: {
       verifier,
@@ -1318,7 +1319,7 @@ const REASONS = [{ code: "customer_request", label: "Customer asked in person", 
 test("the checker sees the current number beside the new one, and the institution's words for the reason", async () => {
   const setup = requestApi("PHONE_CHANGE");
   const { verifier } = setup.api.requests;
-  setup.api.customers = { verifier, cbaAdapter: customersApi.cbaAdapter };
+  setup.api.customers = { ...customersApi, verifier, cbaAdapter: customersApi.cbaAdapter };
   setup.api.requestReasons = { verifier, store: { list: async () => REASONS } };
   await withPage(setup, async ({ see }) => {
     await see("Current phone number•••••5566");
@@ -1333,7 +1334,7 @@ for (const [what, readCustomer, shown] of [
 ]) {
   test(`${what} is said plainly and does not stop the decision`, async () => {
     const setup = requestApi("PHONE_CHANGE");
-    setup.api.customers = { verifier: setup.api.requests.verifier, cbaAdapter: { ...customersApi.cbaAdapter, readCustomer } };
+    setup.api.customers = { ...customersApi, verifier: setup.api.requests.verifier, cbaAdapter: { ...customersApi.cbaAdapter, readCustomer } };
     await withPage(setup, async ({ see, text }) => {
       await see("Approve request");
       if (shown) await see(`Current phone number${shown}`);
@@ -1344,7 +1345,7 @@ for (const [what, readCustomer, shown] of [
 
 test("once the change has worked, the number it replaced is not claimed", async () => {
   const setup = requestApi("PHONE_CHANGE", { detail: { status: "APPROVED", outcomeStatus: "SUCCEEDED" } });
-  setup.api.customers = { verifier: setup.api.requests.verifier, cbaAdapter: customersApi.cbaAdapter };
+  setup.api.customers = { ...customersApi, verifier: setup.api.requests.verifier, cbaAdapter: customersApi.cbaAdapter };
   await withPage(setup, async ({ see, text }) => {
     await see("confirmed this change");
     assert.doesNotMatch(text(), /Current phone number/);

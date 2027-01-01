@@ -510,6 +510,14 @@ CustomerSegmentMembership
 SurveyResponse
 ```
 
+Built so far (W5, CRM step 1), by the [design](../11-Build-Packs/crm/r1/data.md):
+
+| Table | Holds |
+| --- | --- |
+| `crm_customer` | One row per institution, source system and customer number. No name, no account. |
+| `crm_note` | A note, its level and branch. Its words cannot change; it can be withdrawn once. |
+| `crm_code` | The institution's lists. So far `NOTE_CATEGORY`. |
+
 ---
 
 # 28. Interaction

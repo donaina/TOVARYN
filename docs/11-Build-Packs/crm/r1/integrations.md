@@ -53,7 +53,8 @@ exact contract. Customer paths continue `/customers/{customerId}`.
 | `getCrmSummary` | GET `/crm-summary` | `from`, `to`, at most 366 days | 200 |
 
 - The existing `getCustomer` (GET `/api/v1/customers/{customerId}`) keeps its shape, and from step 1 records
-  the opening. `getCustomerRelationship` records it when the core banking system is down.
+  the opening. `getCustomerRelationship` records each call apart, as `customer.relationship_opened`:
+  it does not ask the core banking system, so it cannot tell whether that is down (found in step 1).
 - Every change to an existing relationship, planned contact, lead or opportunity sends
   `expected_version`; 0 when a customer has no record yet. Every POST that changes something needs an `Idempotency-Key`.
 - `listNotes` gives a restricted note's author and time only; its text needs
@@ -74,6 +75,7 @@ The standard envelope: 400, 401, 403, 404, 409, 503. New codes:
 | `BANKOS_CRM_BRANCH_NOT_ALLOWED` | 403 | The caller has no branch, or named one that is not theirs |
 | `BANKOS_CRM_CUSTOMER_UNKNOWN` | 404 | The core banking system has no such customer |
 | `BANKOS_CRM_CUSTOMER_UNCHECKED` | 503 | It could not say. Nothing was saved; try again later |
+| `BANKOS_CRM_NOTE_NOT_FOUND` | 404 | Missing, or not visible to the caller |
 | `BANKOS_CRM_ALREADY_FINAL` | 409 | Withdrawn, finished, converted or closed |
 | `BANKOS_CRM_DO_NOT_CONTACT` | 409 | The lead asked not to be contacted |
 

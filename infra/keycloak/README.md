@@ -11,7 +11,7 @@ afterwards, so changes to this file need an explicit realm update or a fresh
 | Item | Value |
 |---|---|
 | Realm | `tovaryn` (issuer `${KEYCLOAK_PUBLIC_URL}/realms/tovaryn`) |
-| Roles | The API's `PROVISIONAL_ROLES`: `staff.operations_officer`, `staff.operations_manager`, `staff.compliance_officer`, `staff.all_branches`, `staff.platform_administrator`. `staff.all_branches` is given beside another role and only widens cases to every branch. The API derives permissions from them (`apps/api/src/auth/model.ts`). **Provisional, not an approved role matrix.** |
+| Roles | The API's `PROVISIONAL_ROLES`: `staff.operations_officer`, `staff.operations_manager`, `staff.compliance_officer`, `staff.all_branches`, `staff.platform_administrator`. `staff.all_branches` is given beside another role and only widens cases and customer notes to every branch. The API derives permissions from them (`apps/api/src/auth/model.ts`). **Provisional, not an approved role matrix.** |
 | `tovaryn-api` | Audience only: no login flow. |
 | `tovaryn-web` | Public client, authorization code + PKCE S256, no password grant. Redirects only to `${TOVARYN_PUBLIC_ORIGIN}/web/*`. |
 | `tovaryn-e2e` | Confidential, password grant, for scripted synthetic tests (`scripts/ci/auth-smoke.sh`). **Remove before any institution use.** |

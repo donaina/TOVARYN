@@ -94,25 +94,36 @@ export async function settingsForType(
   return type;
 }
 
+/**
+ * The branch something new belongs to: the writer's own, or the one they name. Null
+ * while the institution has no branches. `all` reaches every branch on the list.
+ */
+export async function pickBranch(
+  db: CaseQueryable, principal: Principal, tenantId: string, all: boolean, asked: string | null
+): Promise<{ branch: string | null } | { refused: "required" | "not_allowed" }> {
+  const { rows } = await db.query(`SELECT code, status = 'ACTIVE' AS active FROM branch WHERE tenant_id = $1`, [tenantId]);
+  const branches = rows as { code: string; active: boolean }[];
+  if (branches.length === 0 && asked === null) return { branch: null };
+
+  const usable = branches.filter((b) => b.active && (all || principal.branchIds.includes(b.code))).map((b) => b.code);
+  if (asked !== null ? !usable.includes(asked) : usable.length === 0) return { refused: "not_allowed" };
+  if (asked !== null) return { branch: asked };
+  return usable.length > 1 ? { refused: "required" } : { branch: usable[0] as string };
+}
+
 /** The branch a new case belongs to, or null while the institution has no branches. */
 export async function branchForNewCase(
   db: CaseQueryable, principal: Principal, tenantId: string, asked: string | null
 ): Promise<string | null> {
-  const { rows } = await db.query(`SELECT code, status = 'ACTIVE' AS active FROM branch WHERE tenant_id = $1`, [tenantId]);
-  const branches = rows as { code: string; active: boolean }[];
-  if (branches.length === 0 && asked === null) return null;
-
-  const all = hasPermission(principal, "case.all_branches");
-  const usable = branches.filter((b) => b.active && (all || principal.branchIds.includes(b.code))).map((b) => b.code);
-  if (asked !== null ? !usable.includes(asked) : usable.length === 0) {
-    throw new CaseRuleError({
-      code: "branch_not_allowed",
-      message: asked === null ? "Your profile has no branch, so you cannot open a case." : "You cannot open a case for that branch."
-    });
+  const picked = await pickBranch(db, principal, tenantId, hasPermission(principal, "case.all_branches"), asked);
+  if ("branch" in picked) return picked.branch;
+  if (picked.refused === "required") {
+    throw new CaseRuleError({ code: "branch_required", message: "Say which branch this case belongs to." });
   }
-  if (asked !== null) return asked;
-  if (usable.length > 1) throw new CaseRuleError({ code: "branch_required", message: "Say which branch this case belongs to." });
-  return usable[0] as string;
+  throw new CaseRuleError({
+    code: "branch_not_allowed",
+    message: asked === null ? "Your profile has no branch, so you cannot open a case." : "You cannot open a case for that branch."
+  });
 }
 
 export async function isActiveBranch(db: CaseQueryable, tenantId: string, code: string): Promise<boolean> {

@@ -120,7 +120,7 @@ test("permissions: metrics requires metrics.view -> 403", async () => {
 test("permissions: customer search requires customer.read -> 403", async () => {
   const adapter = { searchCustomers: async () => ({ items: [], next_cursor: null }), health: async () => ({ status: "up" }) };
   await withApp(
-    { customers: { verifier: verifier(principalWith([])), cbaAdapter: adapter } },
+    { customers: { record: async () => {}, verifier: verifier(principalWith([])), cbaAdapter: adapter } },
     async (base) => {
       await assertForbidden(base, { method: "GET", path: "/api/v1/customers?q=Jane" });
     }

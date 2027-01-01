@@ -76,7 +76,7 @@ function fakeAdapter(overrides = {}) {
 async function withServer(adapter, run) {
   const app = createApp({
     logger: silentLogger,
-    customers: {
+    customers: { record: async () => {},
       verifier: { verify: async () => principal() },
       cbaAdapter: adapter
     }
@@ -171,7 +171,7 @@ test("J1: customer.read permission denial is 403 before the adapter", async () =
   const adapter = fakeAdapter();
   const app = createApp({
     logger: silentLogger,
-    customers: {
+    customers: { record: async () => {},
       verifier: { verify: async () => principal({ permissions: [] }) },
       cbaAdapter: adapter
     }
@@ -193,7 +193,7 @@ test("J1: unauthenticated request is 401 before the adapter", async () => {
   const adapter = fakeAdapter();
   const app = createApp({
     logger: silentLogger,
-    customers: {
+    customers: { record: async () => {},
       verifier: {
         verify: async () => {
           throw new Error("invalid token");

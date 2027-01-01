@@ -1,5 +1,13 @@
 # TOVARYN Database Changelog
 
+## 0026_crm_notes — 2027-01-01
+
+Issue #221. Additive: `crm_customer`, `crm_note` and `crm_code`. All start empty; no category is
+supplied. A note's words cannot change, and a withdrawal is set once. Nothing can be deleted.
+`crm_customer.branch_code` stays empty until step 2 can set it.
+
+Going back a release is safe: the previous one does not read these tables. What was recorded stays.
+
 ## 0025_case_complaints_closing — 2027-01-01
 
 Issue #211. Additive: `case_code`, `case_complaint` and `case_contact`; closing rules and

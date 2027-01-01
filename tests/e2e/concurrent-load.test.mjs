@@ -86,7 +86,7 @@ test("load: concurrent customer searches all complete", async () => {
     searchCustomers: async () => ({ items: [{ id: "1001", display_name: "Jane Doe", identifiers: [], source: { system: "fineract", as_of: "2026-12-06T10:00:00.000Z", stale: false } }], next_cursor: null })
   };
   const verifier = { verify: async () => principal(["customer.read"]) };
-  await withApp({ customers: { verifier, cbaAdapter: adapter } }, async (base) => {
+  await withApp({ customers: { record: async () => {}, verifier, cbaAdapter: adapter } }, async (base) => {
     const start = Date.now();
     const results = await Promise.all(
       Array.from({ length: concurrency }, (_, i) =>

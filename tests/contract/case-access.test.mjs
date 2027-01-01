@@ -47,6 +47,6 @@ test("the rule says no unless the profile says yes", () => {
 test("only the administrator and the extra role reach every branch", () => {
   const holders = (permission) => Object.keys(PROVISIONAL_ROLES).filter((role) => permissionsFromRoles([role]).includes(permission));
   assert.deepEqual(holders("case.all_branches"), ["staff.all_branches", "staff.platform_administrator"]);
-  assert.deepEqual([...PROVISIONAL_ROLES["staff.all_branches"]], ["case.all_branches"]);
+  assert.deepEqual([...PROVISIONAL_ROLES["staff.all_branches"]], ["case.all_branches", "crm.all_branches"]);
   assert.deepEqual(holders("case.view_restricted"), ["staff.operations_manager", "staff.compliance_officer", "staff.platform_administrator"]);
 });

@@ -49,7 +49,7 @@ test("failure: CBA transport failure on customer search -> 503 BANKOS_PROVIDER_U
     searchCustomers: async () => { throw Object.assign(new Error("connection refused"), { type: "transport_error" }); }
   };
   const verifier = { verify: async () => principal(["customer.read"]) };
-  await withApp({ customers: { verifier, cbaAdapter: adapter } }, async (base) => {
+  await withApp({ customers: { record: async () => {}, verifier, cbaAdapter: adapter } }, async (base) => {
     const res = await fetch(`${base}/api/v1/customers?q=Jane`, { headers: auth("fi-cba-1", "corr-fi-cba-1") });
     const text = await res.text();
     assert.equal(res.status, 503, text);

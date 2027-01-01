@@ -34,7 +34,8 @@ retention_policy retention_policy_version retention_hold
 document_type document document_version document_link
 branch case_type staff_team staff_team_member
 case_task case_link
-case_code case_complaint case_contact"
+case_code case_complaint case_contact
+crm_code crm_customer crm_note"
 
 # Two modes:
 #   * default        — the disposable container (docker compose), no host psql needed
