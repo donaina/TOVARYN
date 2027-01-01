@@ -213,6 +213,7 @@ export async function withPage({ page, params = {}, session = SESSION, api: rout
       requests,
       navigated: globalThis.__nav.pushed,
       button,
+      until,
       shows: (selector) => until(() => el.querySelector(selector), selector),
       saves,
       /** Pick a file, as the browser's own dialog would. */
@@ -232,8 +233,8 @@ export async function withPage({ page, params = {}, session = SESSION, api: rout
         await act(async () => { target.click(); });
       },
       fill: async (selector, value) => {
-        const input = el.querySelector(selector);
-        if (input === null) throw new Error(`no field ${selector}`);
+        // Like a button, a field can arrive with the person's permissions.
+        const input = await until(() => el.querySelector(selector), `field ${selector}`);
         const proto = Object.getPrototypeOf(input);
         await act(async () => {
           Object.getOwnPropertyDescriptor(proto, "value").set.call(input, value);

@@ -16,7 +16,7 @@ afterwards, so changes to this file need an explicit realm update or a fresh
 | `tovaryn-web` | Public client, authorization code + PKCE S256, no password grant. Redirects only to `${TOVARYN_PUBLIC_ORIGIN}/web/*`. |
 | `tovaryn-e2e` | Confidential, password grant, for scripted synthetic tests (`scripts/ci/auth-smoke.sh`). **Remove before any institution use.** |
 | Claims | `aud=tovaryn-api`, `tenant_id` and `branch_ids` (user attributes, admin-only), `roles` (realm roles), `kind=staff`. These are the names `DEFAULT_CLAIM_MAPPING` reads. |
-| Users | `synthetic.maker` (officer), `synthetic.checker` (manager), `synthetic.compliance` (compliance). Fixed ids, so token `sub` is stable; `scripts/seed-synthetic-identities.sh` creates the matching `staff_user` rows. |
+| Users | `synthetic.maker` (officer, branch `north`), `synthetic.checker` (manager, every branch), `synthetic.compliance` (compliance, `north` and `south`). Fixed ids, so token `sub` is stable; `scripts/seed-synthetic-identities.sh` creates the matching `staff_user` rows. |
 | Hardening | No self-registration, brute-force protection, 5-minute access tokens, refresh-token rotation, password length ≥ 12. |
 
 Secrets and passwords are placeholders (`${TOVARYN_*}`) that Keycloak resolves
@@ -38,6 +38,7 @@ scripts/apply-login-theme.sh
 
 ```bash
 scripts/seed-synthetic-identities.sh   # tenant + staff_user rows
+scripts/seed-synthetic-case-lists.sh   # optional: made-up case lists (ops/runbooks/case-lists.md)
 scripts/ci/auth-smoke.sh               # real tokens through Caddy; 14 checks
 scripts/ci/web-login-smoke.sh          # browser-equivalent web sign-in (#137)
 ```

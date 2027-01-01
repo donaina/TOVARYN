@@ -8,7 +8,7 @@ import { useState } from "react";
 import { useRecordDocuments, type RecordDocuments } from "@/components/documents";
 import { useStaff } from "@/components/hooks";
 import { Field } from "@/components/ui";
-import type { CaseActionBodies } from "@/lib/api";
+import type { CaseAdditions } from "@/lib/cases";
 import type { DocumentSummary } from "@/lib/documents";
 
 export function EvidenceForm({ documents, customer, busy, onProblem, onAdd }: {
@@ -18,7 +18,7 @@ export function EvidenceForm({ documents, customer, busy, onProblem, onAdd }: {
   customer: string | null;
   busy: boolean;
   onProblem: (_text: string) => void;
-  onAdd: (_body: CaseActionBodies["evidence"]) => Promise<boolean>;
+  onAdd: (_body: CaseAdditions["evidence"][0]) => Promise<boolean>;
 }) {
   const { can } = useStaff();
   const theirs = useRecordDocuments("CUSTOMER", can("customer.read") ? customer : null);

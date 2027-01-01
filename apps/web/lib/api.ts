@@ -578,6 +578,23 @@ export interface CaseWire {
   branch_code: string | null;
   team_id: string | null;
   escalated_at: string | null;
+  kind: "STANDARD" | "COMPLAINT";
+  second_person_closes: boolean;
+  evidence_required: boolean;
+  acknowledgement_required: boolean;
+  resolved_by_subject: string | null;
+  reopen_count: number;
+  /** What stops this person closing it now. Only when one case is read. */
+  closure_blockers?: { code: string; message: string }[];
+  complaint?: {
+    category: string;
+    channel: string;
+    received_at: string;
+    statement: string;
+    acknowledge_due_at: string | null;
+    resolution_category: string | null;
+    no_answer_reason: string | null;
+  } | null;
 }
 
 /** Sent instead of the case after a change to one this person cannot see. */
@@ -604,6 +621,24 @@ export interface CaseCreateRequest {
   sla_due_at?: string | null;
   request_id?: string | null;
   branch_code?: string;
+  complaint?: { category: string; channel: string; received_at: string; statement: string };
+}
+
+/** Every filter is optional. `team_id` may be "mine". */
+export interface CaseFilters {
+  status?: string;
+  case_type?: string;
+  assignee_subject?: string;
+  customer_reference?: string;
+  branch_code?: string;
+  team_id?: string;
+  unassigned?: "true";
+  priority?: string;
+  late?: "true";
+  /** Deadline order leaves out resolved and closed cases. */
+  order?: "newest" | "deadline";
+  limit?: number;
+  cursor?: string;
 }
 
 export interface DashboardCounts {
@@ -621,17 +656,11 @@ export interface DashboardCounts {
   };
 }
 
-export async function listCases(
-  tenantId: string,
-  query: { status?: string; case_type?: string; assignee_subject?: string; customer_reference?: string; limit?: number; cursor?: string } = {}
-): Promise<CasePage> {
+export async function listCases(tenantId: string, query: CaseFilters = {}): Promise<CasePage> {
   const params = new URLSearchParams();
-  if (query.status) params.set("status", query.status);
-  if (query.case_type) params.set("case_type", query.case_type);
-  if (query.assignee_subject) params.set("assignee_subject", query.assignee_subject);
-  if (query.customer_reference) params.set("customer_reference", query.customer_reference);
-  if (query.limit !== undefined) params.set("limit", String(query.limit));
-  if (query.cursor) params.set("cursor", query.cursor);
+  for (const [name, value] of Object.entries(query)) {
+    if (value !== undefined && value !== "") params.set(name, String(value));
+  }
   // Cases use the { data, page } envelope, unlike the request queue's { items }.
   const body = await request<{
     data: CaseWire[];
@@ -665,78 +694,6 @@ export async function createCase(
       body: JSON.stringify(body)
     }
   );
-}
-
-export interface CaseCommentWire {
-  id: string;
-  /** Other than COMMENT, it is the reason given for a change, such as ESCALATED. */
-  purpose: string;
-  body: string;
-  author_subject: string;
-  created_at: string;
-}
-
-export interface CaseEvidenceWire {
-  id: string;
-  /** Both null when the evidence is kept outside TOVARYN. */
-  document_id: string | null;
-  document_version_id: string | null;
-  document_reference: string;
-  title: string;
-  note: string | null;
-  added_by_subject: string;
-  added_at: string;
-}
-
-export interface CaseActionBodies {
-  assign: { assignee_subject: string; expected_version: number };
-  status: { status: string; expected_version: number; note?: string; reason?: string };
-  close: { expected_version: number };
-  reopen: { reason: string; expected_version: number };
-  comments: { body: string };
-  evidence: ({ document_reference: string } | { document_version_id: string }) & { title: string; note?: string };
-}
-
-interface CaseActionResults {
-  assign: CaseWire | CaseReceipt;
-  status: CaseWire | CaseReceipt;
-  close: CaseWire | CaseReceipt;
-  reopen: CaseWire | CaseReceipt;
-  comments: CaseCommentWire;
-  evidence: CaseEvidenceWire;
-}
-
-function casePath(tenantId: string, caseId: string, part: string): string {
-  return `/api/v1/tenants/${encodeURIComponent(tenantId)}/cases/${encodeURIComponent(caseId)}/${part}`;
-}
-
-export async function sendCaseAction<A extends keyof CaseActionBodies>(
-  tenantId: string,
-  caseId: string,
-  action: A,
-  body: CaseActionBodies[A],
-  idempotencyKey: string
-): Promise<CaseActionResults[A]> {
-  return request<CaseActionResults[A]>(casePath(tenantId, caseId, action), {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
-    body: JSON.stringify(body)
-  });
-}
-
-/** Oldest first. */
-export async function listCaseEntries<K extends "comments" | "evidence">(
-  tenantId: string,
-  caseId: string,
-  kind: K,
-  cursor: string | null = null
-): Promise<{ items: CaseActionResults[K][]; next_cursor: string | null }> {
-  const params = new URLSearchParams({ limit: "50" });
-  if (cursor !== null) params.set("cursor", cursor);
-  const body = await request<{ data: CaseActionResults[K][]; page: { next_cursor: string | null } }>(
-    `${casePath(tenantId, caseId, kind)}?${params}`
-  );
-  return { items: body.data, next_cursor: body.page.next_cursor };
 }
 
 export async function getDashboardCounts(
@@ -835,8 +792,16 @@ export interface TeamChoice {
   mine: boolean;
 }
 
+export interface CodeChoice {
+  code: string;
+  label: string;
+}
+
+export type CodeLists = Record<"COMPLAINT_CATEGORY" | "CHANNEL" | "RESOLUTION_CATEGORY" | "CONTACT_METHOD", CodeChoice[]>;
+
+/** The institution's case types, and the lists a complaint chooses from. */
 export const listCaseTypes = (tenantId: string) =>
-  items<CaseTypeChoice>(`/api/v1/tenants/${encodeURIComponent(tenantId)}/case-types`);
+  request<{ items: CaseTypeChoice[]; codes: CodeLists }>(`/api/v1/tenants/${encodeURIComponent(tenantId)}/case-types`);
 
 export const listBranches = (tenantId: string) =>
   items<BranchChoice>(`/api/v1/tenants/${encodeURIComponent(tenantId)}/branches`);

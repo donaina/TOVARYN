@@ -9,7 +9,7 @@ export default function CasesPage() {
   if (cases === null || cases.loading) return null;
   return (
     <p className="muted">
-      {cases.empty ? "Nothing to show. Open a case, or choose another status." : "Choose a case to work on it."}
+      {cases.empty ? "Nothing to show. Open a case, or change what is shown." : "Choose a case to work on it."}
     </p>
   );
 }

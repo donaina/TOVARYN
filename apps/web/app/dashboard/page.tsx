@@ -6,7 +6,7 @@ import Link from "next/link";
 
 import { useCustomerNames } from "@/components/customer-names";
 import { useLoad, useStaff } from "@/components/hooks";
-import { Alert, requestName } from "@/components/ui";
+import { Alert, CountTable, requestName } from "@/components/ui";
 import { useUnconfirmed } from "@/components/unconfirmed";
 import {
   getDashboardCounts,
@@ -22,7 +22,7 @@ import { plural, when, words } from "@/lib/format";
 const OPEN = ["NEW", "ASSIGNED", "IN_PROGRESS", "PENDING_EXTERNAL_INPUT"] as const;
 const AGES = [["0_24h", "Up to a day"], ["1_7d", "1 to 7 days"], ["7d_plus", "Over 7 days"]] as const;
 const REQUEST_STATUSES = ["PENDING_APPROVAL", "APPROVED", "REJECTED", "CANCELLED"] as const;
-const CASES_READ = 100;
+const LATE_SHOWN = 5;
 
 function Waiting({ tenantId, subject, decides, total }: { tenantId: string; subject: string | null; decides: boolean; total: number | null }) {
   const { data, error } = useLoad<OperationalRequestPage>(
@@ -71,16 +71,17 @@ function Waiting({ tenantId, subject, decides, total }: { tenantId: string; subj
 }
 
 function Cases({ tenantId, counts }: { tenantId: string; counts: DashboardCounts }) {
-  const { data } = useLoad<CasePage>(tenantId, () => listCases(tenantId, { limit: CASES_READ }), "");
+  const { data, error } = useLoad<CasePage>(tenantId, () => listCases(tenantId, { late: "true", order: "deadline", limit: LATE_SHOWN }), "The late cases could not be loaded.");
   const by = counts.cases.by_status;
   const open = OPEN.reduce((sum, s) => sum + (by[s] ?? 0), 0);
-  const late = (data?.items ?? []).filter((c) => c.sla_state === "BREACHED" && c.status !== "RESOLVED" && c.status !== "CLOSED");
+  const late = data?.items ?? [];
+  const lateCount = counts.cases.by_sla_state.BREACHED ?? 0;
 
   return (
     <section className="section">
       <div className="head">
         <h2>{plural(open, "open case")}</h2>
-        <Link href="/cases">See all cases</Link>
+        <span className="row"><Link href="/cases/summary">Case summary</Link><Link href="/cases">See all cases</Link></span>
       </div>
       <p className="muted small">Only cases you can see.</p>
       {open > 0 && (
@@ -98,7 +99,7 @@ function Cases({ tenantId, counts }: { tenantId: string; counts: DashboardCounts
           <table className="table">
             <thead><tr><th scope="col">Past its deadline</th><th scope="col">Assigned</th><th scope="col">Deadline</th></tr></thead>
             <tbody>
-              {late.slice(0, 5).map((c) => (
+              {late.map((c) => (
                 <tr key={c.id}>
                   <th scope="row"><Link href={`/cases/${c.id}`}>{c.summary ?? words(c.case_type)}</Link></th>
                   <td>{c.assignee_subject === null ? "Nobody yet" : "Yes"}</td>
@@ -109,23 +110,9 @@ function Cases({ tenantId, counts }: { tenantId: string; counts: DashboardCounts
           </table>
         </div>
       )}
-      {data?.has_more && <p className="muted small" style={{ marginTop: 12 }}>Deadlines are checked for the {CASES_READ} newest cases.</p>}
+      {error && <Alert>{error}</Alert>}
+      {lateCount > late.length && late.length > 0 && <p style={{ marginTop: 12 }}><Link href="/cases?view=late">See all {lateCount} past their deadline</Link></p>}
     </section>
-  );
-}
-
-function CountTable({ title, rows }: { title: string; rows: [string, number][] }) {
-  return (
-    <div>
-      <h2>{title}</h2>
-      <table className="table" style={{ marginTop: 8 }}>
-        <tbody>
-          {rows.map(([label, n]) => (
-            <tr key={label}><th scope="row" style={{ fontWeight: 400 }}>{label}</th><td className="count" style={{ textAlign: "right" }}>{n}</td></tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
   );
 }
 

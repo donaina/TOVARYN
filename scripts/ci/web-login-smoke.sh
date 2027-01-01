@@ -58,7 +58,7 @@ check "proxy refuses non-API paths" 404 "$("${CURL[@]}" -o /dev/null -w '%{http_
 WANT_WRITE=403; [ "$USERNAME" = synthetic.maker ] && WANT_WRITE=201
 check "same-origin write through the proxy (role-checked by the API)" "$WANT_WRITE" "$("${CURL[@]}" -o /dev/null -w '%{http_code}' -X POST -H "Origin: $ORIGIN" \
   -H 'Content-Type: application/json' -H "Idempotency-Key: web-smoke-$(date +%s%N)" \
-  --data '{"case_type":"WEB_SMOKE","summary":"Synthetic web sign-in smoke case"}' "$ORIGIN/web/api/v1/tenants/$TENANT/cases")"
+  --data '{"case_type":"ACCOUNT_QUERY","summary":"Synthetic web sign-in smoke case"}' "$ORIGIN/web/api/v1/tenants/$TENANT/cases")"
 "${CURL[@]}" -o "$PAGE" "$ORIGIN/web/cases"
 check "cases page renders" 0 "$(grep -q '/web/_next/static/' "$PAGE"; echo $?)"
 ASSET="$(grep -o '/web/_next/static/[^"]*\.js' "$PAGE" | head -1)"

@@ -62,7 +62,7 @@ const MIX = [
   ["request_queue", 20, "checker", "GET", `/api/v1/tenants/${TENANT}/operational-requests?limit=50`],
   ["case_list", 20, "checker", "GET", `/api/v1/tenants/${TENANT}/cases?limit=50`],
   ["dashboard_counts", 15, "checker", "GET", `/api/v1/tenants/${TENANT}/dashboard/counts`],
-  ["case_create", 5, "maker", "POST", `/api/v1/tenants/${TENANT}/cases`, () => ({ case_type: "LOAD_PROBE", summary: `Synthetic load probe ${RUN}` })]
+  ["case_create", 5, "maker", "POST", `/api/v1/tenants/${TENANT}/cases`, () => ({ case_type: "ACCOUNT_QUERY", summary: `Synthetic load probe ${RUN}` })]
 ];
 const TOTAL_WEIGHT = MIX.reduce((n, m) => n + m[1], 0);
 function pick() {

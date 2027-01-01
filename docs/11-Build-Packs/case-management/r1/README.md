@@ -6,12 +6,12 @@ status: Draft
 owner: Engineering Lead
 category: Build Pack
 parent: Module Build Packs
-last_updated: 2026-12-31
+last_updated: 2027-01-01
 ---
 
 # Case and complaint management release contract pack — r1
 
-> **Design decisions accepted by the owner on 2026-12-31, for made-up data only. Steps 1 to 4 of the build order are written; step 5 is not.**
+> **Design decisions accepted by the owner on 2026-12-31, for made-up data only. All five steps of the build order are written. No list is loaded on any server.**
 > No independent product, security, data or operations review has taken place.
 
 ## What staff will be able to do
