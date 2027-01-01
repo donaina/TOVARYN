@@ -1,5 +1,13 @@
 # TOVARYN Database Changelog
 
+## 0027_crm_relationship_manager — 2027-01-01
+
+Issue #223. Additive: `crm_assignment`, and on `crm_customer` the relationship manager and a dated
+copy of the name. All start empty. A period of looking after a customer can only end, once.
+
+Going back a release is safe: the previous one reads notes by `branch_code` as before, and only
+stops letting relationship managers read restricted notes.
+
 ## 0026_crm_notes — 2027-01-01
 
 Issue #221. Additive: `crm_customer`, `crm_note` and `crm_code`. All start empty; no category is

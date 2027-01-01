@@ -510,11 +510,12 @@ CustomerSegmentMembership
 SurveyResponse
 ```
 
-Built so far (W5, CRM step 1), by the [design](../11-Build-Packs/crm/r1/data.md):
+Built so far (W5, CRM steps 1 and 2), by the [design](../11-Build-Packs/crm/r1/data.md):
 
 | Table | Holds |
 | --- | --- |
-| `crm_customer` | One row per institution, source system and customer number. No name, no account. |
+| `crm_customer` | One row per institution, source system and customer number: who looks after them now, and a dated copy of the name. No account. |
+| `crm_assignment` | Each period a branch and relationship manager looked after a customer, and why. Only ending it is possible. |
 | `crm_note` | A note, its level and branch. Its words cannot change; it can be withdrawn once. |
 | `crm_code` | The institution's lists. So far `NOTE_CATEGORY`. |
 

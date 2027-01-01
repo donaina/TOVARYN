@@ -1,4 +1,4 @@
-// CRM: the customer record and notes (W5, CRM step 1).
+// CRM: the customer record, who looks after them, and notes (W5, CRM steps 1 and 2).
 // Rules: docs/11-Build-Packs/crm/r1/
 
 import type { Principal } from "../auth/model.js";
@@ -25,10 +25,40 @@ export interface CrmCode {
 
 export interface CustomerRelationship {
   customerNumber: string;
-  /** The branch that looks after them, or null while nobody does. */
+  /** False while TOVARYN has no record of them; all the rest is then empty. */
+  recorded: boolean;
+  /** The branch that looks after them, or null while none does. */
   branch: CrmCode | null;
-  /** 0 while TOVARYN has no record of them. */
+  managerSubject: string | null;
+  /** When the present branch and relationship manager were set. */
+  since: string | null;
+  /** A copy of the name, and when it was read from the core banking system. It decides nothing. */
+  name: string | null;
+  nameAsOf: string | null;
   version: number;
+}
+
+/** What the core banking system says about a customer, as far as TOVARYN keeps it. */
+export interface CoreCustomer {
+  name: string;
+  asOf: string;
+}
+
+export interface AssignManagerRequest {
+  /** Null leaves the customer with the branch alone. */
+  managerSubject: string | null;
+  branchCode: string | null;
+  reason: string;
+  expectedVersion: number;
+}
+
+export interface PortfolioQuery {
+  /** Null for the caller's own customers. */
+  managerSubject: string | null;
+  branchCode: string | null;
+  limit: number;
+  /** The last record of the page before. Not a name: cursors travel in addresses. */
+  after: string | null;
 }
 
 /**
@@ -70,6 +100,9 @@ export interface CrmError {
     | "crm_code_unknown"
     | "crm_branch_required"
     | "crm_branch_not_allowed"
+    | "crm_branch_unknown"
+    | "crm_manager_unknown"
+    | "crm_unchanged"
     | "crm_customer_unknown"
     | "crm_customer_unchecked"
     | "crm_note_not_found"
@@ -84,6 +117,14 @@ export interface CrmService {
   codes(_tenantId: string): Promise<Record<CrmList, CrmCode[]>>;
   /** Records that this person looked, before answering. */
   relationship(_principal: Principal, _tenantId: string, _customerNumber: string, _correlationId: string | null): Promise<CrmOutcome<CustomerRelationship>>;
+  assignManager(
+    _principal: Principal, _tenantId: string, _customerNumber: string, _request: AssignManagerRequest, _key: CaseIdempotency
+  ): Promise<CrmOutcome<CustomerRelationship>>;
+  portfolio(
+    _principal: Principal, _tenantId: string, _query: PortfolioQuery
+  ): Promise<CrmOutcome<{ customers: CustomerRelationship[]; next: string | null }>>;
+  /** Refreshes the name copy of a customer on record. Does nothing for any other. */
+  keepName(_tenantId: string, _customerNumber: string, _seen: CoreCustomer): Promise<void>;
   listNotes(
     _principal: Principal, _tenantId: string, _customerNumber: string, _page: { limit: number; cursor: AnnotationCursor | null }
   ): Promise<CrmOutcome<NotePage>>;

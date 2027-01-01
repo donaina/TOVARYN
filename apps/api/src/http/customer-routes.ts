@@ -44,6 +44,8 @@ export interface CustomerRoutesOptions {
    * there is nowhere to record it, so no customer can be opened.
    */
   record?: (_event: AuditEventInput) => Promise<unknown>;
+  /** Refreshes TOVARYN's copy of the name of a customer it has a record of (W5, CRM step 2). */
+  keepName?: (_tenantId: string, _customerId: string, _seen: { name: string; asOf: string }) => Promise<void>;
   /** Wired to the shared authorization-denial counter (B28). */
   onAuthDenied?: (_reason: string) => void;
 }
@@ -240,6 +242,8 @@ export function mountCustomerRoutes(app: Express, options: CustomerRoutesOptions
       // The core also finds a customer by "042"; the record names who was shown.
       await recordOpening(principal, tenantId, detail.id, "SUCCEEDED", "shown", correlationId);
       res.json(customerDetailToWire(detail));
+      // After the answer: the copy is a convenience, and its date shows when it is old.
+      options.keepName?.(tenantId, detail.id, { name: detail.display_name, asOf: detail.source.as_of }).catch(() => {});
     })().catch(next);
   };
 

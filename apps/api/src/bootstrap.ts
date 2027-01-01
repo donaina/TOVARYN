@@ -5,7 +5,7 @@
 // persistence-backed route group is mounted; previously only three were, so
 // the running API served almost none of what the web app calls.
 
-import type { CbaAdapter } from "@tovaryn/contracts";
+import type { CbaAdapter, CbaCustomer } from "@tovaryn/contracts";
 import type { Pool } from "pg";
 
 import type { AppOptions } from "./app.js";
@@ -78,16 +78,17 @@ export function buildAppOptions(input: {
   options.caseLists = { verifier, store: createCaseListStore(pool) };
   options.metrics = { verifier, pool };
   if (cbaAdapter !== undefined) {
-    options.customers = { verifier, cbaAdapter, record: (event) => recordAuditEvent(pool, event) };
-    options.crm = {
-      verifier,
-      service: createCrmService({
-        pool,
-        sourceSystem: cbaAdapter.descriptor.adapterId,
+    const crm = createCrmService({
+      pool,
+      sourceSystem: cbaAdapter.descriptor.adapterId,
+      customerInCore: async (tenantId, customerId) => {
+        const found = await customerInCore(tenantId, customerId);
         // Another spelling of the number, such as leading zeros, would start a second record.
-        customerExists: async (tenantId, customerId) => (await customerInCore(tenantId, customerId)) === customerId
-      })
-    };
+        return found?.id === customerId ? { name: found.display_name, asOf: found.source.as_of } : null;
+      }
+    });
+    options.crm = { verifier, service: crm };
+    options.customers = { verifier, cbaAdapter, record: (event) => recordAuditEvent(pool, event), keepName: crm.keepName };
   }
   if (documents !== undefined && documentAccess !== undefined) {
     options.documents = {
@@ -99,14 +100,14 @@ export function buildAppOptions(input: {
 }
 
 /**
- * The number the core banking system gives the customer, or null when it says there is
+ * The customer as the core banking system has them, or null when it says there is
  * no such customer. Any other failure is an error, never a "no".
  */
-function customerLookup(cbaAdapter: CbaAdapter | undefined): (_tenantId: string, _customerId: string) => Promise<string | null> {
+function customerLookup(cbaAdapter: CbaAdapter | undefined): (_tenantId: string, _customerId: string) => Promise<CbaCustomer | null> {
   return async (tenantId, customerId) => {
     if (cbaAdapter === undefined) throw dependencyFailureError();
     try {
-      return (await cbaAdapter.readCustomer({ tenantId, customerId })).id;
+      return await cbaAdapter.readCustomer({ tenantId, customerId });
     } catch (error) {
       const type = (error as { type?: unknown } | null)?.type;
       if (type === "not_found" || type === "validation") return null;

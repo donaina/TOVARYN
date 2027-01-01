@@ -102,8 +102,9 @@ CRM is being built. The owner accepted its [design](../11-Build-Packs/crm/r1/REA
 2027-01-01, for made-up data. The five steps:
 
 1. Built (#221), not deployed, no screens: the customer record, notes, and recording who opens a customer.
-2. Next: relationship managers, "My customers", and the page when the core banking system is down.
-3. Contacts, planned contacts and the timeline.
+2. Built (#223), not deployed: relationship managers, "My customers", and the customer page when the
+   core banking system is down. That page is the only screen.
+3. Next: contacts, planned contacts and the timeline.
 4. Leads, opportunities and the summary.
 5. Screens, and made-up lists for the synthetic server.
 

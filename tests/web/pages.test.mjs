@@ -1116,6 +1116,45 @@ test("a customer's page lists their cases, and offers only what this person may 
   for (const q of asked) assert.equal(q.customerReference, "1001");
 });
 
+test("a customer's page shows what TOVARYN holds when the core banking system cannot show them", async () => {
+  const looked = [];
+  const render = (type, found, permissions, check) => {
+    const verifier = verifierFor(permissions);
+    const fail = async () => { throw Object.assign(new Error("no"), { type }); };
+    const api = {
+      customers: { ...customersApi, verifier, cbaAdapter: { readCustomer: fail, listAccounts: fail } },
+      crm: { verifier, service: { relationship: async (_p, _t, id) => { looked.push(id); return { ok: true, value: { customerNumber: id, branch: null, managerSubject: null, since: null, name: null, nameAsOf: null, version: 0, ...found } }; } } },
+      cases: { verifier, service: { list: async () => ({ cases: [caseView()], nextCursor: null }) } }
+    };
+    return withPage({ page: "customers/[customerId]", params: { customerId: "1001" }, api }, check);
+  };
+  const all = ["customer.read", "case.view", "case.create", "request.create", "crm.view"];
+  const known = { recorded: true, name: "Mariana Osei", nameAsOf: AT, branch: { code: "north", label: "North branch" }, managerSubject: "staff-1", since: AT, version: 1 };
+
+  await render("transport_error", known, all, async ({ see, el, text }) => {
+    await see("could not be read");
+    await see("Duplicate debit reported");
+    assert.match(text(), /Mariana Osei.*Name as read from the core banking system.*Relationship managerYou.*North branch/s);
+    assert.ok(el.querySelector('a[href="/cases/create?customer=1001"]'));
+    assert.doesNotMatch(text(), /Apply for savings|Change phone number|No accounts yet|no longer has/);
+  });
+  await render("not_found", { ...known, name: null, nameAsOf: null, branch: null, managerSubject: null, since: null }, all, async ({ see, text }) => {
+    await see("no longer has a customer with this number");
+    await see("Duplicate debit reported");
+    assert.match(text(), /Customer 1001.*Nobody has been chosen yet/s);
+    assert.doesNotMatch(text(), /Open a case/);
+  });
+  // Nothing on record: as before.
+  await render("transport_error", { recorded: false }, all, async ({ el, text, until }) => {
+    await until(() => el.querySelector('[role="alert"]') !== null);
+    assert.doesNotMatch(text(), /Looked after by|Duplicate debit/);
+  });
+  await render("not_found", { recorded: false }, all, async ({ see }) => { await see("Customer not found"); });
+  assert.equal(looked.length, 4);
+  await render("not_found", known, ["customer.read"], async ({ see }) => { await see("Customer not found"); });
+  assert.equal(looked.length, 4, "not asked without the permission");
+});
+
 test("when permissions cannot be read, buttons stay and the server decides", async () => {
   const setup = liveCase();
   setup.api.staff = { verifier: { verify: async () => { throw new Error("down"); } }, store: {} };

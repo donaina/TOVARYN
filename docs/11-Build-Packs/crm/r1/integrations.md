@@ -32,7 +32,7 @@ exact contract. Customer paths continue `/customers/{customerId}`.
 | Operation | Method and path | Body or filters | Success |
 |---|---|---|---|
 | `listCrmCodes` | GET `/crm-codes` | | 200, active entries |
-| `getCustomerRelationship` | GET customer `/relationship` | | 200: branch, manager, since when, name copy; empty if TOVARYN has no record |
+| `getCustomerRelationship` | GET customer `/relationship` | | 200: branch, manager, since when, name copy, and whether TOVARYN has a record |
 | `assignRelationshipManager` | POST customer `/relationship/assign` | `manager_subject` or null, `branch_code`, `reason`, `expected_version` | 200 |
 | `listNotes`, `addNote` | GET, POST customer or lead `/notes` | `text`, `level`, `category`, `branch_code` | 200, 201 |
 | `openRestrictedNote` | POST `/crm-notes/{noteId}/open` | | 200, with the text |

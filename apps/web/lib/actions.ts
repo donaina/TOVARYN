@@ -36,6 +36,7 @@ export const ACTIONS: Record<string, string> = {
   "case.evidence_added": "Added evidence to a case",
   "customer.opened": "Opened a customer, or tried to",
   "customer.relationship_opened": "Looked at who looks after a customer",
+  "crm.manager_assigned": "Changed who looks after a customer",
   "crm.note_added": "Wrote a note about a customer",
   "crm.note_withdrawn": "Withdrew a note about a customer",
   "crm.restricted_note_opened": "Opened a restricted note, or tried to",

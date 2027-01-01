@@ -146,6 +146,22 @@ export async function readCustomer(customerId: string): Promise<CustomerDetail> 
   return request<CustomerDetail>(`/api/v1/customers/${encodeURIComponent(customerId)}`);
 }
 
+/** Who looks after a customer, and the name TOVARYN kept. `recorded` is false when it has no record of them. */
+export interface CustomerRelationship {
+  customer_id: string;
+  recorded: boolean;
+  branch: { code: string; label: string } | null;
+  manager_subject: string | null;
+  since: string | null;
+  name: string | null;
+  name_as_of: string | null;
+  version: number;
+}
+
+export async function readCustomerRelationship(tenantId: string, customerId: string): Promise<CustomerRelationship> {
+  return request<CustomerRelationship>(`/api/v1/tenants/${encodeURIComponent(tenantId)}/customers/${encodeURIComponent(customerId)}/relationship`);
+}
+
 export async function listCustomerAccounts(customerId: string): Promise<AccountSummary[]> {
   // The API wraps the list ({ items }); returning the wrapper made the
   // accounts page render nothing (issue #140).

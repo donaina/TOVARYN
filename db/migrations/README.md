@@ -153,6 +153,8 @@ Migrations after the baseline:
 
 - `0026_crm_notes.sql` — TOVARYN's record of a customer, notes about them, and the institution's
   note categories, all created empty and never deleted from (W5, CRM step 1).
+- `0027_crm_relationship_manager.sql` — who looks after a customer, who did before, and a dated copy
+  of the customer's name (W5, CRM step 2).
 
 `external_links` and CBA-owned field mapping are deliberately **absent** — they are
 CBA-derived (B05b) and wait for the B03 contract probes. See
