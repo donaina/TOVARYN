@@ -5,7 +5,8 @@ import type { Pool } from "pg";
 
 import { hasPermission } from "../auth/authorize.js";
 import type { Principal } from "../auth/model.js";
-import type { BranchChoice, CaseListStore, CaseTypeChoice, TeamChoice } from "../domain/case-lists.js";
+import { CODE_LISTS, type CodeList } from "../domain/case-closing.js";
+import type { BranchChoice, CaseListStore, CaseTypeChoice, CodeChoice, TeamChoice } from "../domain/case-lists.js";
 import { binder, ownTeams } from "./case-access.js";
 import { CaseRuleError, type CaseQueryable } from "./case-support.js";
 
@@ -18,6 +19,15 @@ export function createCaseListStore(pool: Pool): CaseListStore {
         [tenantId]
       );
       return rows;
+    },
+
+    async codes(tenantId) {
+      const { rows } = await pool.query<CodeChoice & { list: CodeList }>(
+        `SELECT list, code, label FROM case_code WHERE tenant_id = $1 AND status = 'ACTIVE' ORDER BY position, label, code`,
+        [tenantId]
+      );
+      const on = (list: CodeList) => rows.filter((row) => row.list === list).map(({ code, label }) => ({ code, label }));
+      return Object.fromEntries(CODE_LISTS.map((list) => [list, on(list)])) as Record<CodeList, CodeChoice[]>;
     },
 
     async branches(principal, tenantId) {
@@ -53,18 +63,30 @@ export interface TypeSettings {
   dueHours: number | null;
   warningHours: number | null;
   pauseAllowed: boolean;
+  secondPersonCloses: boolean;
+  evidenceRequired: boolean;
+  acknowledgementRequired: boolean;
+  acknowledgeHours: number | null;
 }
+
+/** While the institution keeps no list: no policy, and only the rules every case has. */
+const NO_TYPE: TypeSettings = {
+  kind: "STANDARD", restricted: false, dueHours: null, warningHours: null, pauseAllowed: false,
+  secondPersonCloses: false, evidenceRequired: false, acknowledgementRequired: false, acknowledgeHours: null
+};
 
 export async function settingsForType(
   db: CaseQueryable, tenantId: string, code: string
 ): Promise<TypeSettings> {
   const { rows } = await db.query(
-    `SELECT code, kind, restricted, due_hours AS "dueHours", warning_hours AS "warningHours", pause_allowed AS "pauseAllowed"
+    `SELECT code, kind, restricted, due_hours AS "dueHours", warning_hours AS "warningHours", pause_allowed AS "pauseAllowed",
+            second_person_closes AS "secondPersonCloses", evidence_required AS "evidenceRequired",
+            acknowledgement_required AS "acknowledgementRequired", acknowledge_hours AS "acknowledgeHours"
        FROM case_type WHERE tenant_id = $1 AND status = 'ACTIVE'`,
     [tenantId]
   );
   const types = rows as (TypeSettings & { code: string })[];
-  if (types.length === 0) return { kind: "STANDARD", restricted: false, dueHours: null, warningHours: null, pauseAllowed: false };
+  if (types.length === 0) return NO_TYPE;
   const type = types.find((entry) => entry.code === code);
   if (type === undefined) {
     throw new CaseRuleError({ code: "case_type_unknown", message: "Choose a type from your institution's list." });

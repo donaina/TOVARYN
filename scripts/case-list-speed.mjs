@@ -1,5 +1,5 @@
-// How fast the case list, a search by reference and a long history answer with
-// 100,000 made-up cases (W5.2, W5.3).
+// How fast the case list, a search by reference, a long history and the summary answer with
+// 100,000 made-up cases (W5.2 to W5.4).
 //
 //   DATABASE_URL=... node --import tsx scripts/case-list-speed.mjs [--plans]
 //
@@ -72,7 +72,7 @@ try {
   await pool.query(`
     WITH cases AS (
     INSERT INTO case_record (id, tenant_id, case_type, status, priority, summary, assignee_subject, team_id, customer_reference,
-                             opened_by, opened_at, sla_due_at, first_due_at, resolved_at, closed_at, restricted, branch_code, escalated_at)
+                             opened_by, opened_at, sla_due_at, first_due_at, resolved_at, first_resolved_at, closed_at, restricted, branch_code, escalated_at, kind, second_person_closes)
     SELECT gen_random_uuid(), '${T}', CASE WHEN ${spread("type", 5000)} = 0 THEN 'RARE' ELSE 'TYPE_' || ${spread("type", 6)} END, status,
            (ARRAY['LOW','NORMAL','HIGH'])[1 + ${spread("priority", 3)}], 'Made-up case number ' || n || repeat(' with some detail', 10),
            CASE WHEN ${spread("has person", 3)} > 0 THEN 'person-' || 1 + ${spread("person", 200)} END,
@@ -81,15 +81,24 @@ try {
            CASE WHEN ${spread("due", 4)} > 0 THEN opened + interval '5 days' END,
            CASE WHEN ${spread("due", 4)} > 0 THEN opened + interval '5 days' END,
            CASE WHEN status IN ('RESOLVED', 'CLOSED') THEN opened + interval '3 days' END,
+           CASE WHEN status IN ('RESOLVED', 'CLOSED') THEN opened + interval '3 days' END,
            CASE WHEN status = 'CLOSED' THEN opened + interval '4 days' END,
            ${spread("restricted", 100)} = 0, CASE WHEN n <= 200 THEN 'branch-0' ELSE 'branch-' || 1 + ${spread("branch", 20)} END,
-           CASE WHEN ${spread("escalated", 400)} = 0 THEN opened END
+           CASE WHEN ${spread("escalated", 400)} = 0 THEN opened END,
+           CASE WHEN n % 5 = 0 THEN 'COMPLAINT' ELSE 'STANDARD' END, n % 5 = 0
       FROM (SELECT n, timestamptz '2024-01-01' + n * interval '15 minutes' AS opened,
                    CASE WHEN ${spread("open", 10)} > 0 THEN 'CLOSED'
                         ELSE (ARRAY['NEW','ASSIGNED','IN_PROGRESS','RESOLVED'])[1 + ${spread("status", 4)}] END AS status
               FROM generate_series(1, ${CASES}) n) made,
            (SELECT array_agg(id ORDER BY code) AS ids FROM staff_team) t
-    RETURNING id, tenant_id, opened_by, opened_at
+    RETURNING id, tenant_id, opened_by, opened_at, kind
+    ), complaints AS (
+    INSERT INTO case_complaint (tenant_id, case_id, category, channel, received_at, statement, acknowledge_due_at)
+    SELECT tenant_id, id, 'KIND_' || abs(hashtext(id::text)::bigint) % 8, 'PHONE', opened_at, 'Made-up words', opened_at + interval '1 day' FROM cases WHERE kind = 'COMPLAINT'
+    ), contacts AS (
+    INSERT INTO case_contact (id, tenant_id, case_id, kind, method, contacted_at, note, reopen_count, recorded_by, created_at)
+    SELECT gen_random_uuid(), tenant_id, id, k, 'LETTER', opened_at + interval '20 hours', 'Made-up answer', 0, opened_by, opened_at
+      FROM cases, unnest(ARRAY['ACKNOWLEDGEMENT', 'FINAL_ANSWER']) k WHERE kind = 'COMPLAINT'
     ), links AS (
     INSERT INTO case_link (id, tenant_id, case_id, linked_type, reference, added_by, added_at)
     SELECT gen_random_uuid(), tenant_id, id, 'ACCOUNT', 'A-' || abs(hashtext(id::text)::bigint) % 2000, opened_by, opened_at FROM cases
@@ -110,6 +119,10 @@ try {
     console.log(`\n${person}`);
     const reads = Object.entries(LISTS).map(([name, filter]) => [name, async () => (await cases.list(principal, { tenantId: T, limit: 50, cursor: null, ...filter })).cases]);
     reads.push(["a long history", async () => (await cases.listHistory(principal, { tenantId: T, caseId: busy.id, limit: 50, cursor: null }))?.items ?? []]);
+    reads.push(["summary of a year", async () => {
+      const { open, period } = await cases.summary(principal, { tenantId: T, from: "2025-01-01T00:00:00.000Z", to: "2026-01-01T00:00:00.000Z" });
+      return { length: open.total + period.opened };
+    }]);
     for (const [name, read] of reads) {
       const times = [];
       let found = 0;
@@ -120,7 +133,7 @@ try {
       }
       const p95 = times.sort((a, b) => a - b)[Math.ceil(RUNS * 0.95) - 1];
       slowest = Math.max(slowest, p95);
-      console.log(`  ${name.padEnd(26)} ${String(found).padStart(3)} rows  p95 ${p95.toFixed(1).padStart(7)} ms`);
+      console.log(`  ${name.padEnd(26)} ${String(found).padStart(5)} rows  p95 ${p95.toFixed(1).padStart(7)} ms`);
       if (showPlans && p95 > 40) {
         const { rows } = await pool.query(`EXPLAIN (ANALYZE, BUFFERS) ${last[0]}`, last[1]);
         console.log(rows.map((row) => `      ${row["QUERY PLAN"]}`).join("\n"));

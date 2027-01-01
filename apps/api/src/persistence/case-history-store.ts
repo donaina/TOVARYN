@@ -38,12 +38,13 @@ export function createCaseHistoryMethods(pool: Pool): Pick<CaseService, "listHis
       const here = `${bind(caseId)}::uuid`;
       const { rows } = await pool.query<HistoryRow>(
         `SELECT a.id, a.action, a.occurred_at, a.actor_id, a.before_state, a.after_state,
-                coalesce(m.body, CASE WHEN a.action = 'case.task_cancelled' THEN t.cancel_reason END) AS text,
+                coalesce(m.body, k.note, CASE WHEN a.action = 'case.task_cancelled' THEN t.cancel_reason END) AS text,
                 coalesce(t.title, e.title, l.reference, o.summary) AS about
            FROM audit_event a
            LEFT JOIN case_comment m ON m.id = (a.metadata->>'comment_id')::uuid AND m.tenant_id = a.tenant_id AND m.case_id = ${here}
            LEFT JOIN case_evidence e ON e.id = (a.metadata->>'evidence_id')::uuid AND e.tenant_id = a.tenant_id AND e.case_id = ${here}
            LEFT JOIN case_task t ON t.id = (a.metadata->>'task_id')::uuid AND t.tenant_id = a.tenant_id AND t.case_id = ${here}
+           LEFT JOIN case_contact k ON k.id = (a.metadata->>'contact_id')::uuid AND k.tenant_id = a.tenant_id AND k.case_id = ${here}
            LEFT JOIN case_link l ON l.id = (a.metadata->>'link_id')::uuid AND l.tenant_id = a.tenant_id
            LEFT JOIN ${casesFor(principal, tenantId, bind)} o
              ON o.id = CASE WHEN l.case_id = ${here} THEN l.linked_case_id ELSE l.case_id END AND o.visible

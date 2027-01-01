@@ -79,6 +79,7 @@ import {
   validationError,
   versionConflictError
 } from "./errors.js";
+import { CODE, STATEMENT_MAX_LENGTH } from "../domain/case-closing.js";
 import { mountCaseWorkRoutes } from "./case-work-routes.js";
 import { correlationIdOf } from "./correlation.js";
 import { ApiError } from "./errors.js";
@@ -294,7 +295,15 @@ function parseListQuery(req: Request): ParsedList | ErrorDetail[] {
   };
 }
 
-const CREATE_FIELDS = ["case_type", "summary", "priority", "customer_reference", "sla_due_at", "request_id", "branch_code"];
+const CREATE_FIELDS = ["case_type", "summary", "priority", "customer_reference", "sla_due_at", "request_id", "branch_code", "complaint"];
+const COMPLAINT_FIELDS = ["category", "channel", "received_at", "statement"];
+
+const COMPLAINT_RULES: readonly FieldRule[] = [
+  { field: "complaint.category", required: true, type: "string", pattern: CODE },
+  { field: "complaint.channel", required: true, type: "string", pattern: CODE },
+  { field: "complaint.received_at", required: true, type: "string" },
+  { field: "complaint.statement", required: true, type: "string", maxLength: STATEMENT_MAX_LENGTH }
+];
 
 const CREATE_RULES: readonly FieldRule[] = [
   {
@@ -326,7 +335,27 @@ function parseCreateBody(req: Request): CreateCaseRequest | ErrorDetail[] {
   if (source.sla_due_at != null && !isIsoTimestamp(source.sla_due_at as string)) {
     return [{ field: "sla_due_at", code: "invalid_format", message: "sla_due_at must be an ISO-8601 UTC timestamp." }];
   }
+  let complaint: CreateCaseRequest["complaint"];
+  if (source.complaint !== undefined) {
+    const given = source.complaint as Record<string, string>;
+    if (given === null || typeof given !== "object" || Array.isArray(given)) {
+      return [{ field: "complaint", code: "must_be_object", message: "complaint must be an object." }];
+    }
+    const wrong = [
+      ...unknownKeys(given, COMPLAINT_FIELDS).map((e) => ({ ...e, field: `complaint.${e.field}` })),
+      ...validateObject(body, COMPLAINT_RULES)
+    ];
+    if (wrong.length === 0 && !isIsoTimestamp(given.received_at as string)) {
+      wrong.push({ field: "complaint.received_at", code: "invalid_format", message: "received_at must be an ISO-8601 UTC timestamp." });
+    }
+    if (wrong.length > 0) return wrong;
+    complaint = {
+      category: given.category as string, channel: given.channel as string,
+      receivedAt: given.received_at as string, statement: given.statement as string
+    };
+  }
   return {
+    ...(complaint === undefined ? {} : { complaint }),
     caseType: source.case_type as string,
     summary: source.summary as string,
     ...(source.priority === undefined ? {} : { priority: source.priority as CreateCaseRequest["priority"] }),
@@ -347,7 +376,7 @@ type ParsedCommand =
   | { type: "deadline"; dueAt: string; reason: string; expectedVersion: number }
   | { type: "assign"; assigneeSubject: string; expectedVersion: number }
   | { type: "move_branch"; branchCode: string; reason: string; expectedVersion: number }
-  | { type: "transition"; targetStatus: CaseStatus; expectedVersion: number; note?: string };
+  | { type: "transition"; targetStatus: CaseStatus; expectedVersion: number; note?: string; reason?: string; resolutionCategory?: string; noAnswerReason?: string };
 
 const COMMAND_FIELDS: Record<CommandKind, readonly string[]> = {
   assign: ["assignee_subject", "team_id", "expected_version"],
@@ -355,9 +384,9 @@ const COMMAND_FIELDS: Record<CommandKind, readonly string[]> = {
   priority: ["priority", "expected_version"],
   escalate: ["reason", "expected_version"],
   deadline: ["due_at", "reason", "expected_version"],
-  status: ["status", "expected_version", "note"],
-  close: ["expected_version"],
-  reopen: ["expected_version"],
+  status: ["status", "expected_version", "note", "reason", "resolution_category"],
+  close: ["expected_version", "no_answer_reason"],
+  reopen: ["reason", "expected_version"],
   branch: ["branch_code", "reason", "expected_version"]
 };
 
@@ -385,6 +414,14 @@ function parseCommandBody(req: Request, kind: CommandKind): ParsedCommand | Erro
   if (kind === "status") {
     rules.push({ field: "status", required: true, type: "string", oneOf: CASE_STATUSES });
     rules.push({ field: "note", type: "string", maxLength: 2000 });
+    rules.push({ field: "reason", type: "string", maxLength: CASE_REASON_MAX_LENGTH });
+    rules.push({ field: "resolution_category", type: "string", pattern: CODE });
+  }
+  if (kind === "close") {
+    rules.push({ field: "no_answer_reason", type: "string", maxLength: CASE_REASON_MAX_LENGTH });
+  }
+  if (kind === "reopen") {
+    rules.push({ field: "reason", required: true, type: "string", maxLength: CASE_REASON_MAX_LENGTH });
   }
   rules.push({ field: "expected_version", required: true, type: "number" });
 
@@ -446,7 +483,11 @@ function parseCommandBody(req: Request, kind: CommandKind): ParsedCommand | Erro
     type: "transition",
     targetStatus,
     expectedVersion,
-    ...(source.note === undefined ? {} : { note: source.note as string })
+    ...(source.note === undefined ? {} : { note: source.note as string }),
+    // Whether each belongs with this move depends on the case, so the rules decide.
+    ...(source.reason == null ? {} : { reason: (source.reason as string).trim() }),
+    ...(source.resolution_category == null ? {} : { resolutionCategory: source.resolution_category as string }),
+    ...(source.no_answer_reason == null ? {} : { noAnswerReason: (source.no_answer_reason as string).trim() })
   };
 }
 
@@ -626,7 +667,24 @@ export function toWire(view: CaseView, now: string): Record<string, unknown> {
     restricted: s.restricted,
     branch_code: s.branchCode,
     team_id: s.teamId,
-    escalated_at: s.escalatedAt
+    escalated_at: s.escalatedAt,
+    second_person_closes: s.secondPersonCloses,
+    evidence_required: s.evidenceRequired,
+    acknowledgement_required: s.acknowledgementRequired,
+    resolved_by_subject: s.resolvedBySubject,
+    reopen_count: s.reopenCount,
+    ...(view.closingBlockers === undefined ? {} : { closure_blockers: view.closingBlockers }),
+    ...(view.complaint === undefined ? {} : {
+      complaint: view.complaint === null ? null : {
+        category: view.complaint.category,
+        channel: view.complaint.channel,
+        received_at: view.complaint.receivedAt,
+        statement: view.complaint.statement,
+        acknowledge_due_at: view.complaint.acknowledgeDueAt,
+        resolution_category: view.complaint.resolutionCategory,
+        no_answer_reason: view.complaint.noAnswerReason
+      }
+    })
   };
 }
 
@@ -717,6 +775,17 @@ export function toApiError(error: CaseServiceError): ApiError {
       return validationError([{ field: "branch_code", code: "unchanged", message: error.message }]);
     case "reason_required":
       return validationError([{ field: "reason", code: "required", message: error.message }]);
+    case "field_invalid":
+      return validationError([{ field: error.field ?? "body", code: "invalid", message: error.message }]);
+    case "close_blocked": {
+      const blockers = error.blockers ?? [];
+      const onlyPerson = blockers.every((b) => b.code === "SECOND_PERSON_NEEDED");
+      return new ApiError(
+        onlyPerson ? "BANKOS_CASE_SECOND_PERSON" : "BANKOS_CASE_CLOSE_BLOCKED", "conflict", 409, error.message,
+        blockers.map((b) => ({ field: "case", code: b.code, message: b.message }))
+      );
+    }
+    case "not_a_complaint":
     case "case_closed":
       return invalidStateError(error.message);
     case "deadline_fixed":

@@ -469,7 +469,7 @@ test("close and reopen require case.close", async () => {
     const reopen = await fetch(`${casesUrl(base)}/${CASE_ID}/reopen`, {
       method: "POST",
       headers: jsonKeyed(),
-      body: JSON.stringify({ expected_version: 0 })
+      body: JSON.stringify({ expected_version: 0, reason: "Customer disagrees" })
     });
     assert.equal(reopen.status, 200);
   });

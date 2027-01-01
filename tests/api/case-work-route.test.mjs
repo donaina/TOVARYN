@@ -25,7 +25,7 @@ const apply = (state, command, hours) => {
   const done = applyCaseCommand(state, { actor: "m", expectedVersion: state.version, at: at(hours), ...command });
   return done.ok ? done.state : done.error.code;
 };
-const move = (state, targetStatus, hours) => apply(state, { type: "transition", targetStatus, ...(targetStatus === "RESOLVED" ? { note: "Done" } : {}) }, hours);
+const move = (state, targetStatus, hours) => apply(state, { type: "transition", targetStatus, ...(targetStatus === "RESOLVED" ? { note: "Done" } : {}), ...(["RESOLVED", "CLOSED"].includes(state.status) && targetStatus === "IN_PROGRESS" ? { reason: "Again" } : {}) }, hours);
 const extend = (state, due, hours, reason = "Customer agreed") => apply(state, { type: "deadline", dueAt: at(due), reason }, hours);
 
 test("a deadline changes state exactly at its warning time and at the deadline", () => {

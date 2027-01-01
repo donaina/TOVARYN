@@ -33,13 +33,14 @@ Every table has `tenant_id`, and children reference their parent by institution 
 
 **`case_code`**: `tenant_id`, `list` (`COMPLAINT_CATEGORY`, `CHANNEL`,
 `RESOLUTION_CATEGORY`, `CONTACT_METHOD`), `code`, `label`, `position`, `status`. A
-complaint type cannot be used until all four lists have an active entry. Before step 4 the
-database refuses an active complaint type.
+complaint type cannot be active until all four lists have an active entry, and the last entry of a
+list cannot be retired while one is. The database refuses both.
 
 Each column of `case_type` is added by the step that applies it, so no rule can be loaded
 before it is enforced. Step 1 has `code`, `label`, `kind`, `restricted` and `status`; step 2 adds
 `escalation_team_id`, read when a case is escalated rather than copied to it; step 3 adds
-`due_hours`, `warning_hours` and `pause_allowed`.
+`due_hours`, `warning_hours` and `pause_allowed`; step 4 adds the three closing rules and
+`acknowledge_hours`.
 
 **`branch`**: `tenant_id`, `code`, `label`, `status`. The code equals the value used in
 staff profiles. A person's branches stay in the identity provider and are not copied here.
@@ -71,13 +72,13 @@ person, it must be sent back and resolved again.
 
 | Table | Holds | Rule |
 |---|---|---|
-| `case_complaint` | Category, channel, date received, customer's words, acknowledgement deadline, resolution category, reason for no answer | One per complaint. The words and the date received cannot be changed |
-| `case_contact` | `ACKNOWLEDGEMENT` or `FINAL_ANSWER`, method, when, note, recorded by | Append-only |
+| `case_complaint` | Category, channel, date received, customer's words, acknowledgement deadline, resolution category, reason for no answer | One per complaint. What arrived cannot be changed. The last two are cleared when the case is sent back or reopened |
+| `case_contact` | `ACKNOWLEDGEMENT` or `FINAL_ANSWER`, method, when, note, recorded by, and how often the case had been reopened | Append-only |
 | `case_task` | Title, person, due date, required, status, who finished it and when, reason if cancelled | Never deleted |
 | `case_link` | `CASE`, `ACCOUNT` or `TRANSACTION`, reference, added and removed by and when | Removing keeps the row |
 
 `case_comment` gains `purpose`: `COMMENT`, `ESCALATED`, `DEADLINE_MOVED`, `BRANCH_MOVED`,
-`SENT_BACK`, `REOPENED` or `RESOLVED`; existing rows are `COMMENT`. `RESOLVED` keeps how a case
+`SENT_BACK`, `REOPENED`, `RESOLVED` or `NO_ANSWER`; existing rows are `COMMENT`. `RESOLVED` keeps how a case
 was resolved, which reopening clears from the case itself. Requests keep their existing link
 (`operational_request.case_id`).
 
@@ -94,7 +95,8 @@ Cases by branch and status, by team and status, by deadline while open, and by c
 reference; tasks by case, and by person while open; members by person. Checked with
 `scripts/case-list-speed.mjs` on 100,000 made-up cases in step 2: 43 ms at the slowest 95th
 percentile on a development Mac; 63 ms in step 3, with the search by reference and a history of
-2,000 entries included. The reference server is not measured yet.
+2,000 entries included; 331 ms in step 4, which is the summary of a year for someone who sees
+every branch. The reference server is not measured yet.
 
 ## Classification
 

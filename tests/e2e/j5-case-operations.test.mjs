@@ -255,7 +255,7 @@ test("J5: happy flow create -> assign -> in progress -> close -> reopen", async 
         "x-correlation-id": "corr-j5-reopen-1",
         "content-type": "application/json"
       },
-      body: JSON.stringify({ expected_version: 4 })
+      body: JSON.stringify({ expected_version: 4, reason: "Customer disagrees" })
     });
     const reopenText = await reopenRes.text();
     assert.equal(reopenRes.status, 200, reopenText);

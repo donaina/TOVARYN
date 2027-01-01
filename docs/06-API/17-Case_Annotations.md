@@ -130,7 +130,9 @@ a future B27 migration cannot mistake an MVP comment for an external one. The
 database check permits only `INTERNAL` today.
 
 `purpose` is `COMMENT` for one written by hand. `BRANCH_MOVED` is the reason given when the
-case moved to another branch (W5.1).
+case moved to another branch (W5.1). The others are kept the same way and cannot be
+written by hand: `ESCALATED`, `DEADLINE_MOVED`, `RESOLVED`, `SENT_BACK`,
+`REOPENED` and `NO_ANSWER`, which says why a complaint was closed without a final answer.
 
 `body` is 1–4000 characters and must not be blank.
 

@@ -57,6 +57,7 @@ export interface CaseAccess {
   restricted: boolean;
   assigneeSubject: string | null;
   teamId: string | null;
+  reopenCount: number;
   visible: boolean;
 }
 
@@ -70,19 +71,20 @@ export async function readCaseAccess(
   const values: unknown[] = [];
   const bind = binder(values);
   const { rows } = await db.query(
-    `SELECT c.tenant_id, c.status, c.restricted, c.assignee_subject, c.team_id, c.visible
+    `SELECT c.tenant_id, c.status, c.restricted, c.assignee_subject, c.team_id, c.reopen_count, c.visible
        FROM ${casesFor(principal, tenantId, bind)} c
       WHERE c.id = ${bind(caseId)}${lock === "alone" ? " FOR NO KEY UPDATE OF c" : lock ? " FOR SHARE OF c" : ""}`,
     values
   );
   const row = rows[0] as {
-    tenant_id: string; status: string; restricted: boolean; assignee_subject: string | null; team_id: string | null; visible: boolean;
+    tenant_id: string; status: string; restricted: boolean; assignee_subject: string | null; team_id: string | null;
+    reopen_count: number; visible: boolean;
   } | undefined;
   return row === undefined
     ? null
     : {
         tenantId: row.tenant_id, status: row.status as CaseStatus, restricted: row.restricted,
-        assigneeSubject: row.assignee_subject, teamId: row.team_id, visible: row.visible
+        assigneeSubject: row.assignee_subject, teamId: row.team_id, reopenCount: row.reopen_count, visible: row.visible
       };
 }
 

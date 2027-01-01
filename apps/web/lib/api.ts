@@ -690,9 +690,9 @@ export interface CaseEvidenceWire {
 
 export interface CaseActionBodies {
   assign: { assignee_subject: string; expected_version: number };
-  status: { status: string; expected_version: number; note?: string };
+  status: { status: string; expected_version: number; note?: string; reason?: string };
   close: { expected_version: number };
-  reopen: { expected_version: number };
+  reopen: { reason: string; expected_version: number };
   comments: { body: string };
   evidence: ({ document_reference: string } | { document_version_id: string }) & { title: string; note?: string };
 }
@@ -815,6 +815,7 @@ export interface RequestReason {
 export interface CaseTypeChoice {
   code: string;
   label: string;
+  kind: "STANDARD" | "COMPLAINT";
   restricted: boolean;
   /** Null when the type sets no deadline, so one may be typed. */
   due_hours: number | null;

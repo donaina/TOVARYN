@@ -345,10 +345,10 @@ describe("deadlines, tasks, linked records and history (PostgreSQL)", { skip: !h
     await run(officer(), id, { type: "priority", priority: "HIGH" }, 0);
     await run(officer(), id, { type: "transition", targetStatus: "RESOLVED", note: "Refunded" }, 1);
     await run(manager(), id, { type: "transition", targetStatus: "CLOSED" }, 2);
-    await run(manager(), id, { type: "transition", targetStatus: "IN_PROGRESS" }, 3);
+    await run(manager(), id, { type: "transition", targetStatus: "IN_PROGRESS", reason: "Not refunded" }, 3);
     const story = await history(officer(), id);
     assert.deepEqual(story.map((e) => [e.action, e.actorSubject, e.text ?? e.about]), [
-      ["case.reopened", "manager", null], ["case.closed", "manager", null], ["case.resolved", "officer", "Refunded"],
+      ["case.reopened", "manager", "Not refunded"], ["case.closed", "manager", null], ["case.resolved", "officer", "Refunded"],
       ["case.priority_changed", "officer", null], ["case.evidence_added", "officer", "Letter"], ["case.comment_added", "officer", "Called them"],
       ["case.created", "officer", null]
     ]);

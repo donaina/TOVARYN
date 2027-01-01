@@ -39,6 +39,7 @@ exact contract. Changed operations are marked.
 | `listCaseTasks` | GET `.../tasks` | | 200 |
 | `addCaseTask` | POST `.../tasks` | `title`, `assignee_subject`, `due_at`, `required` | 201 |
 | `finishCaseTask` | POST `.../tasks/{taskId}/finish` | `outcome` (`DONE` or `CANCELLED`), `reason` | 200 |
+| `listCaseContacts` | GET `.../contacts` | | 200, oldest first |
 | `recordComplaintContact` | POST `.../contacts` | `kind`, `method`, `contacted_at`, `note` | 201 |
 | `listCaseLinks` | GET `.../links` | | 200 |
 | `addCaseLink` | POST `.../links` | `linked_type`, `reference` | 201 |
@@ -85,4 +86,4 @@ every consumer. No consumer in r1.
 Counted when asked, from the cases the caller can see, never stored: open by status, type,
 branch and team; open by age; late now; opened, resolved, resolved on time and reopened in the
 period; median time to resolve; complaints by category, and acknowledged and answered on
-time. Times are UTC. Older cases without the new dates are counted apart as "not known".
+time. Resolving counts once, the first time. Complaints are those opened in the period. Times are UTC. Older cases without the new dates are counted apart as "not known".

@@ -26,6 +26,15 @@ import { authorize } from "../auth/authorize.js";
 import type { AuthorizationDecision } from "../auth/authorize.js";
 import type { Permission, Principal } from "../auth/model.js";
 import type {
+  CaseContact,
+  CaseSummary,
+  ClosingBlocker,
+  Complaint,
+  NewComplaint,
+  RecordContactRequest,
+  SummaryQuery
+} from "./case-closing.js";
+import type {
   AddCaseLinkRequest,
   AddCaseTaskRequest,
   CaseHistoryEntry,
@@ -158,6 +167,15 @@ export interface CaseState {
   restricted: boolean;
   /** Null for a case opened before the institution had branches. */
   branchCode: string | null;
+  /** Closing rules (W5.4), copied from the case type when opened. */
+  secondPersonCloses: boolean;
+  evidenceRequired: boolean;
+  acknowledgementRequired: boolean;
+  /** Whoever resolved it last. Kept after reopening. */
+  resolvedBySubject: string | null;
+  firstResolvedAt: string | null;
+  firstClosedAt: string | null;
+  reopenCount: number;
   /** Optimistic lock. Every successful command increments this by exactly one. */
   version: number;
 }
@@ -177,6 +195,9 @@ export interface CreateCaseInput {
   kind?: CaseKind;
   restricted?: boolean;
   branchCode?: string | null;
+  secondPersonCloses?: boolean;
+  evidenceRequired?: boolean;
+  acknowledgementRequired?: boolean;
   at: string;
 }
 
@@ -228,6 +249,13 @@ export function createCase(input: CreateCaseInput): CaseState {
     kind: input.kind ?? "STANDARD",
     restricted: input.restricted ?? false,
     branchCode: input.branchCode ?? null,
+    secondPersonCloses: input.secondPersonCloses ?? false,
+    evidenceRequired: input.evidenceRequired ?? false,
+    acknowledgementRequired: input.acknowledgementRequired ?? false,
+    resolvedBySubject: null,
+    firstResolvedAt: null,
+    firstClosedAt: null,
+    reopenCount: 0,
     version: 0
   };
 }
@@ -284,6 +312,12 @@ export interface TransitionCaseCommand {
   at: string;
   /** Required when targetStatus is RESOLVED; ignored otherwise. */
   note?: string;
+  /** Required to send a resolved case back or reopen a closed one, and refused otherwise. */
+  reason?: string;
+  /** Required to resolve a complaint, and refused otherwise. */
+  resolutionCategory?: string;
+  /** Only for closing a complaint that got no final answer. */
+  noAnswerReason?: string;
 }
 
 export const CASE_REASON_MAX_LENGTH = 1000;
@@ -336,11 +370,14 @@ export type CaseErrorCode =
   | "deadline_in_past"
   | "deadline_unchanged"
   | "reason_required"
+  | "field_invalid"
   | "already_closed";
 
 export interface CaseError {
   code: CaseErrorCode;
   message: string;
+  /** The body field at fault, for `field_invalid`. */
+  field?: string;
 }
 
 /**
@@ -379,6 +416,9 @@ export type CaseServiceErrorCode =
   | "link_exists"
   | "link_limit"
   | "link_not_found"
+  // W5.4 complaints and closing
+  | "close_blocked"
+  | "not_a_complaint"
   // B25b annotations (internal comments and evidence references)
   | "case_closed"
   | "comment_body_invalid"
@@ -398,6 +438,10 @@ export type CaseServiceErrorCode =
 export interface CaseServiceError {
   code: CaseServiceErrorCode;
   message: string;
+  /** The body field at fault, for `field_invalid`. */
+  field?: string;
+  /** Every unmet rule, for `close_blocked`. */
+  blockers?: ClosingBlocker[];
 }
 
 export type CaseApplyResult = { ok: true; state: CaseState } | { ok: false; error: CaseError };
@@ -662,6 +706,25 @@ function applyTransition(state: CaseState, command: TransitionCaseCommand): Case
   const target = command.targetStatus;
   const resolving = target === "RESOLVED";
   const closing = target === "CLOSED";
+  const reopening = state.status === "CLOSED";
+  const complaint = state.kind === "COMPLAINT";
+
+  const invalid = (field: string, message: string): CaseApplyResult => ({ ok: false, error: { code: "field_invalid", field, message } });
+  if (reopening || (state.status === "RESOLVED" && !closing)) {
+    if (isBlank(command.reason)) {
+      return { ok: false, error: { code: "reason_required", message: `Say why the case is being ${reopening ? "reopened" : "sent back"}.` } };
+    }
+  } else if (command.reason !== undefined) {
+    return invalid("reason", "A reason is only for sending a case back or reopening it.");
+  }
+  if (resolving && complaint) {
+    if (isBlank(command.resolutionCategory)) return invalid("resolution_category", "Say how the complaint ended.");
+  } else if (command.resolutionCategory !== undefined) {
+    return invalid("resolution_category", "This is only for resolving a complaint.");
+  }
+  if (command.noAnswerReason !== undefined && !(closing && complaint && !isBlank(command.noAnswerReason))) {
+    return invalid("no_answer_reason", "This is only for closing a complaint that got no final answer.");
+  }
 
   return {
     ok: true,
@@ -675,7 +738,12 @@ function applyTransition(state: CaseState, command: TransitionCaseCommand): Case
       // (the migration enforces the same invariant in the database).
       resolvedAt: resolving || closing ? state.resolvedAt ?? command.at : null,
       closedAt: closing ? command.at : null,
-      resolutionNote: resolving ? (command.note as string) : closing ? state.resolutionNote : null
+      resolutionNote: resolving ? (command.note as string) : closing ? state.resolutionNote : null,
+      resolvedBySubject: resolving ? command.actor : state.resolvedBySubject,
+      // For a case resolved before W5.4, the earliest time still known.
+      firstResolvedAt: state.firstResolvedAt ?? state.resolvedAt ?? (resolving ? command.at : null),
+      firstClosedAt: state.firstClosedAt ?? state.closedAt ?? (closing ? command.at : null),
+      reopenCount: state.reopenCount + (reopening ? 1 : 0)
     }
   };
 }
@@ -810,12 +878,18 @@ export interface CreateCaseRequest {
   requestId?: string | null;
   /** Needed only when the caller can work in more than one branch. */
   branchCode?: string | null;
+  /** Required for a complaint type, and refused for any other. */
+  complaint?: NewComplaint;
 }
 
 /** A case plus the derived references the API returns with it. */
 export interface CaseView {
   state: CaseState;
   linkedRequestIds: string[];
+  /** Only when one case is read, not in a list: null unless it is a complaint. */
+  complaint?: Complaint | null;
+  /** Only when one case is read: what stops the reader closing it. */
+  closingBlockers?: ClosingBlocker[];
 }
 
 export interface CaseViewPage {
@@ -907,6 +981,10 @@ export interface CaseService {
   /** Gives back the link that was removed. */
   removeLink(_principal: Principal, _tenantId: string, _caseId: string, _linkId: string, _idempotency?: CaseIdempotency): Promise<CasePartOutcome<{ linkId: string }>>;
   listLinks(_principal: Principal, _query: AnnotationQuery): Promise<CasePart<CaseLink> | null>;
+  // W5.4.
+  recordContact(_principal: Principal, _tenantId: string, _caseId: string, _request: RecordContactRequest, _idempotency?: CaseIdempotency): Promise<CasePartOutcome<CaseContact>>;
+  listContacts(_principal: Principal, _query: AnnotationQuery): Promise<CasePart<CaseContact> | null>;
+  summary(_principal: Principal, _query: SummaryQuery): Promise<CaseSummary>;
   /** Newest first. */
   listHistory(_principal: Principal, _query: AnnotationQuery): Promise<CasePart<CaseHistoryEntry> | null>;
 }

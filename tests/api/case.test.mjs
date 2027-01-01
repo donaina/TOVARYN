@@ -208,7 +208,8 @@ test("reopening clears the closure times but the audit trail keeps the history",
     actor: "staff-1",
     targetStatus: "IN_PROGRESS",
     expectedVersion: 2,
-    at: "2026-10-21T10:00:00.000Z"
+    at: "2026-10-21T10:00:00.000Z",
+    reason: "Customer disagrees."
   });
 
   assert.equal(reopened.ok, true);

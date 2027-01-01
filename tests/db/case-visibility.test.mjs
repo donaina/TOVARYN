@@ -222,7 +222,7 @@ describe("who can see a case (PostgreSQL)", { skip: !hasDatabase }, () => {
     for (const caseType of ["ANYTHING", "OLD_TYPE"]) assert.equal(code(await open(officer(), { caseType })), "case_type_unknown");
     assert.deepEqual((await lists.caseTypes(T)).map((t) => t.code), ["ACCOUNT_QUERY"]);
     assert.deepEqual(await lists.caseTypes(OTHER), []);
-    await assert.rejects(pool.query(`INSERT INTO case_type (tenant_id, code, label, kind) VALUES ($1, 'COMPLAINT', 'Complaint', 'COMPLAINT')`, [T]), /case_type_complaint_not_ready/);
+    await assert.rejects(pool.query(`INSERT INTO case_type (tenant_id, code, label, kind) VALUES ($1, 'COMPLAINT', 'Complaint', 'COMPLAINT')`, [T]), /load complaint categories/);
     await pool.query(`INSERT INTO case_type (tenant_id, code, label, kind) VALUES ($1, 'FORGOT', 'Forgot', 'STANDARD')`, [T]);
     assert.equal((await pool.query(`SELECT restricted FROM case_type WHERE code = 'FORGOT'`)).rows[0].restricted, true);
   });

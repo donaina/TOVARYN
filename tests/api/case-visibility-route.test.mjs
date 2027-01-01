@@ -12,6 +12,7 @@ const quiet = { info() {}, warn() {}, error() {} };
 async function serve({ permissions = ["case.view", "case.create", "case.assign"], ...service }, run) {
   const verifier = verifierFor(permissions);
   const store = {
+    codes: async () => ({ CHANNEL: [{ code: "PHONE", label: "Phone" }] }),
     caseTypes: async () => [{ code: "FRAUD", label: "Fraud", kind: "STANDARD", restricted: true }],
     branches: async (who) => [{ code: "north", label: `North for ${who.subject}`, mine: true }]
   };
@@ -88,7 +89,8 @@ test("reads are asked for as the signed-in person, and can be narrowed to a bran
 
 test("the lists need case.view in the same institution", async () => {
   await serve({}, async (call) => {
-    assert.equal((await call("/case-types")).body.items[0].restricted, true);
+    const { body } = await call("/case-types");
+    assert.deepEqual([body.items[0].restricted, body.codes.CHANNEL[0].label], [true, "Phone"]);
     assert.equal((await call("/branches")).body.items[0].label, `North for ${SESSION.subject}`);
     assert.equal((await call("/branches", undefined, "99999999-9999-9999-9999-999999999999")).status, 403);
   });

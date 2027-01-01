@@ -116,12 +116,14 @@ export const HISTORY_ACTIONS = [
   "case.task_done",
   "case.task_cancelled",
   "case.link_added",
-  "case.link_removed"
+  "case.link_removed",
+  "case.acknowledgement_recorded",
+  "case.final_answer_recorded"
 ] as const;
 export type HistoryAction = (typeof HISTORY_ACTIONS)[number];
 
 /** The recorded facts a reader may be shown. Unknown ones are left out, not passed through. */
-export const HISTORY_FACTS = ["status", "assignee_subject", "team_id", "priority", "branch_code", "sla_due_at"] as const;
+export const HISTORY_FACTS = ["status", "assignee_subject", "team_id", "priority", "branch_code", "sla_due_at", "resolution_category"] as const;
 export type HistoryFacts = Partial<Record<(typeof HISTORY_FACTS)[number], string | null>>;
 
 export interface CaseHistoryEntry {
