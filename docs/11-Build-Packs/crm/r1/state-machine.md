@@ -15,6 +15,7 @@ last_updated: 2027-01-01
 
 `RECORDED` to `WITHDRAWN`, final.
 
+- Writing a note does not make the writer's branch the one that looks after the customer.
 - Neither can be edited; the database refuses. A correction is another entry.
 - **Withdrawing** needs a reason. The text disappears for everyone except holders of
   `crm.view_restricted` who can reach it. Others see "A note was withdrawn", with no text or

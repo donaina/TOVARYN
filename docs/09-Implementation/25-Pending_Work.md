@@ -98,8 +98,14 @@ deployed but switched off: on 2026-12-31 the server missed the capacity gate, be
 grew by more than allowed. It needs a larger server, or the owner's decision on the limit.
 Results and steps: `ops/runbooks/document-storage.md`.
 
-CRM is next. The owner accepted its [design](../11-Build-Packs/crm/r1/README.md) on 2027-01-01,
-for made-up data. Nothing is built; there are five steps.
+CRM is being built. The owner accepted its [design](../11-Build-Packs/crm/r1/README.md) on
+2027-01-01, for made-up data. The five steps:
+
+1. Built (#221), not deployed, no screens: the customer record, notes, and recording who opens a customer.
+2. Next: relationship managers, "My customers", and the page when the core banking system is down.
+3. Contacts, planned contacts and the timeline.
+4. Leads, opportunities and the summary.
+5. Screens, and made-up lists for the synthetic server.
 
 33 modules are planned; 10 have a first working version. The partner portal and
 customer app screens have not been started. Order and gates are in

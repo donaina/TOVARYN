@@ -15,6 +15,7 @@ import type { DocumentsConfig } from "./documents-config.js";
 import { queryAuditEvents, recordAuditEvent } from "./persistence/audit-store.js";
 import { createCaseListStore } from "./persistence/case-list-store.js";
 import { createCaseService } from "./persistence/case-store.js";
+import { createCrmService } from "./persistence/crm-store.js";
 import { createDocumentAccess } from "./persistence/document-access.js";
 import { createDocumentService } from "./persistence/document-service.js";
 import { createNotificationService } from "./persistence/notification-store.js";
@@ -52,9 +53,10 @@ export function buildAppOptions(input: {
     }
   };
 
+  const customerInCore = customerLookup(cbaAdapter);
   const commands = createRequestCommandService(pool);
   const requestReads = createRequestReadStore(pool);
-  const documentAccess = documents === undefined ? undefined : createDocumentAccess(pool, customerLookup(cbaAdapter));
+  const documentAccess = documents === undefined ? undefined : createDocumentAccess(pool, async (tenantId, customerId) => (await customerInCore(tenantId, customerId)) !== null);
   const caseService = createCaseService(pool, documentAccess);
 
   options.audit = {
@@ -75,6 +77,18 @@ export function buildAppOptions(input: {
   options.requestReasons = { verifier, store: createRequestReasonStore(pool) };
   options.caseLists = { verifier, store: createCaseListStore(pool) };
   options.metrics = { verifier, pool };
+  if (cbaAdapter !== undefined) {
+    options.customers = { verifier, cbaAdapter, record: (event) => recordAuditEvent(pool, event) };
+    options.crm = {
+      verifier,
+      service: createCrmService({
+        pool,
+        sourceSystem: cbaAdapter.descriptor.adapterId,
+        // Another spelling of the number, such as leading zeros, would start a second record.
+        customerExists: async (tenantId, customerId) => (await customerInCore(tenantId, customerId)) === customerId
+      })
+    };
+  }
   if (documents !== undefined && documentAccess !== undefined) {
     options.documents = {
       verifier,
@@ -84,16 +98,18 @@ export function buildAppOptions(input: {
   return options;
 }
 
-/** Says no only when the core banking system says no; any other failure is an error. */
-function customerLookup(cbaAdapter: CbaAdapter | undefined): (_tenantId: string, _customerId: string) => Promise<boolean> {
+/**
+ * The number the core banking system gives the customer, or null when it says there is
+ * no such customer. Any other failure is an error, never a "no".
+ */
+function customerLookup(cbaAdapter: CbaAdapter | undefined): (_tenantId: string, _customerId: string) => Promise<string | null> {
   return async (tenantId, customerId) => {
     if (cbaAdapter === undefined) throw dependencyFailureError();
     try {
-      await cbaAdapter.readCustomer({ tenantId, customerId });
-      return true;
+      return (await cbaAdapter.readCustomer({ tenantId, customerId })).id;
     } catch (error) {
       const type = (error as { type?: unknown } | null)?.type;
-      if (type === "not_found" || type === "validation") return false;
+      if (type === "not_found" || type === "validation") return null;
       throw dependencyFailureError();
     }
   };

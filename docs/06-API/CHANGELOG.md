@@ -1,5 +1,23 @@
 # TOVARYN API Changelog
 
+## mvp-read-and-status 0.22.0-draft — 2027-01-01
+
+CRM, step 1: the customer record and notes (issue #221).
+
+Added:
+
+- `GET /crm-codes`; `GET .../customers/{customerId}/relationship`; `GET` and `POST .../notes`;
+  `POST /crm-notes/{noteId}/open` and `/withdraw`. See `20-Customer_Relationships.md`.
+- Permissions `crm.view`, `crm.record`, `crm.assign`, `crm.view_restricted` and
+  `crm.all_branches`. **Whoever has the role `staff.all_branches` gains the last one.**
+- Errors `BANKOS_CRM_CODE_UNKNOWN`, `_BRANCH_REQUIRED`, `_BRANCH_NOT_ALLOWED`,
+  `_CUSTOMER_UNKNOWN`, `_CUSTOMER_UNCHECKED`, `_NOTE_NOT_FOUND` and `_ALREADY_FINAL`.
+
+Changed:
+
+- `GET /customers/{customerId}` records each opening, refused and failed ones too. It answers
+  503 when it cannot, and 400 for something that is not a customer number. Its shape is unchanged.
+
 ## mvp-read-and-status 0.21.0-draft — 2027-01-01
 
 Cases, step 4: complaints, closing rules and the summary (issue #211).

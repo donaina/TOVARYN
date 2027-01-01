@@ -11,7 +11,9 @@
 
 import type { Express, Request, RequestHandler } from "express";
 
-import { principalOf, protect } from "../auth/middleware.js";
+import { authenticate, principalOf, protect } from "../auth/middleware.js";
+import { authorize } from "../auth/authorize.js";
+import type { Principal } from "../auth/model.js";
 import type { TokenVerifier } from "../auth/verify.js";
 import type { CbaAdapter } from "@tovaryn/contracts";
 import {
@@ -20,6 +22,9 @@ import {
   customerDetailToWire,
   accountSummaryToWire
 } from "../domain/customer.js";
+import { actorTypeForIdentityKind, type AuditEventInput, type AuditOutcome } from "../domain/audit.js";
+import { CUSTOMER_NUMBER } from "../domain/crm.js";
+import { correlationIdOf } from "./correlation.js";
 import {
   ApiError,
   dependencyFailureError,
@@ -34,6 +39,11 @@ import {
 export interface CustomerRoutesOptions {
   verifier: TokenVerifier;
   cbaAdapter: CbaAdapter;
+  /**
+   * Puts on record who opened a customer, before they are shown. Without a database
+   * there is nowhere to record it, so no customer can be opened.
+   */
+  record?: (_event: AuditEventInput) => Promise<unknown>;
   /** Wired to the shared authorization-denial counter (B28). */
   onAuthDenied?: (_reason: string) => void;
 }
@@ -179,45 +189,57 @@ export function mountCustomerRoutes(app: Express, options: CustomerRoutesOptions
     })().catch(next);
   };
 
+  /** Each opening, refused and failed ones too. Throws when it cannot be recorded. */
+  async function recordOpening(
+    principal: Principal, tenantId: string, customerId: string, outcome: AuditOutcome, result: string, correlationId: string | null
+  ): Promise<void> {
+    try {
+      if (options.record === undefined) throw new Error("no audit trail is configured");
+      await options.record({
+        scope: "TENANT", tenantId, eventType: "DATA_ACCESS", action: "customer.opened", outcome,
+        actor: { type: actorTypeForIdentityKind(principal.kind), id: principal.subject },
+        resourceType: "CUSTOMER", resourceId: customerId, sourceModule: "tovaryn-api", correlationId, metadata: { result }
+      });
+    } catch {
+      throw dependencyFailureError();
+    }
+  }
+
+  // Checks the permission itself, because a refusal is recorded against the customer.
   const readCustomer: RequestHandler = (req, res, next) => {
     void (async () => {
-      const customerId = req.params.customerId;
-      if (typeof customerId !== "string" || customerId === "") {
-        next(
-          validationError([
-            {
-              field: "customerId",
-              code: "invalid_format",
-              message: "customerId is required."
-            }
-          ])
-        );
-        return;
-      }
-
       const principal = principalOf(res);
-      if (principal === null) {
-        next(new Error("customer route reached without a principal"));
-        return;
+      if (principal === null) throw new Error("customer route reached without a principal");
+      const customerId = req.params.customerId;
+      if (typeof customerId !== "string" || !CUSTOMER_NUMBER.test(customerId)) {
+        throw validationError([{ field: "customerId", code: "invalid_format", message: "customerId is not a customer number." }]);
       }
-      if (principal.tenantId === null) {
-        next(tenantContextRequiredError());
-        return;
+      const allowed = authorize(principal, { permission: "customer.read" }).allowed;
+      const { tenantId } = principal;
+      const correlationId = correlationIdOf(res) ?? null;
+      if (!allowed) {
+        onAuthDenied?.("permission:customer.read");
+        if (tenantId !== null) await recordOpening(principal, tenantId, customerId, "DENIED", "missing_permission", correlationId);
+        throw permissionDeniedError("customer.read");
       }
+      if (tenantId === null) throw tenantContextRequiredError();
 
+      let detail;
       try {
-        const detail = await cbaAdapter.readCustomer({
-          tenantId: principal.tenantId,
-          customerId
-        });
-        if (detail === null) {
-          next(notFoundError());
-          return;
-        }
-        res.json(customerDetailToWire(detail));
-      } catch (err) {
-        handleCbaError(err, next);
+        detail = await cbaAdapter.readCustomer({ tenantId, customerId });
+      } catch (error) {
+        const result = (error as { type?: unknown } | null)?.type === "not_found" ? "not_found" : "not_read";
+        await recordOpening(principal, tenantId, customerId, "FAILED", result, correlationId);
+        handleCbaError(error, next);
+        return;
       }
+      if (detail === null) {
+        await recordOpening(principal, tenantId, customerId, "FAILED", "not_found", correlationId);
+        throw notFoundError();
+      }
+      // The core also finds a customer by "042"; the record names who was shown.
+      await recordOpening(principal, tenantId, detail.id, "SUCCEEDED", "shown", correlationId);
+      res.json(customerDetailToWire(detail));
     })().catch(next);
   };
 
@@ -268,7 +290,7 @@ export function mountCustomerRoutes(app: Express, options: CustomerRoutesOptions
   );
   app.get(
     "/api/v1/customers/:customerId",
-    ...protect(verifier, "customer.read"),
+    authenticate(verifier),
     readCustomer
   );
   app.get(

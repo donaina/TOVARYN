@@ -27,6 +27,8 @@ const ABOUT: Record<string, { label: string; href?: string; needs?: string }> = 
   OPERATIONAL_REQUEST: { label: "Request", href: "/operational-requests/", needs: "request.view" },
   CASE: { label: "Case", href: "/cases/", needs: "case.view" },
   DOCUMENT: { label: "Document", href: "/documents/", needs: "document.view" },
+  CUSTOMER: { label: "Customer", href: "/customers/", needs: "customer.read" },
+  CRM_NOTE: { label: "Note about a customer" },
   OPERATION: { label: "Change sent to the core banking system" },
   NOTIFICATION: { label: "Notification" },
   AUDIT_LOG: { label: "Audit trail" }

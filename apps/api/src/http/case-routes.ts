@@ -552,7 +552,9 @@ interface ParsedAnnotationQuery {
   cursor: AnnotationCursor | null;
 }
 
-export function parseAnnotationQuery(req: Request): ParsedAnnotationQuery | ErrorDetail[] {
+export function parseAnnotationQuery(
+  req: Request, limits = { standard: ANNOTATION_PAGE_LIMIT_DEFAULT, max: ANNOTATION_PAGE_LIMIT_MAX }
+): ParsedAnnotationQuery | ErrorDetail[] {
   const details: ErrorDetail[] = [];
   const source = req.query as Record<string, unknown>;
 
@@ -567,17 +569,17 @@ export function parseAnnotationQuery(req: Request): ParsedAnnotationQuery | Erro
   }
 
   const limitRaw = singleValue(source, "limit", details);
-  let limit = ANNOTATION_PAGE_LIMIT_DEFAULT;
+  let limit = limits.standard;
   if (limitRaw !== undefined) {
     if (!/^\d{1,4}$/.test(limitRaw)) {
       details.push({ field: "limit", code: "invalid", message: "limit must be an integer." });
     } else {
       limit = Number(limitRaw);
-      if (limit < 1 || limit > ANNOTATION_PAGE_LIMIT_MAX) {
+      if (limit < 1 || limit > limits.max) {
         details.push({
           field: "limit",
           code: "out_of_range",
-          message: `limit must be between 1 and ${ANNOTATION_PAGE_LIMIT_MAX}.`
+          message: `limit must be between 1 and ${limits.max}.`
         });
       }
     }
