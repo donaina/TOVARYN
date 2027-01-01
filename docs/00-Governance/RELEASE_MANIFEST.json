@@ -1653,7 +1653,7 @@
     },
     {
       "path": "docs/09-Implementation/25-Pending_Work.md",
-      "sha256": "1c4e9d874ae34170a0e2ad7b1424f5885c03b0f89cc8a8c2e3cf40289a7d7e80"
+      "sha256": "04aa3e9982df840c43dd7046d316e504a2193805836dac7625992325c836df3c"
     },
     {
       "path": "docs/09-Implementation/CHANGELOG.md",
@@ -1758,6 +1758,30 @@
     {
       "path": "docs/11-Build-Packs/case-management/r1/state-machine.md",
       "sha256": "594aeabb9a5a7f2e58bca3ea6cd37c50cf714b088b63b992552a7c5d26031cda"
+    },
+    {
+      "path": "docs/11-Build-Packs/crm/r1/README.md",
+      "sha256": "c36ea46e33654825f5617950d59849ac7c06b947bc18f6c837128901dfb2ba0d"
+    },
+    {
+      "path": "docs/11-Build-Packs/crm/r1/data.md",
+      "sha256": "351126dccb09a53b7b6466df9594f35637f20a217bd1bbbc54213a35e90ea6b1"
+    },
+    {
+      "path": "docs/11-Build-Packs/crm/r1/integrations.md",
+      "sha256": "c0bd5d87c9f1b57be7a45177a78e99dd93ccb7b66fa0a10e31cd8fff2def7a47"
+    },
+    {
+      "path": "docs/11-Build-Packs/crm/r1/permissions.md",
+      "sha256": "23961f3b080c12fa4fecd4dfc3c8d1d8e8d40a7e1440edc3623f8af0450ef1ba"
+    },
+    {
+      "path": "docs/11-Build-Packs/crm/r1/security-and-operations.md",
+      "sha256": "215ff3b6d82da32ac92508b4a5e13144a7437e97bb815fc9180dabc2c8807a0d"
+    },
+    {
+      "path": "docs/11-Build-Packs/crm/r1/state-machine.md",
+      "sha256": "c13570342dbd684b4b2fd5c9cad035b4aeb1fd5fb0e6c8b08dc9b4509100d193"
     },
     {
       "path": "docs/11-Build-Packs/document-management/r1/README.md",
