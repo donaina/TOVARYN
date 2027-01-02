@@ -1,5 +1,15 @@
 # TOVARYN Database Changelog
 
+## 0028_crm_contacts_timeline — 2027-01-02
+
+Issue #225. Additive: `crm_contact` and `crm_planned_contact`, the list `CONTACT_METHOD`, and an index on
+`operational_request` by customer and time. All start empty. What was said cannot change, a contact is
+withdrawn once, and a planned contact that has ended is final. Nothing can be deleted.
+
+Creating the index blocks new requests while it runs; on a large table, plan for that.
+
+Going back a release is safe: the previous one does not show these records.
+
 ## 0027_crm_relationship_manager — 2027-01-01
 
 Issue #223. Additive: `crm_assignment`, and on `crm_customer` the relationship manager and a dated

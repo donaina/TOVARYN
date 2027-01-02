@@ -36,7 +36,7 @@ retention_policy retention_policy_version retention_hold external_link
 branch case_type staff_team staff_team_member
 case_task case_link
 case_code case_complaint case_contact
-crm_assignment crm_code crm_customer crm_note"
+crm_assignment crm_code crm_contact crm_customer crm_note crm_planned_contact"
 
 # ── Helpers ───────────────────────────────────────────────────────────────
 

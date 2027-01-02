@@ -107,6 +107,8 @@ const APPEND_ONLY_TABLES = [
   "case_contact",
   "crm_code",
   "crm_assignment",
+  "crm_contact",
+  "crm_planned_contact",
   "crm_customer",
   "crm_note",
   "case_comment",

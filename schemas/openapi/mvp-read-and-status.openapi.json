@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "TOVARYN MVP Read and Status API",
-    "version": "0.23.0-draft",
+    "version": "0.24.0-draft",
     "description": "Proposed contracts for authorized customer/account enquiry, operation status, and the reference pilot customer phone-change request with maker-checker approval, rejection and withdrawal, plus the request/approval queue (B04a). Adds onboarding (client creation) and savings application contracts (B04) following the same maker-checker pattern, grounded in deployed-version core-banking contract probes (B03). The audit-evidence query implemented by B12, the minimal case lifecycle implemented by B25a, and the internal comments and append-only evidence references implemented by B25b are also described. The customer, account, phone-change, onboarding and savings application endpoints are not implemented and require institution policy and adapter verification; the audit query and the case endpoints are implemented against TOVARYN-owned storage."
   },
   "tags": [
@@ -10712,6 +10712,1130 @@
           }
         }
       }
+    },
+    "/api/v1/tenants/{tenantId}/customers/{customerId}/contacts": {
+      "get": {
+        "tags": [
+          "Relationships"
+        ],
+        "operationId": "listContacts",
+        "summary": "Contacts with a customer that the caller can see",
+        "description": "By when they happened, newest first. Those of branches the caller does not reach are left out and not counted. Needs crm.view and customer.read.",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "customerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._:-]{1,100}$"
+            },
+            "description": "The core banking system's customer number."
+          },
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Opaque cursor from page.next_cursor."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A bounded page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrmContactPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid customer number, page size or cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing permission, or the tenant does not match the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Relationships"
+        ],
+        "operationId": "recordContact",
+        "summary": "Record a contact that has happened",
+        "description": "TOVARYN sends nothing: this is what staff say happened. Needs crm.record, crm.view and customer.read. The first record about a customer is made only once the core banking system confirms the number. A contact cannot be changed afterwards.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 255
+            },
+            "description": "Client-generated key scoped to tenant, authenticated client, operation and payload fingerprint. A same-key replay has no second effect; a changed payload conflicts."
+          },
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "customerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._:-]{1,100}$"
+            },
+            "description": "The core banking system's customer number."
+          },
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CrmContactCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The same contact on an idempotent replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrmContact"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The new contact",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrmContact"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body or Idempotency-Key, BANKOS_CRM_CODE_UNKNOWN, or BANKOS_CRM_BRANCH_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing permission, another institution, or BANKOS_CRM_BRANCH_NOT_ALLOWED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "BANKOS_CRM_CUSTOMER_UNKNOWN: the core banking system has no such customer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The Idempotency-Key was reused for a different payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "BANKOS_CRM_CUSTOMER_UNCHECKED: the core banking system did not answer and nothing was saved; or a dependency failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tenants/{tenantId}/crm-contacts/{contactId}/withdraw": {
+      "post": {
+        "tags": [
+          "Relationships"
+        ],
+        "operationId": "withdrawContact",
+        "summary": "Withdraw a contact",
+        "description": "Its author with crm.record, or a holder of crm.assign. Final. The row is kept, and only holders of crm.view_restricted can still read what was said.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 255
+            },
+            "description": "Client-generated key scoped to tenant, authenticated client, operation and payload fingerprint. A same-key replay has no second effect; a changed payload conflicts."
+          },
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "contactId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CrmNoteWithdraw"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Withdrawn, or the same result on an idempotent replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrmNoteWithdrawn"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body or Idempotency-Key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing permission, or the tenant does not match the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "BANKOS_CRM_CONTACT_NOT_FOUND: missing, or not visible to the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "BANKOS_CRM_ALREADY_FINAL, or the Idempotency-Key was reused for a different payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tenants/{tenantId}/customers/{customerId}/planned-contacts": {
+      "post": {
+        "tags": [
+          "Relationships"
+        ],
+        "operationId": "planContact",
+        "summary": "Plan a contact with a customer",
+        "description": "Says who will contact the customer, when and why. Sends no reminder or invitation. Needs crm.record, crm.view and customer.read. At most 50 may be open for one customer.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 255
+            },
+            "description": "Client-generated key scoped to tenant, authenticated client, operation and payload fingerprint. A same-key replay has no second effect; a changed payload conflicts."
+          },
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "customerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._:-]{1,100}$"
+            },
+            "description": "The core banking system's customer number."
+          },
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlannedContactCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The same planned contact on an idempotent replay",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannedContact"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The new planned contact",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannedContact"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body or Idempotency-Key, BANKOS_CRM_CODE_UNKNOWN, or BANKOS_CRM_BRANCH_REQUIRED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing permission, another institution, or BANKOS_CRM_BRANCH_NOT_ALLOWED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "BANKOS_CRM_CUSTOMER_UNKNOWN: the core banking system has no such customer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "BANKOS_CRM_PLAN_LIMIT, or the Idempotency-Key was reused for a different payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "BANKOS_CRM_CUSTOMER_UNCHECKED: the core banking system did not answer and nothing was saved; or a dependency failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tenants/{tenantId}/planned-contacts": {
+      "get": {
+        "tags": [
+          "Relationships"
+        ],
+        "operationId": "listPlannedContacts",
+        "summary": "Planned contacts that the caller can see",
+        "description": "By time, earliest first. Those of branches the caller does not reach are left out, also when the caller is the one who should make them. Needs crm.view and customer.read.",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "name": "mine",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "description": "Only those the caller should make."
+          },
+          {
+            "name": "customer_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._:-]{1,100}$"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/PlannedContactStatus"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Included."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Not included. Later than from."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Opaque cursor from page.next_cursor."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A bounded page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannedContactPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filter, page size or cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing permission, or the tenant does not match the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tenants/{tenantId}/planned-contacts/{plannedContactId}/change": {
+      "post": {
+        "tags": [
+          "Relationships"
+        ],
+        "operationId": "changePlannedContact",
+        "summary": "Move a planned contact, or give it to someone else",
+        "description": "Anyone with crm.record who can see it. It stays planned. Its method, purpose and place cannot change: cancel it and plan another.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 255
+            },
+            "description": "Client-generated key scoped to tenant, authenticated client, operation and payload fingerprint. A same-key replay has no second effect; a changed payload conflicts."
+          },
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "plannedContactId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlannedContactChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "As it now is",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannedContact"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body or Idempotency-Key, a time that has passed, or nothing to change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing permission, or the tenant does not match the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "BANKOS_CRM_CONTACT_NOT_FOUND: missing, or not visible to the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The version is not the current one, BANKOS_CRM_ALREADY_FINAL, or the Idempotency-Key was reused for a different payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tenants/{tenantId}/planned-contacts/{plannedContactId}/finish": {
+      "post": {
+        "tags": [
+          "Relationships"
+        ],
+        "operationId": "finishPlannedContact",
+        "summary": "Say how a planned contact ended",
+        "description": "Anyone with crm.record who can see it. Final. DONE records the contact in the same step, with the plan's method and branch.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 255
+            },
+            "description": "Client-generated key scoped to tenant, authenticated client, operation and payload fingerprint. A same-key replay has no second effect; a changed payload conflicts."
+          },
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "plannedContactId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlannedContactFinish"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "As it now is, with contact_id when done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannedContact"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body or Idempotency-Key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing permission, or the tenant does not match the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "BANKOS_CRM_CONTACT_NOT_FOUND: missing, or not visible to the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The version is not the current one, BANKOS_CRM_ALREADY_FINAL, or the Idempotency-Key was reused for a different payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tenants/{tenantId}/customers/{customerId}/timeline": {
+      "get": {
+        "tags": [
+          "Relationships"
+        ],
+        "operationId": "listCustomerTimeline",
+        "summary": "Everything that happened with a customer that the caller can see",
+        "description": "Newest first. Each part follows its own module's rule, and what that hides is left out and not counted: cases also need case.view, requests request.view, and documents document.view. A restricted note has no text here. Messages and account transactions are not included. Needs crm.view and customer.read.",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "customerId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._:-]{1,100}$"
+            },
+            "description": "The core banking system's customer number."
+          },
+          {
+            "$ref": "#/components/parameters/CorrelationId"
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/TimelineType"
+            }
+          },
+          {
+            "name": "actor_subject",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "description": "Who did it."
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Included."
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "Not included. Later than from."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Opaque cursor from page.next_cursor."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A bounded page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelinePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid customer number, filter, page size or cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing permission, or the tenant does not match the caller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Standard TOVARYN error envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -15785,10 +16909,17 @@
             "type": "object",
             "additionalProperties": false,
             "required": [
-              "NOTE_CATEGORY"
+              "NOTE_CATEGORY",
+              "CONTACT_METHOD"
             ],
             "properties": {
               "NOTE_CATEGORY": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/CrmCode"
+                }
+              },
+              "CONTACT_METHOD": {
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/CrmCode"
@@ -16139,6 +17270,662 @@
           "withdrawn_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "CrmContactDirection": {
+        "type": "string",
+        "enum": [
+          "INCOMING",
+          "OUTGOING"
+        ],
+        "description": "INCOMING when the customer made contact."
+      },
+      "CrmContact": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "customer_id",
+          "method",
+          "direction",
+          "contacted_at",
+          "text",
+          "branch_code",
+          "author_subject",
+          "created_at",
+          "withdrawn_by_subject",
+          "withdrawn_at",
+          "withdraw_reason"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "customer_id": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "direction": {
+            "$ref": "#/components/schemas/CrmContactDirection"
+          },
+          "contacted_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null, with the reason, when the contact is withdrawn and the caller may not read it."
+          },
+          "branch_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "author_subject": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "withdrawn_by_subject": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "withdrawn_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "withdraw_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "CrmContactPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "data",
+          "page"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CrmContact"
+            }
+          },
+          "page": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "limit",
+              "next_cursor",
+              "has_more"
+            ],
+            "properties": {
+              "limit": {
+                "type": "integer"
+              },
+              "next_cursor": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "has_more": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      },
+      "CrmContactCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "method",
+          "direction",
+          "contacted_at",
+          "text"
+        ],
+        "properties": {
+          "method": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{1,63}$",
+            "description": "An active CONTACT_METHOD."
+          },
+          "direction": {
+            "$ref": "#/components/schemas/CrmContactDirection"
+          },
+          "contacted_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Not in the future."
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "branch_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 100,
+            "description": "Required when the caller has several branches."
+          }
+        }
+      },
+      "PlannedContactStatus": {
+        "type": "string",
+        "enum": [
+          "PLANNED",
+          "DONE",
+          "MISSED",
+          "CANCELLED"
+        ]
+      },
+      "PlannedContact": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "customer_id",
+          "customer_name",
+          "assignee_subject",
+          "due_at",
+          "method",
+          "purpose",
+          "place",
+          "branch_code",
+          "planned_by_subject",
+          "created_at",
+          "status",
+          "late",
+          "finished_by_subject",
+          "finished_at",
+          "cancel_reason",
+          "contact_id",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "customer_id": {
+            "type": "string"
+          },
+          "customer_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The copy of the name. It may be out of date."
+          },
+          "assignee_subject": {
+            "type": "string",
+            "description": "Who should make the contact."
+          },
+          "due_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "method": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "place": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "branch_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "planned_by_subject": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PlannedContactStatus"
+          },
+          "late": {
+            "type": "boolean",
+            "description": "Still planned, and its time has passed."
+          },
+          "finished_by_subject": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "cancel_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "contact_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The contact it became, when done."
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "PlannedContactPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "data",
+          "page"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlannedContact"
+            }
+          },
+          "page": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "limit",
+              "next_cursor",
+              "has_more"
+            ],
+            "properties": {
+              "limit": {
+                "type": "integer"
+              },
+              "next_cursor": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "has_more": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      },
+      "PlannedContactCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "assignee_subject",
+          "due_at",
+          "method",
+          "purpose"
+        ],
+        "properties": {
+          "assignee_subject": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "description": "An active staff member. TOVARYN cannot tell whether their profile has the branch; without it they will not see the planned contact."
+          },
+          "due_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "In the future."
+          },
+          "method": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{1,63}$",
+            "description": "An active CONTACT_METHOD."
+          },
+          "purpose": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "place": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "branch_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 100,
+            "description": "Required when the caller has several branches."
+          }
+        }
+      },
+      "PlannedContactChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expected_version"
+        ],
+        "properties": {
+          "due_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null or left out keeps the time."
+          },
+          "assignee_subject": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 255,
+            "description": "Null or left out keeps the person."
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "description": "The version last read."
+          }
+        }
+      },
+      "PlannedContactFinish": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "outcome",
+              "expected_version",
+              "text"
+            ],
+            "properties": {
+              "outcome": {
+                "const": "DONE"
+              },
+              "expected_version": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647,
+                "description": "The version last read."
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000,
+                "description": "What was said."
+              },
+              "contacted_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "description": "When it happened. Now, when left out."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "outcome",
+              "expected_version"
+            ],
+            "properties": {
+              "outcome": {
+                "const": "MISSED"
+              },
+              "expected_version": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647,
+                "description": "The version last read."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "outcome",
+              "expected_version",
+              "reason"
+            ],
+            "properties": {
+              "outcome": {
+                "const": "CANCELLED"
+              },
+              "expected_version": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647,
+                "description": "The version last read."
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              }
+            }
+          }
+        ]
+      },
+      "TimelineType": {
+        "type": "string",
+        "enum": [
+          "NOTE",
+          "CONTACT",
+          "PLANNED_CONTACT",
+          "RELATIONSHIP",
+          "CASE",
+          "REQUEST",
+          "DOCUMENT"
+        ]
+      },
+      "TimelineEntry": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "type",
+          "event",
+          "at",
+          "actor_subject",
+          "record_id",
+          "code",
+          "restricted",
+          "withdrawn",
+          "direction",
+          "text",
+          "reason",
+          "manager_subject",
+          "branch_code"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Of the entry. Use record_id to open what it is about."
+          },
+          "type": {
+            "$ref": "#/components/schemas/TimelineType"
+          },
+          "event": {
+            "type": "string",
+            "enum": [
+              "WRITTEN",
+              "RECORDED",
+              "MISSED",
+              "CANCELLED",
+              "ASSIGNED",
+              "OPENED",
+              "RESOLVED",
+              "CLOSED",
+              "REOPENED",
+              "MADE",
+              "APPROVED",
+              "REJECTED",
+              "WITHDRAWN",
+              "LINKED"
+            ],
+            "description": "A planned contact that was done appears as the contact it became."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actor_subject": {
+            "type": "string"
+          },
+          "record_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The note, contact, planned contact, case, request or document. Null for a relationship change."
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The note's category, the method, or the type of case, request or document."
+          },
+          "restricted": {
+            "type": "boolean"
+          },
+          "withdrawn": {
+            "type": "boolean"
+          },
+          "direction": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CrmContactDirection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What was written or planned, or the document's title, when the caller may read it here."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it was withdrawn or cancelled, or why the relationship changed, when the caller may read it."
+          },
+          "manager_subject": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a relationship change: the relationship manager from then on."
+          },
+          "branch_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "TimelinePage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "data",
+          "page",
+          "unavailable"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimelineEntry"
+            }
+          },
+          "page": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "limit",
+              "next_cursor",
+              "has_more"
+            ],
+            "properties": {
+              "limit": {
+                "type": "integer"
+              },
+              "next_cursor": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "has_more": {
+                "type": "boolean"
+              }
+            }
+          },
+          "unavailable": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimelineType"
+            },
+            "description": "Parts left out because the core banking system did not answer. So far only DOCUMENT."
           }
         }
       }

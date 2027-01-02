@@ -6,7 +6,7 @@ status: Draft
 owner: Engineering Lead
 category: Build Pack
 parent: Module Build Packs
-last_updated: 2027-01-01
+last_updated: 2027-01-02
 ---
 
 # CRM release contract pack — r1
@@ -149,7 +149,7 @@ One issue and one pull request each:
 | Gate | Exercise | Result | Reviewer and date |
 |---|---|---|---|
 | R0 design | Owner decides; named reviewers read this pack | Decisions accepted for made-up data. Independent review NOT RUN | Ayoola Aina, Owner, 2027-01-01 (decisions only) |
-| R1 merge | Lint, types, all tests, build, migration from empty and from the one before | Steps 1 (#221) and 2 (#223): passed on the developer's computer. Steps 3 to 5 NOT RUN | |
-| R2 integration | Denial, duplicate and same-moment tests; core banking down and slow | Steps 1 and 2: denial, duplicate, same-moment and "no answer" tests passed with a stand-in for the core. The deployed core NOT RUN | |
+| R1 merge | Lint, types, all tests, build, migration from empty and from the one before | Steps 1 (#221), 2 (#223) and 3 (#225): passed on the developer's computer. Steps 4 and 5 NOT RUN | |
+| R2 integration | Denial, duplicate and same-moment tests; core banking down and slow | Steps 1 to 3: denial, duplicate, same-moment and "no answer" tests passed with a stand-in for the core. The deployed core NOT RUN | |
 | R3 synthetic release | The eight journeys, restore, list and timeline speed with realistic volume | NOT RUN | |
 | R4 institution pilot | D01, D06, D07, D15, D16, D29, D30 and named owners | BLOCKED | |

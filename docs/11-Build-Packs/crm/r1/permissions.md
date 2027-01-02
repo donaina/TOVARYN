@@ -6,7 +6,7 @@ status: Draft
 owner: Engineering Lead
 category: Build Pack
 parent: Module Build Packs
-last_updated: 2027-01-01
+last_updated: 2027-01-02
 ---
 
 # CRM permissions — r1
@@ -44,6 +44,9 @@ token), as for cases.
   TOVARYN cannot read a colleague's profile, so the form warns.
 - **"My customers" always lists all of one's own,** whatever their branch: who looks after whom
   is open to everyone with `crm.view` (settled in step 2).
+- **Being asked to make a planned contact opens nothing.** Without the branch they do not see
+  it, and the form warns (settled in step 3).
+- **Why** a customer changed hands is shown only to those who reach the customer's records.
 - TOVARYN does not know which branch the core banking system has for a customer. The branch
   here says who looks after them, and the page says it that way.
 

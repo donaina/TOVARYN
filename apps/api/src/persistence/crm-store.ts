@@ -1,57 +1,33 @@
 // The customer record, who looks after them, and notes (W5, CRM steps 1 and 2).
-// Rules: docs/11-Build-Packs/crm/r1/state-machine.md
+// Contacts and the timeline have their own files. Rules: docs/11-Build-Packs/crm/r1/state-machine.md
 
 import { randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 
-import { hasPermission, tenantAllowed } from "../auth/authorize.js";
-import type { Permission, Principal } from "../auth/model.js";
-import { actorTypeForIdentityKind, type AuditEventInput } from "../domain/audit.js";
+import { hasPermission } from "../auth/authorize.js";
+import type { Principal } from "../auth/model.js";
 import type { CaseIdempotency } from "../domain/case.js";
 import {
   CRM_LISTS,
-  CRM_PAGE_LIMITS,
-  CRM_REASON_MAX_LENGTH,
   NOTE_TEXT_MAX_LENGTH,
   type AddNoteRequest,
   type AssignManagerRequest,
   type CoreCustomer,
   type CrmCode,
-  type CrmError,
   type CrmList,
-  type CrmOutcome,
   type CrmService,
   type CustomerRelationship
 } from "../domain/crm.js";
 import { appendAuditEvent, recordAuditEvent } from "./audit-store.js";
-import { isActiveBranch, pickBranch } from "./case-list-store.js";
-import { CaseRuleError, claimFor, idempotencyFailure, staffIdFor } from "./case-support.js";
+import { isActiveBranch } from "./case-list-store.js";
+import { CaseRuleError, staffIdFor } from "./case-support.js";
 import { readCustomerRecord, readNoteAccess, readNotes, readPortfolio, type CustomerRecord, type NoteAccess } from "./crm-access.js";
-import { withIdempotency } from "./idempotency-store.js";
+import {
+  activeCodes, branchFor, createCrmBase, CrmRuleError, event, nameCopy, reasonOf, refuse, requireAll, requireLimit, type CrmStoreOptions
+} from "./crm-base.js";
+import { createContactMethods } from "./crm-contact-store.js";
+import { createTimeline } from "./crm-timeline.js";
 import { findActiveStaff } from "./staff-store.js";
-
-/** A refusal, thrown so that the transaction is undone first. */
-class CrmRuleError extends Error {
-  /** For the audit trail only; the answer never says it. */
-  readonly hidesRestricted: boolean;
-
-  constructor(readonly detail: CrmError, restricted = false) {
-    super(detail.message);
-    this.hidesRestricted = restricted;
-    this.name = "CrmRuleError";
-  }
-}
-
-function refuse(code: CrmError["code"], message: string): never {
-  throw new CrmRuleError({ code, message });
-}
-
-/** Checked again here, whatever the route checked. */
-function requireAll(principal: Principal, tenantId: string, ...permissions: Permission[]): void {
-  if (!tenantAllowed(principal, tenantId) || !permissions.every((permission) => hasPermission(principal, permission))) {
-    refuse("crm_permission", "Not authorized for this customer's records.");
-  }
-}
 
 const NOT_FOUND = "The note was not found.";
 
@@ -69,101 +45,15 @@ function relationshipOf(customerNumber: string, found: CustomerRecord | null): C
   return { customerNumber, recorded, branch, managerSubject, since, name, nameAsOf, version };
 }
 
-/** The copy as the table takes it. A name it cannot hold is left out, never cut short. */
-function nameCopy(seen: CoreCustomer | null): [string | null, Date | null] {
-  const name = seen?.name.trim() ?? "";
-  return seen === null || name === "" || name.length > 500 ? [null, null] : [name, new Date(seen.asOf)];
-}
-
-/** IDs only. What was written stays in the note. */
-function event(
-  principal: Principal, tenantId: string, kind: "BUSINESS_CONTROL" | "DATA_ACCESS", action: string, outcome: "SUCCEEDED" | "DENIED",
-  about: { type: "CUSTOMER" | "CRM_NOTE"; id: string }, metadata: Record<string, unknown>, correlationId: string | null
-): AuditEventInput {
-  return {
-    scope: "TENANT", tenantId, eventType: kind, action, outcome,
-    actor: { type: actorTypeForIdentityKind(principal.kind), id: principal.subject },
-    resourceType: about.type, resourceId: about.id, sourceModule: "tovaryn-api", correlationId, metadata
-  };
-}
-
-export interface CrmStoreOptions {
-  pool: Pool;
-  /** Names the system that customer numbers belong to. */
-  sourceSystem: string;
-  /** Null when the core banking system says there is no such customer. Throws when it cannot say. */
-  customerInCore: (_tenantId: string, _customerNumber: string) => Promise<CoreCustomer | null>;
-}
-
-export function createCrmService({ pool, sourceSystem, customerInCore }: CrmStoreOptions): CrmService {
-  async function answer<T>(work: () => Promise<CrmOutcome<T>>): Promise<CrmOutcome<T>> {
-    try {
-      return await work();
-    } catch (error) {
-      if (error instanceof CrmRuleError || error instanceof CaseRuleError) return { ok: false, error: error.detail };
-      throw error;
-    }
-  }
-
-  /** Runs a change once per key. `reload` answers a repeat, and gives null to someone who may not see it. */
-  async function change<T>(
-    principal: Principal, tenantId: string, key: CaseIdempotency,
-    work: (_client: PoolClient) => Promise<{ id: string; value: T }>, reload: (_id: string) => Promise<T | null>
-  ): Promise<CrmOutcome<T>> {
-    let made: { value: T } | undefined;
-    const outcome = await withIdempotency(pool, claimFor(principal, tenantId, key), async (client) => {
-      const done = await work(client);
-      made = done;
-      return { requestId: null, responseReference: done.id };
-    });
-    if (outcome.outcome === "created") return { ok: true, value: (made as unknown as { value: T }).value };
-    if (outcome.outcome !== "replayed") return { ok: false, error: idempotencyFailure(outcome.outcome) };
-    const value = outcome.responseReference === null ? null : await reload(outcome.responseReference);
-    return value === null ? { ok: false, error: { code: "crm_note_not_found", message: NOT_FOUND } } : { ok: true, value, replayed: true };
-  }
+export function createCrmService(options: CrmStoreOptions): CrmService {
+  const { pool, sourceSystem } = options;
+  const base = createCrmBase(options);
+  const { answer, change, requireKnown, customerRecord } = base;
 
   const restrictedOpened = (principal: Principal, tenantId: string, noteId: string, outcome: "SUCCEEDED" | "DENIED", correlationId: string | null) =>
     recordAuditEvent(pool, event(
       principal, tenantId, "DATA_ACCESS", "crm.restricted_note_opened", outcome, { type: "CRM_NOTE", id: noteId }, {}, correlationId
     ));
-
-  /**
-   * Asked before the transaction, so that no lock waits for another system. Null for a
-   * customer already on record.
-   */
-  async function requireKnown(tenantId: string, customerNumber: string): Promise<CoreCustomer | null> {
-    if ((await readCustomerRecord(pool, tenantId, sourceSystem, customerNumber)) !== null) return null;
-    let seen: CoreCustomer | null;
-    try {
-      seen = await customerInCore(tenantId, customerNumber);
-    } catch {
-      refuse("crm_customer_unchecked", "The core banking system did not answer, so nothing was saved. Try again later.");
-    }
-    if (seen === null) refuse("crm_customer_unknown", "The core banking system has no such customer.");
-    return seen;
-  }
-
-  async function customerRecord(
-    client: PoolClient, tenantId: string, customerNumber: string, seen: CoreCustomer | null, at: string, lock = false
-  ): Promise<CustomerRecord> {
-    // Two people can record the first thing at the same moment; both use the one record.
-    await client.query(
-      `INSERT INTO crm_customer (id, tenant_id, source_system, customer_number, created_at, name, name_read_at) VALUES ($1, $2, $3, $4, $5, $6, $7)
-       ON CONFLICT (tenant_id, source_system, customer_number) DO NOTHING`,
-      [randomUUID(), tenantId, sourceSystem, customerNumber, new Date(at), ...nameCopy(seen)]
-    );
-    const found = await readCustomerRecord(client, tenantId, sourceSystem, customerNumber, lock);
-    if (found === null) throw new Error("the customer record was not created");
-    return found;
-  }
-
-  function reasonOf(raw: string): string {
-    const reason = raw.trim();
-    if (reason === "" || reason.length > CRM_REASON_MAX_LENGTH) {
-      refuse("crm_reason_invalid", `Say why, in 1 to ${CRM_REASON_MAX_LENGTH} characters.`);
-    }
-    return reason;
-  }
 
   async function requireNewBranch(client: PoolClient, tenantId: string, code: string | null): Promise<void> {
     if (code !== null) {
@@ -231,13 +121,9 @@ export function createCrmService({ pool, sourceSystem, customerInCore }: CrmStor
   }
 
   async function requireCategory(client: PoolClient, tenantId: string, category: string | null): Promise<void> {
-    const { rows } = await client.query<{ code: string }>(
-      `SELECT code FROM crm_code WHERE tenant_id = $1 AND list = 'NOTE_CATEGORY' AND status = 'ACTIVE'`, [tenantId]
-    );
-    if (category === null && rows.length > 0) refuse("crm_category_required", "Choose a category from your institution's list.");
-    if (category !== null && !rows.some((row) => row.code === category)) {
-      refuse("crm_code_unknown", "Choose a category from your institution's list.");
-    }
+    const codes = await activeCodes(client, tenantId, "NOTE_CATEGORY");
+    if (category === null && codes.length > 0) refuse("crm_category_required", "Choose a category from your institution's list.");
+    if (category !== null && !codes.includes(category)) refuse("crm_code_unknown", "Choose a category from your institution's list.");
   }
 
   async function addNoteIn(
@@ -249,20 +135,14 @@ export function createCrmService({ pool, sourceSystem, customerInCore }: CrmStor
       refuse("crm_text_invalid", `Write the note in 1 to ${NOTE_TEXT_MAX_LENGTH} characters.`);
     }
     await requireCategory(client, tenantId, request.category);
-    const picked = await pickBranch(client, principal, tenantId, hasPermission(principal, "crm.all_branches"), request.branchCode);
-    if ("refused" in picked) {
-      if (picked.refused === "required") refuse("crm_branch_required", "Say which of your branches this note is from.");
-      refuse("crm_branch_not_allowed", request.branchCode === null
-        ? "Your profile has no branch, so you cannot write a note."
-        : "You cannot write a note for that branch.");
-    }
+    const branchCode = await branchFor(client, principal, tenantId, request.branchCode, "a note");
     const authorId = await staffIdFor(client, tenantId, principal.subject);
     const { id: customerId } = await customerRecord(client, tenantId, customerNumber, seen, key.at);
     const noteId = randomUUID();
     await client.query(
       `INSERT INTO crm_note (id, tenant_id, customer_id, level, category, body, branch_code, author_id, created_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-      [noteId, tenantId, customerId, request.level, request.category, text, picked.branch, authorId, new Date(key.at)]
+      [noteId, tenantId, customerId, request.level, request.category, text, branchCode, authorId, new Date(key.at)]
     );
     await appendAuditEvent(client, event(
       principal, tenantId, "BUSINESS_CONTROL", "crm.note_added", "SUCCEEDED", { type: "CRM_NOTE", id: noteId },
@@ -290,6 +170,9 @@ export function createCrmService({ pool, sourceSystem, customerInCore }: CrmStor
   }
 
   return {
+    ...createContactMethods(pool, sourceSystem, base),
+    ...createTimeline(options, base),
+
     async codes(tenantId) {
       const { rows } = await pool.query<CrmCode & { list: CrmList }>(
         `SELECT list, code, label FROM crm_code WHERE tenant_id = $1 AND status = 'ACTIVE' ORDER BY position, label, code`, [tenantId]
@@ -321,7 +204,7 @@ export function createCrmService({ pool, sourceSystem, customerInCore }: CrmStor
     portfolio: (principal, tenantId, query) => answer(async () => {
       requireAll(principal, tenantId, "crm.view", "customer.read");
       if (query.managerSubject !== null && query.managerSubject !== principal.subject) requireAll(principal, tenantId, "crm.assign");
-      if (!Number.isInteger(query.limit) || query.limit < 1 || query.limit > CRM_PAGE_LIMITS.max) throw new RangeError("limit is out of range");
+      requireLimit(query.limit);
       const fetched = await readPortfolio(pool, principal, tenantId, sourceSystem, { ...query, limit: query.limit + 1 });
       const page = fetched.slice(0, query.limit);
       return {
@@ -342,7 +225,7 @@ export function createCrmService({ pool, sourceSystem, customerInCore }: CrmStor
 
     listNotes: (principal, tenantId, customerNumber, { limit, cursor }) => answer(async () => {
       requireAll(principal, tenantId, "crm.view", "customer.read");
-      if (!Number.isInteger(limit) || limit < 1 || limit > CRM_PAGE_LIMITS.max) throw new RangeError("limit is out of range");
+      requireLimit(limit);
       const customer = await readCustomerRecord(pool, tenantId, sourceSystem, customerNumber);
       if (customer === null) return { ok: true, value: { notes: [], nextCursor: null } };
       const fetched = await readNotes(pool, principal, tenantId, false, (bind) => `AND n.customer_id = ${bind(customer.id)}

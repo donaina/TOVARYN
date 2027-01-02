@@ -35,7 +35,7 @@ import {
 import { appendAuditEvent, recordAuditEvent } from "./audit-store.js";
 import { casesFor } from "./case-access.js";
 import { CaseRuleError, idempotencyFailure, staffIdFor } from "./case-support.js";
-import { mayOpenFile, type CustomerMemo, type DocumentAccess } from "./document-access.js";
+import { mayListDocument, mayOpenFile, type CustomerMemo, type DocumentAccess } from "./document-access.js";
 import { recordDocumentChange } from "./document-changes.js";
 import {
   DocumentRuleError,
@@ -48,6 +48,7 @@ import {
   type VersionRow
 } from "./document-records.js";
 import { withIdempotency } from "./idempotency-store.js";
+import { requestInReach } from "./request-read-store.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SOURCE = "tovaryn-api";
@@ -208,14 +209,9 @@ export function createDocumentWork(options: {
   return {
     async list(principal, tenantId, query) {
       if (!hasPermission(principal, "document.view")) return denied;
-      const values: unknown[] = [tenantId, principal.subject, hasPermission(principal, "document.view_restricted")];
+      const values: unknown[] = [tenantId];
       const value = (entry: unknown): string => `$${values.push(entry)}`;
-      const where = [
-        "d.tenant_id = $1",
-        `($3::boolean OR d.classification <> 'RESTRICTED' OR EXISTS (
-            SELECT 1 FROM staff_user s WHERE s.tenant_id = d.tenant_id AND s.external_subject = $2
-               AND (s.id = d.created_by OR EXISTS (SELECT 1 FROM document_version o WHERE o.document_id = d.id AND o.uploaded_by = s.id))))`
-      ];
+      const where = ["d.tenant_id = $1", mayListDocument(principal, value)];
       const current = "l.tenant_id = d.tenant_id AND l.document_id = d.id AND l.removed_at IS NULL";
       if (query.link !== null) {
         if (!(await access.canOpenLink(principal, tenantId, query.link))) {
@@ -231,8 +227,7 @@ export function createDocumentWork(options: {
           paths.push(`(l.linked_type = 'CASE' AND EXISTS (SELECT 1 FROM ${casesFor(principal, tenantId, value)} c WHERE c.visible AND c.id::text = lower(l.linked_id)))`);
         }
         if (hasPermission(principal, "request.view")) {
-          const branch = principal.branchIds.length === 0 ? "" : ` AND (r.branch_reference IS NULL OR r.branch_reference = ANY(${value(principal.branchIds)}::text[]))`;
-          paths.push(`(l.linked_type = 'REQUEST' AND EXISTS (SELECT 1 FROM operational_request r WHERE r.tenant_id = l.tenant_id AND r.id::text = lower(l.linked_id)${branch}))`);
+          paths.push(`(l.linked_type = 'REQUEST' AND EXISTS (SELECT 1 FROM operational_request r WHERE r.tenant_id = l.tenant_id AND r.id::text = lower(l.linked_id) AND ${requestInReach(principal, value)}))`);
         }
         if (paths.length === 0) return { ok: true, value: { items: [], nextCursor: null }, replayed: false };
         where.push(`EXISTS (SELECT 1 FROM document_link l WHERE ${current} AND (${paths.join(" OR ")}))`);

@@ -1,4 +1,4 @@
-// Fails when code reads customer records without the shared rule for who can see one (W5, CRM steps 1 and 2).
+// Fails when code reads customer records without the shared rule for who can see one (W5, CRM steps 1 to 3).
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -11,17 +11,17 @@ import { notesFor } from "../../apps/api/src/persistence/crm-access.ts";
 
 const roots = ["apps", "packages", "scripts"].map((dir) => fileURLToPath(new URL(`../../${dir}`, import.meta.url)));
 
-test("only the shared rule reads notes and customer records", () => {
+test("only the shared rule reads notes, contacts and customer records", () => {
   let seen = 0;
   for (const root of roots) {
     for (const file of readdirSync(root, { recursive: true })) {
       if (!/\.(ts|tsx|mts|js|mjs)$/.test(file) || /node_modules|dist|\.next/.test(file)) continue;
-      const reads = readFileSync(path.join(root, file), "utf8").match(/\b(?:FROM|JOIN|USING)\s+(?:ONLY\s+)?"?crm_(?:note|customer|assignment)\b/gi) ?? [];
+      const reads = readFileSync(path.join(root, file), "utf8").match(/\b(?:FROM|JOIN|USING)\s+(?:ONLY\s+)?"?crm_(?:note|contact|planned_contact|customer|assignment)\b/gi) ?? [];
       if (path.basename(file) === "crm-access.ts") seen += reads.length;
       else assert.deepEqual(reads, [], `${file} must use crm-access.ts`);
     }
   }
-  assert.equal(seen, 8, "a new read in crm-access.ts must be checked against permissions.md, then counted here");
+  assert.equal(seen, 16, "a new read in crm-access.ts must be checked against permissions.md, then counted here");
 });
 
 test("the rule says no unless the profile says yes", () => {

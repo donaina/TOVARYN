@@ -6,7 +6,7 @@ status: Draft
 owner: Engineering Lead
 category: Build Pack
 parent: Module Build Packs
-last_updated: 2027-01-01
+last_updated: 2027-01-02
 ---
 
 # CRM states and rules — r1
@@ -40,7 +40,7 @@ last_updated: 2027-01-01
 | `PLANNED` | `MISSED` | Nothing more |
 | `PLANNED` | `CANCELLED` | A reason |
 
-All three are final. Moving the time or the person keeps it `PLANNED`. Past its time it
+The contact takes the plan's method and branch, and is outgoing. All three are final. Moving the time or the person keeps it `PLANNED`. Past its time it
 shows as late, worked out when read; nothing happens by itself.
 
 ## Leads

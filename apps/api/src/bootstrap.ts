@@ -85,7 +85,8 @@ export function buildAppOptions(input: {
         const found = await customerInCore(tenantId, customerId);
         // Another spelling of the number, such as leading zeros, would start a second record.
         return found?.id === customerId ? { name: found.display_name, asOf: found.source.as_of } : null;
-      }
+      },
+      documents: documentAccess
     });
     options.crm = { verifier, service: crm };
     options.customers = { verifier, cbaAdapter, record: (event) => recordAuditEvent(pool, event), keepName: crm.keepName };

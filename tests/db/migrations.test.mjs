@@ -115,7 +115,8 @@ describe("migrations applied to a database that already has data", { skip: !hasD
       "0024_case_deadlines_tasks_links.sql",
       "0025_case_complaints_closing.sql",
       "0026_crm_notes.sql",
-      "0027_crm_relationship_manager.sql"
+      "0027_crm_relationship_manager.sql",
+      "0028_crm_contacts_timeline.sql"
     ]);
   });
 
