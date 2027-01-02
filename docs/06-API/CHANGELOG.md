@@ -1,5 +1,18 @@
 # TOVARYN API Changelog
 
+## mvp-read-and-status 0.24.0-draft — 2027-01-02
+
+CRM, step 3: contacts, planned contacts and the timeline (issue #225).
+
+Added:
+
+- `GET` and `POST .../customers/{customerId}/contacts`, `POST .../crm-contacts/{contactId}/withdraw`.
+- `POST .../customers/{customerId}/planned-contacts`, `GET .../planned-contacts`, and `POST`
+  `.../planned-contacts/{plannedContactId}/change` and `/finish`.
+- `GET .../customers/{customerId}/timeline`.
+- `CONTACT_METHOD` on `GET .../crm-codes`.
+- Errors `BANKOS_CRM_CONTACT_NOT_FOUND` and `BANKOS_CRM_PLAN_LIMIT`.
+
 ## mvp-read-and-status 0.23.0-draft — 2027-01-01
 
 CRM, step 2: who looks after a customer (issue #223).

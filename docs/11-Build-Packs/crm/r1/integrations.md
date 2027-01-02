@@ -6,7 +6,7 @@ status: Draft
 owner: Engineering Lead
 category: Build Pack
 parent: Module Build Packs
-last_updated: 2027-01-01
+last_updated: 2027-01-02
 ---
 
 # CRM HTTP contract — r1
@@ -40,10 +40,10 @@ exact contract. Customer paths continue `/customers/{customerId}`.
 | `listContacts`, `recordContact` | GET, POST customer or lead `/contacts` | `method`, `direction`, `contacted_at`, `text`, `branch_code` | 200, 201 |
 | `withdrawContact` | POST `/crm-contacts/{contactId}/withdraw` | `reason` | 200 |
 | `planContact` | POST customer or lead `/planned-contacts` | `assignee_subject`, `due_at`, `method`, `purpose`, `place`, `branch_code` | 201 |
-| `listPlannedContacts` | GET `/planned-contacts` | `mine`, `customer_id`, `lead_id`, `status`, `from`, `to` | 200 |
+| `listPlannedContacts` | GET `/planned-contacts` | `mine`, `customer_id`, `lead_id` (step 4), `status`, `from`, `to` | 200 |
 | `changePlannedContact` | POST `/planned-contacts/{id}/change` | `due_at`, `assignee_subject` | 200 |
-| `finishPlannedContact` | POST `/planned-contacts/{id}/finish` | `outcome`, `text` or `reason` | 200 |
-| `listCustomerTimeline` | GET customer `/timeline` | `type`, `from`, `to`, `actor_subject` | 200, newest first |
+| `finishPlannedContact` | POST `/planned-contacts/{id}/finish` | `outcome`, `text` and `contacted_at`, or `reason` | 200 |
+| `listCustomerTimeline` | GET customer `/timeline` | `type`, `from`, `to`, `actor_subject` | 200, newest first, and what could not be read |
 | `listPortfolio` | GET `/portfolio` | `manager_subject` (default: the caller), `branch_code` | 200 |
 | `createLead`, `listLeads`, `getLead` | POST, GET `/leads`, GET `/leads/{leadId}` | Filters: `status`, `owner_subject`, `branch_code`, `source` | 201, 200 |
 | `findLeads` | POST `/lead-search` | `phone` or `email`: exact match | 200 |
@@ -76,6 +76,8 @@ The standard envelope: 400, 401, 403, 404, 409, 503. New codes:
 | `BANKOS_CRM_CUSTOMER_UNKNOWN` | 404 | The core banking system has no such customer |
 | `BANKOS_CRM_CUSTOMER_UNCHECKED` | 503 | It could not say. Nothing was saved; try again later |
 | `BANKOS_CRM_NOTE_NOT_FOUND` | 404 | Missing, or not visible to the caller |
+| `BANKOS_CRM_CONTACT_NOT_FOUND` | 404 | The same, for a contact or planned contact |
+| `BANKOS_CRM_PLAN_LIMIT` | 409 | The customer already has 50 open planned contacts |
 | `BANKOS_CRM_ALREADY_FINAL` | 409 | Withdrawn, finished, converted or closed |
 | `BANKOS_CRM_DO_NOT_CONTACT` | 409 | The lead asked not to be contacted |
 

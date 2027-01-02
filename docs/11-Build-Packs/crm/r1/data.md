@@ -6,7 +6,7 @@ status: Draft
 owner: Engineering Lead
 category: Build Pack
 parent: Module Build Packs
-last_updated: 2027-01-01
+last_updated: 2027-01-02
 ---
 
 # CRM data design — r1
@@ -47,10 +47,13 @@ Not a table. It is read from each source, newest first, and merged by time and I
 
 | Source | Entries | Whose rule |
 |---|---|---|
-| CRM | Notes, contacts, planned contacts that ended, relationship manager changes, opportunities opened and closed, the converted lead | This pack |
-| Cases | Opened, resolved, closed | `casesFor` |
-| Requests | Made, decided | Request list rule |
+| CRM | Notes, contacts, planned contacts missed or cancelled, relationship manager changes, opportunities opened and closed, the converted lead | This pack |
+| Cases | Opened, resolved, closed, reopened | `casesFor` |
+| Requests | Made, decided, withdrawn | Request list rule |
 | Documents | Linked to the customer | Document rule |
+
+A planned contact that was done is there as the contact it became. Cases and requests are read from the
+audit trail, as a case's own history is, so a case closed twice shows twice.
 
 Each source gives at most one page, so a page costs the same however long the history.
 Messages sent by TOVARYN are left out: they go only to made-up addresses today (D16). Account transactions are never shown.
@@ -60,7 +63,9 @@ Messages sent by TOVARYN are left out: they go only to made-up addresses today (
 Records by customer and time, and by lead and time; customers by manager and by branch;
 planned contacts by person and time while planned; leads and opportunities by branch and status, and
 by owner. Step 3 adds one on requests by customer and time, which has none today. Target, with 100,000 customers and 1,000,000
-records: lists and timeline under 1 second at the 95th percentile. Not measured.
+records: lists and timeline under 1 second at the 95th percentile. Measured once in step 3 on a developer's
+computer, with 40,000 customers, 242,000 contacts and planned contacts, 80,000 cases and 80,000 requests: 11 ms for the timeline
+and 25 ms for planned contacts, one request at a time. Not measured on the server.
 
 ## Classification
 

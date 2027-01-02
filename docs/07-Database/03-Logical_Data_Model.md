@@ -510,14 +510,16 @@ CustomerSegmentMembership
 SurveyResponse
 ```
 
-Built so far (W5, CRM steps 1 and 2), by the [design](../11-Build-Packs/crm/r1/data.md):
+Built so far (W5, CRM steps 1 to 3), by the [design](../11-Build-Packs/crm/r1/data.md):
 
 | Table | Holds |
 | --- | --- |
 | `crm_customer` | One row per institution, source system and customer number: who looks after them now, and a dated copy of the name. No account. |
 | `crm_assignment` | Each period a branch and relationship manager looked after a customer, and why. Only ending it is possible. |
 | `crm_note` | A note, its level and branch. Its words cannot change; it can be withdrawn once. |
-| `crm_code` | The institution's lists. So far `NOTE_CATEGORY`. |
+| `crm_contact` | What staff say happened in a call, visit or letter. Its words cannot change; it can be withdrawn once. |
+| `crm_planned_contact` | Who should contact the customer, when and why, and how that ended. Final once ended. |
+| `crm_code` | The institution's lists. So far `NOTE_CATEGORY` and `CONTACT_METHOD`. |
 
 ---
 

@@ -227,8 +227,8 @@ describe("notes about a customer (PostgreSQL)", { skip: !hasDatabase }, () => {
     assert.equal(code(await add(officer())), "crm_category_required");
     assert.equal(code(await add(officer(), { category: "OLD" })), "crm_code_unknown");
     assert.equal((await add(officer(), { category: "SERVICE" })).value.category, "SERVICE");
-    assert.deepEqual(await crm.codes(T), { NOTE_CATEGORY: [{ code: "SERVICE", label: "SERVICE" }] });
-    assert.deepEqual(await crm.codes(OTHER), { NOTE_CATEGORY: [] });
+    assert.deepEqual(await crm.codes(T), { NOTE_CATEGORY: [{ code: "SERVICE", label: "SERVICE" }], CONTACT_METHOD: [] });
+    assert.deepEqual(await crm.codes(OTHER), { NOTE_CATEGORY: [], CONTACT_METHOD: [] });
   });
 
   it("asks the core banking system before the first record only, and saves nothing on no or no answer", async () => {

@@ -35,7 +35,7 @@ document_type document document_version document_link
 branch case_type staff_team staff_team_member
 case_task case_link
 case_code case_complaint case_contact
-crm_assignment crm_code crm_customer crm_note"
+crm_assignment crm_code crm_contact crm_customer crm_note crm_planned_contact"
 
 # Two modes:
 #   * default        — the disposable container (docker compose), no host psql needed

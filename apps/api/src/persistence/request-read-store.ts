@@ -13,6 +13,7 @@
 
 import type { Pool } from "pg";
 
+import type { Principal } from "../auth/model.js";
 import {
   REQUEST_PAGE_LIMIT_MAX,
   summarizeStoredCommand,
@@ -24,6 +25,7 @@ import {
   type RequestReadStore
 } from "../domain/request-read.js";
 import type { OutcomeStatus, RequestWorkflowStatus } from "../domain/request-workflow.js";
+import type { Bind } from "./case-access.js";
 
 interface DetailRow {
   id: string;
@@ -114,6 +116,14 @@ SELECT r.id,
        CASE WHEN r.request_type = 'ONBOARDING_CLIENT' THEN r.command_payload END AS applicant_payload
   FROM operational_request r
   JOIN staff_user maker ON maker.id = r.created_by`;
+
+/**
+ * The request list's branch rule, for request `r` in another query. The caller checks
+ * `request.view` and the institution. A profile with no branch reaches every branch here.
+ */
+export function requestInReach(principal: Principal, bind: Bind): string {
+  return principal.branchIds.length === 0 ? "true" : `(r.branch_reference IS NULL OR r.branch_reference = ANY(${bind([...principal.branchIds])}::text[]))`;
+}
 
 function iso(value: Date | null): string | null {
   return value === null ? null : value.toISOString();

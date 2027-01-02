@@ -1,14 +1,35 @@
-// Who can see what is recorded about a customer (W5, CRM steps 1 and 2).
+// Who can see what is recorded about a customer (W5, CRM steps 1 to 3).
 // Rules: docs/11-Build-Packs/crm/r1/permissions.md
 //
-// The ONLY place that reads crm_note, crm_customer and crm_assignment. tests/contract/crm-access.test.mjs
-// fails when other code reads them directly.
+// The ONLY place that reads crm_note, crm_contact, crm_planned_contact, crm_customer and
+// crm_assignment. tests/contract/crm-access.test.mjs fails when other code reads them directly.
 
 import { hasPermission, tenantAllowed } from "../auth/authorize.js";
 import type { Principal } from "../auth/model.js";
-import type { CrmNote, CustomerRelationship, NoteLevel, PortfolioQuery } from "../domain/crm.js";
+import type {
+  ContactDirection, CrmContact, CrmNote, CustomerRelationship, NoteLevel, PlannedContact, PlannedStatus, PortfolioQuery
+} from "../domain/crm.js";
 import { binder, type Bind } from "./case-access.js";
 import type { CaseQueryable } from "./case-support.js";
+
+/**
+ * Whether this person reaches what row `r` records about a customer: the permissions, and
+ * the branch. `tenant` is a placeholder already bound.
+ */
+function reach(principal: Principal, tenantId: string, tenant: string, bind: Bind): string[] {
+  const allowed = tenantAllowed(principal, tenantId) && hasPermission(principal, "crm.view") && hasPermission(principal, "customer.read");
+  const reached = [allowed ? "true" : "false"];
+  if (!hasPermission(principal, "crm.all_branches")) {
+    // The branch where it was written, or the one that looks after the customer now.
+    // The check starts with the institution's first branch, active or retired.
+    const own = `${bind([...principal.branchIds])}::text[]`;
+    reached.push(`(NOT EXISTS (SELECT 1 FROM branch b WHERE b.tenant_id = ${tenant}::uuid)
+                   OR coalesce(r.branch_code = ANY(${own}), false)
+                   OR EXISTS (SELECT 1 FROM crm_customer c
+                               WHERE c.tenant_id = r.tenant_id AND c.id = r.customer_id AND c.branch_code = ANY(${own})))`);
+  }
+  return reached;
+}
 
 /**
  * The institution's notes, for use after FROM. Each row has every column of crm_note, and
@@ -22,17 +43,7 @@ export function notesFor(principal: Principal, tenantId: string, bind: Bind): st
   const mine = `r.author_id IN ${me}`;
   // Whoever looks after the customer now. Someone who no longer does loses this at once.
   const manages = `EXISTS (SELECT 1 FROM crm_customer m WHERE m.tenant_id = r.tenant_id AND m.id = r.customer_id AND m.manager_id IN ${me})`;
-  const allowed = tenantAllowed(principal, tenantId) && hasPermission(principal, "crm.view") && hasPermission(principal, "customer.read");
-  const reached = [allowed ? "true" : "false"];
-  if (!hasPermission(principal, "crm.all_branches")) {
-    // The branch where it was written, or the one that looks after the customer now.
-    // The check starts with the institution's first branch, active or retired.
-    const own = `${bind([...principal.branchIds])}::text[]`;
-    reached.push(`(NOT EXISTS (SELECT 1 FROM branch b WHERE b.tenant_id = ${tenant}::uuid)
-                   OR coalesce(r.branch_code = ANY(${own}), false)
-                   OR EXISTS (SELECT 1 FROM crm_customer c
-                               WHERE c.tenant_id = r.tenant_id AND c.id = r.customer_id AND c.branch_code = ANY(${own})))`);
-  }
+  const reached = reach(principal, tenantId, tenant, bind);
   const restricted = hasPermission(principal, "crm.view_restricted");
   const visible = [...reached, ...(restricted ? [] : [`(r.level = 'STANDARD' OR ((${mine} OR ${manages}) AND r.withdrawn_at IS NULL))`])];
   const readable = [...visible, ...(restricted ? [] : ["r.withdrawn_at IS NULL"])];
@@ -191,4 +202,177 @@ export async function readPortfolio(
     conditions.push(`(${place("c")}) > (SELECT ${place("p")} FROM crm_customer p WHERE p.tenant_id = ${tenant}::uuid AND p.id = ${bind(query.after)}::uuid)`);
   }
   return customerRecords(db, values, `${conditions.join(" AND ")} ORDER BY ${place("c")} LIMIT ${bind(query.limit)}`);
+}
+
+interface ContactRow {
+  id: string;
+  customer_number: string;
+  method: string;
+  direction: ContactDirection;
+  contacted_at: Date;
+  body: string | null;
+  branch_code: string | null;
+  author: string;
+  created_at: Date;
+  withdrawn_by: string | null;
+  withdrawn_at: Date | null;
+  withdraw_reason: string | null;
+}
+
+/** The contacts this person may see. A withdrawn one keeps its words for `crm.view_restricted` only. */
+export async function readContacts(
+  db: CaseQueryable, principal: Principal, tenantId: string, more: (_bind: Bind) => string
+): Promise<CrmContact[]> {
+  const values: unknown[] = [];
+  const bind = binder(values);
+  const tenant = bind(tenantId);
+  const shown = hasPermission(principal, "crm.view_restricted") ? "true" : "r.withdrawn_at IS NULL";
+  const { rows } = await db.query(
+    `SELECT r.id, c.customer_number, r.method, r.direction, r.contacted_at, r.branch_code, a.external_subject AS author, r.created_at,
+            r.withdrawn_at, w.external_subject AS withdrawn_by,
+            CASE WHEN ${shown} THEN r.body END AS body, CASE WHEN ${shown} THEN r.withdraw_reason END AS withdraw_reason
+       FROM crm_contact r
+       JOIN crm_customer c ON c.tenant_id = r.tenant_id AND c.id = r.customer_id
+       JOIN staff_user a ON a.id = r.author_id
+       LEFT JOIN staff_user w ON w.id = r.withdrawn_by
+      WHERE r.tenant_id = ${tenant}::uuid AND ${reach(principal, tenantId, tenant, bind).join(" AND ")} ${more(bind)}`,
+    values
+  );
+  return (rows as ContactRow[]).map((row) => ({
+    contactId: row.id,
+    customerNumber: row.customer_number,
+    method: row.method,
+    direction: row.direction,
+    contactedAt: row.contacted_at.toISOString(),
+    text: row.body,
+    branchCode: row.branch_code,
+    authorSubject: row.author,
+    createdAt: row.created_at.toISOString(),
+    withdrawnBySubject: row.withdrawn_by,
+    withdrawnAt: row.withdrawn_at?.toISOString() ?? null,
+    withdrawReason: row.withdraw_reason
+  }));
+}
+
+/** `lock` keeps it as it is until the transaction ends. Locked first and read after, as above. */
+export async function readContact(
+  db: CaseQueryable, principal: Principal, tenantId: string, contactId: string, lock = false
+): Promise<CrmContact | null> {
+  if (lock) await db.query(`SELECT 1 FROM crm_contact WHERE tenant_id = $1 AND id = $2 FOR NO KEY UPDATE`, [tenantId, contactId]);
+  return (await readContacts(db, principal, tenantId, (bind) => `AND r.id = ${bind(contactId)}`))[0] ?? null;
+}
+
+interface PlannedRow {
+  id: string;
+  customer_number: string;
+  name: string | null;
+  assignee: string;
+  due_at: Date;
+  method: string;
+  purpose: string;
+  place: string | null;
+  branch_code: string | null;
+  planner: string;
+  created_at: Date;
+  status: PlannedStatus;
+  late: boolean;
+  finisher: string | null;
+  finished_at: Date | null;
+  cancel_reason: string | null;
+  contact_id: string | null;
+  version: number;
+}
+
+/** The planned contacts this person may see. Being the one who should make it gives no more. */
+export async function readPlannedContacts(
+  db: CaseQueryable, principal: Principal, tenantId: string, more: (_bind: Bind) => string
+): Promise<PlannedContact[]> {
+  const values: unknown[] = [];
+  const bind = binder(values);
+  const tenant = bind(tenantId);
+  const { rows } = await db.query(
+    `SELECT r.id, c.customer_number, c.name, a.external_subject AS assignee, r.due_at, r.method, r.purpose, r.place, r.branch_code,
+            p.external_subject AS planner, r.created_at, r.status, (r.status = 'PLANNED' AND r.due_at < now()) AS late,
+            f.external_subject AS finisher, r.finished_at, r.cancel_reason, r.contact_id, r.version
+       FROM crm_planned_contact r
+       JOIN crm_customer c ON c.tenant_id = r.tenant_id AND c.id = r.customer_id
+       JOIN staff_user a ON a.id = r.assignee_id
+       JOIN staff_user p ON p.id = r.planned_by
+       LEFT JOIN staff_user f ON f.id = r.finished_by
+      WHERE r.tenant_id = ${tenant}::uuid AND ${reach(principal, tenantId, tenant, bind).join(" AND ")} ${more(bind)}`,
+    values
+  );
+  return (rows as PlannedRow[]).map((row) => ({
+    plannedContactId: row.id,
+    customerNumber: row.customer_number,
+    customerName: row.name,
+    assigneeSubject: row.assignee,
+    dueAt: row.due_at.toISOString(),
+    method: row.method,
+    purpose: row.purpose,
+    place: row.place,
+    branchCode: row.branch_code,
+    plannedBySubject: row.planner,
+    createdAt: row.created_at.toISOString(),
+    status: row.status,
+    late: row.late,
+    finishedBySubject: row.finisher,
+    finishedAt: row.finished_at?.toISOString() ?? null,
+    cancelReason: row.cancel_reason,
+    contactId: row.contact_id,
+    version: row.version
+  }));
+}
+
+export async function readPlannedContact(
+  db: CaseQueryable, principal: Principal, tenantId: string, plannedContactId: string, lock = false
+): Promise<PlannedContact | null> {
+  if (lock) await db.query(`SELECT 1 FROM crm_planned_contact WHERE tenant_id = $1 AND id = $2 FOR NO KEY UPDATE`, [tenantId, plannedContactId]);
+  return (await readPlannedContacts(db, principal, tenantId, (bind) => `AND r.id = ${bind(plannedContactId)}`))[0] ?? null;
+}
+
+/** Of every branch, so that the limit holds. Only the number leaves the database. */
+export async function countPlanned(db: CaseQueryable, tenantId: string, customerId: string): Promise<number> {
+  const { rows } = await db.query(
+    `SELECT count(*)::int AS n FROM crm_planned_contact WHERE tenant_id = $1 AND customer_id = $2 AND status = 'PLANNED'`, [tenantId, customerId]
+  );
+  return (rows as { n: number }[])[0]?.n ?? 0;
+}
+
+export interface AssignmentRecord {
+  assignmentId: string;
+  managerSubject: string | null;
+  branchCode: string | null;
+  startedAt: string;
+  reason: string | null;
+  assignedBySubject: string;
+}
+
+/**
+ * Who looked after a customer, and since when. That is open to everyone with `crm.view`,
+ * which the caller has checked. The reason is for those who reach the customer's records.
+ */
+export async function readAssignments(
+  db: CaseQueryable, principal: Principal, tenantId: string, more: (_bind: Bind) => string
+): Promise<AssignmentRecord[]> {
+  const values: unknown[] = [];
+  const bind = binder(values);
+  const tenant = bind(tenantId);
+  const { rows } = await db.query(
+    `SELECT r.id, m.external_subject AS manager, r.branch_code, r.started_at, a.external_subject AS assigner,
+            CASE WHEN ${reach(principal, tenantId, tenant, bind).join(" AND ")} THEN r.reason END AS reason
+       FROM crm_assignment r
+       JOIN staff_user a ON a.id = r.assigned_by
+       LEFT JOIN staff_user m ON m.id = r.manager_id
+      WHERE r.tenant_id = ${tenant}::uuid ${more(bind)}`,
+    values
+  );
+  return (rows as { id: string; manager: string | null; branch_code: string | null; started_at: Date; assigner: string; reason: string | null }[]).map((row) => ({
+    assignmentId: row.id,
+    managerSubject: row.manager,
+    branchCode: row.branch_code,
+    startedAt: row.started_at.toISOString(),
+    reason: row.reason,
+    assignedBySubject: row.assigner
+  }));
 }
